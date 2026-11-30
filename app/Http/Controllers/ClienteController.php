@@ -92,6 +92,7 @@ class ClienteController extends Controller
 
             'direccion'        => ['nullable', 'string', 'max:255'],
             'calle'            => ['nullable', 'string', 'max:150'],
+            'numero_exterior'  => ['nullable', 'string', 'max:20'],
             'colonia'          => ['nullable', 'string', 'max:150'],
             'ciudad'           => ['nullable', 'string', 'max:100'],
             'estado'           => ['nullable', 'string', 'max:100'],
@@ -294,6 +295,7 @@ class ClienteController extends Controller
 
             'direccion'        => ['nullable', 'string', 'max:255'],
             'calle'            => ['nullable', 'string', 'max:150'],
+            'numero_exterior'  => ['nullable', 'string', 'max:20'],
             'colonia'          => ['nullable', 'string', 'max:150'],
             'ciudad'           => ['nullable', 'string', 'max:100'],
             'estado'           => ['nullable', 'string', 'max:100'],

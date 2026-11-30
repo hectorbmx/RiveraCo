@@ -168,6 +168,28 @@ class AttendanceDahuaSyncTest extends TestCase
         $this->assertSame('Ana López', $clockUser->fresh()->name);
     }
 
+    public function test_manual_sync_imports_records_and_returns_to_the_applied_filters(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'port' => 37777]);
+        $sdk = $this->mock(DahuaSdkClient::class);
+        $sdk->shouldReceive('isConfigured')->once()->andReturn(true);
+        $sdk->shouldReceive('fetchAttendance')->once()->andReturn([[
+            'uid' => 101,
+            'id' => 12,
+            'timestamp' => now()->subMinute()->toDateTimeString(),
+            'type' => null,
+            'name' => null,
+        ]]);
+
+        $filters = ['device_id' => $this->device->id, 'from' => '2026-11-01', 'to' => '2026-11-30'];
+        $request = \Illuminate\Http\Request::create('/', 'POST', ['sync_device_id' => $this->device->id] + $filters);
+        $response = app(AttendanceWebController::class)->syncRecent($request, $sdk);
+
+        $this->assertSame(route('attendance.logs.index', $filters), $response->getTargetUrl());
+        $this->assertStringContainsString('Checadas nuevas guardadas: 1.', session('success'));
+        $this->assertSame(1, AttendanceLog::count());
+    }
+
     private function record(int $index, int $uid, int $time, string $status = '1'): string
     {
         $prefix = "records[{$index}]";

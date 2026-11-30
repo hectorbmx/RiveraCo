@@ -5,9 +5,14 @@
 @section('content')
 
 {{-- ENCABEZADO --}}
-<div class="flex flex-col gap-1 mb-4">
-    <h1 class="text-2xl font-bold text-[#0B265A]">Checadas</h1>
-    <p class="text-sm text-slate-500">Consulta y exportacion de registros del reloj checador.</p>
+<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <div class="flex flex-col gap-1">
+        <h1 class="text-2xl font-bold text-[#0B265A]">Checadas</h1>
+        <p class="text-sm text-slate-500">Consulta y exportación de registros del reloj checador.</p>
+    </div>
+    @hasanyrole('admin|super-admin')
+        @include('attendance.logs._manual_sync')
+    @endhasanyrole
 </div>
 
 {{-- ALERTAS --}}

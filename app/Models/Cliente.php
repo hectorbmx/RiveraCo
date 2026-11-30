@@ -19,6 +19,7 @@ class Cliente extends Model
     'email',
     'direccion',
     'calle',
+    'numero_exterior',
     'colonia',
     'ciudad',
     'estado',
@@ -39,6 +40,7 @@ class Cliente extends Model
 
         return array_filter([
             'calle' => $calle !== '' ? $calle : trim((string) $this->direccion),
+            'numero_exterior' => trim((string) $this->numero_exterior),
             'colonia' => trim((string) $this->colonia),
             'ciudad' => trim((string) $this->ciudad),
             'estado' => trim((string) $this->estado),

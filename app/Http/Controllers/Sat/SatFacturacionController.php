@@ -739,6 +739,7 @@ private function facturapiCustomerAddress(Cliente $cliente): array
 
     return array_filter([
         'street' => $domicilio['calle'] ?? null,
+        'exterior' => $domicilio['numero_exterior'] ?? null,
         'neighborhood' => $domicilio['colonia'] ?? null,
         'city' => $domicilio['ciudad'] ?? null,
         'state' => $domicilio['estado'] ?? null,

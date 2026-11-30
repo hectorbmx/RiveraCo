@@ -134,6 +134,14 @@
   </div>
 
   <div>
+    <label for="numero_exterior" class="block text-sm font-medium text-slate-600 mb-1">Número exterior</label>
+    <input type="text" id="numero_exterior" name="numero_exterior" maxlength="20"
+           value="{{ old('numero_exterior', $cliente->numero_exterior ?? '') }}"
+           class="w-full rounded-xl border-slate-300 focus:border-blue-500 focus:ring-blue-500 transition text-sm">
+    @error('numero_exterior') <p class="text-xs text-red-600 mt-1">{{ $message }}</p> @enderror
+  </div>
+
+  <div>
     <label class="block text-sm font-medium text-slate-600 mb-1">Colonia</label>
     <input name="colonia" value="{{ old('colonia', $cliente->colonia ?? '') }}"
            class="w-full rounded-xl border-slate-300 focus:border-blue-500 focus:ring-blue-500 transition text-sm">

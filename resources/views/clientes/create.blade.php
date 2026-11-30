@@ -137,6 +137,16 @@
     </div>
 
     <div>
+        <label for="numero_exterior" class="block text-sm font-medium text-slate-700">Número exterior</label>
+        <input type="text" id="numero_exterior" name="numero_exterior" maxlength="20"
+               class="mt-1 block w-full rounded-xl border-slate-200 shadow-sm focus:border-[#FFC107] focus:ring-[#FFC107]"
+               value="{{ old('numero_exterior') }}">
+        @error('numero_exterior')
+            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+        @enderror
+    </div>
+
+    <div>
         <label for="colonia" class="block text-sm font-medium text-slate-700">
             Colonia
         </label>

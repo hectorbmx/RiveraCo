@@ -8,13 +8,21 @@ use Symfony\Component\Process\Process;
 
 class DahuaSdkClient
 {
+    public function isConfigured(): bool
+    {
+        return PHP_OS_FAMILY === 'Windows'
+            && is_dir((string) config('services.attendance.dahua.sdk_path'))
+            && filled(config('services.attendance.dahua.username'))
+            && filled(config('services.attendance.dahua.password'));
+    }
+
     public function fetchAttendance(string $ip, int $port, int $from, int $to): array
     {
         $sdkPath = config('services.attendance.dahua.sdk_path');
         $username = config('services.attendance.dahua.username');
         $password = config('services.attendance.dahua.password');
 
-        if (PHP_OS_FAMILY !== 'Windows' || ! $sdkPath || ! is_dir($sdkPath) || ! $username || ! $password) {
+        if (! $this->isConfigured()) {
             throw new RuntimeException('Configura la carpeta del NetSDK y las credenciales en la PC Windows que sincroniza.');
         }
 

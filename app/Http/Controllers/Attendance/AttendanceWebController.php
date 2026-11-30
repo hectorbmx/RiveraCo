@@ -7,12 +7,16 @@ use App\Models\AttendanceDevice;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
 use App\Models\Empleado;
+use App\Services\Attendance\DahuaSdkClient;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 
 class AttendanceWebController extends Controller
 {
@@ -26,6 +30,9 @@ class AttendanceWebController extends Controller
     $to   = $request->query('to')   ?? now()->endOfMonth()->format('Y-m-d');
 
     $devices = AttendanceDevice::query()->orderBy('name')->get();
+    $syncDevices = $devices->filter(fn (AttendanceDevice $device) => $device->is_active
+        && $device->driver === 'dahua_sdk' && (!$deviceId || (string) $device->id === (string) $deviceId));
+    $manualSyncAvailable = app(DahuaSdkClient::class)->isConfigured();
 
     $selectedEmployee = null;
     if ($employeeId) {
@@ -55,9 +62,46 @@ class AttendanceWebController extends Controller
         ->withQueryString();
 
     return view('attendance.logs.index', compact(
-        'logs','devices','deviceId','employeeId','from','to','selectedEmployee'
+        'logs','devices','deviceId','employeeId','from','to','selectedEmployee','syncDevices','manualSyncAvailable'
     ));
 }
+    public function syncRecent(Request $request, DahuaSdkClient $sdk): RedirectResponse
+    {
+        $data = $request->validate([
+            'sync_device_id' => ['required', 'integer'],
+            'device_id' => ['nullable', 'integer'],
+            'employee_id' => ['nullable', 'integer'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $back = to_route('attendance.logs.index', collect($data)->except('sync_device_id')->filter()->all());
+        $device = AttendanceDevice::query()->where('driver', 'dahua_sdk')
+            ->where('is_active', true)->find($data['sync_device_id']);
+
+        if (! $device || ! $sdk->isConfigured()) {
+            return $back->with('error', 'La sincronización requiere un Dahua activo y NetSDK configurado en esta instalación.');
+        }
+
+        $lock = Cache::lock('attendance:manual-sync:' . $device->id, 150);
+        if (! $lock->get()) {
+            return $back->with('error', 'Este checador ya se está sincronizando. Actualiza el listado en un momento.');
+        }
+
+        try {
+            if (Artisan::call('attendance:dahua-sync', ['deviceId' => $device->id]) !== 0) {
+                return $back->with('error', 'No se pudieron bajar las checadas. Revisa la conexión con el Dahua.');
+            }
+
+            return $back->with('success', trim(Artisan::output()));
+        } catch (\Throwable $error) {
+            report($error);
+
+            return $back->with('error', 'La sincronización no pudo completarse.');
+        } finally {
+            $lock->release();
+        }
+    }
+
     // public function index(Request $request)
     // {
     //     $deviceId = $request->query('device_id');  // opcional

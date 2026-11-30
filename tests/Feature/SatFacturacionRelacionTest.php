@@ -74,12 +74,12 @@ class SatFacturacionRelacionTest extends TestCase
         ];
         $cliente = new Cliente([
             'razon_social' => 'Cliente', 'regimen_fiscal' => '601',
-            'calle' => ' Avenida Ejemplo 20 ', 'colonia' => 'Centro',
+            'calle' => ' Avenida Ejemplo ', 'numero_exterior' => ' 20-A ', 'colonia' => 'Centro',
             'ciudad' => 'Ciudad de México', 'estado' => 'Ciudad de México', 'codigo_postal' => '06000',
         ]);
         $payload = $this->invoke($controller, 'buildFacturapiPreviewPayload', [$request, $data, $cliente, 'ABC010101AAA']);
         $this->assertSame([
-            'street' => 'Avenida Ejemplo 20', 'neighborhood' => 'Centro',
+            'street' => 'Avenida Ejemplo', 'exterior' => '20-A', 'neighborhood' => 'Centro',
             'city' => 'Ciudad de México', 'state' => 'Ciudad de México', 'zip' => '06000',
         ], $payload['customer']['address']);
         $expected = [['relationship' => '07', 'documents' => explode(', ', self::UUIDS)]];
