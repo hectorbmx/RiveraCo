@@ -15,6 +15,27 @@ use Tests\TestCase;
 
 class PresupuestoNotasBaseTest extends TestCase
 {
+    public function test_el_listado_abre_con_rutas_en_cache_anteriores_a_notas_base(): void
+    {
+        $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());
+        $this->assertSame('127.0.0.1', DB::connection()->getConfig('host'));
+        DB::beginTransaction();
+        try {
+            $usuario = User::factory()->create();
+            $usuario->givePermissionTo(Permission::findOrCreate('empresa.access', 'web'));
+            $this->actingAs($usuario);
+
+            $rutas = $this->app['router']->getRoutes();
+            $rutas->getByName('presupuesto.notas.edit')->name('.no-cargada');
+            $rutas->refreshNameLookups();
+
+            $this->get(route('presupuesto.index'))->assertOk()
+                ->assertSee('Nuevo presupuesto')->assertDontSee('aria-label="Notas base"', false);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     public function test_la_plantilla_se_copia_al_borrador_y_el_pdf_de_version_usa_el_texto_guardado(): void
     {
         $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());

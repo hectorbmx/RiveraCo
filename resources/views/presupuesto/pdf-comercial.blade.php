@@ -10,11 +10,12 @@
         .membrete td, .ficha td, .cierre td { vertical-align: top; }
         .membrete { width: 612pt; margin: -24pt -36pt 0; background: #1c2781; color: #fff; }
         .membrete td { height: 69pt; vertical-align: middle; padding: 0; }
-        .membrete .marca { width: 34pt; padding: 0 8pt 0 36pt; }
-        .marca img { display: block; }
-        .membrete .empresa { padding-right: 36pt; font-size: 6.8pt; line-height: 1.25; }
-        .membrete .tipo-presupuesto { width: 57.2pt; padding: 0 36pt 0 6pt; text-align: right; line-height: 0; }
-        .tipo-presupuesto img { max-width: 57.2pt; max-height: 57.2pt; vertical-align: middle; }
+        .membrete .marca, .membrete .tipo-presupuesto { width: 92.22pt; line-height: 0; }
+        .membrete .marca { padding: 0 36pt 0 8pt; text-align: right; }
+        .marca img { width: 92.22pt; height: 69pt; vertical-align: middle; }
+        .membrete .empresa { text-align: center; font-size: 6.8pt; line-height: 1.25; }
+        .membrete .tipo-presupuesto { padding: 0 8pt 0 36pt; text-align: center; }
+        .tipo-presupuesto img { max-width: 92.22pt; max-height: 69pt; vertical-align: middle; }
         .empresa strong { display: block; font-size: 13pt; line-height: 1.15; margin-bottom: 2pt; }
         .ficha { margin-top: 6pt; table-layout: fixed; font-size: 7pt; line-height: 1.16; color: #505a70; }
         .ficha .ficha-cliente { width: 68%; vertical-align: top; }
@@ -62,9 +63,11 @@
             @page { margin: 24pt 30pt 30pt; }
             .membrete { margin-left: -30pt; margin-right: -30pt; }
             .membrete td { height: 60pt; }
-            .membrete .marca { padding-left: 30pt; }
-            .membrete .empresa { padding-right: 30pt; }
-            .membrete .tipo-presupuesto { padding-right: 30pt; }
+            .membrete .marca, .membrete .tipo-presupuesto { width: 80.20pt; }
+            .membrete .marca { padding-right: 30pt; }
+            .marca img { width: 80.20pt; height: 60pt; }
+            .membrete .tipo-presupuesto { padding-left: 30pt; }
+            .tipo-presupuesto img { max-width: 80.20pt; max-height: 60pt; }
             .ficha { margin-top: 5pt; }
             .conceptos { margin-top: 6pt; font-size: 7.2pt; line-height: 1.12; }
             .conceptos td { padding-top: 1.6pt; padding-bottom: 1.6pt; }
@@ -95,16 +98,18 @@
 @endphp
 <table class="membrete">
     <tr>
-        <td class="marca"><img src="{{ public_path('images/logo.png') }}" width="44" alt="Rivera Construcciones"></td>
+        <td class="tipo-presupuesto">
+            @if(!empty($cabecera['imagen_tipo']))
+                <img src="{{ $cabecera['imagen_tipo'] }}" alt="">
+            @endif
+        </td>
         <td class="empresa">
             <strong>RIVERA CONSTRUCCIONES, S.A. de C.V.</strong>
             Pilas de cimentación y pozos de infiltración<br>
             Justo Sierra No. 2469 · C.P. 44600 · Guadalajara, Jalisco · pilas@riveraco.com.mx<br>
             Tel. 33 3615 0741 · 33 3630 1056 · 33 3616 8364
         </td>
-        @if(!empty($cabecera['imagen_tipo']))
-            <td class="tipo-presupuesto"><img src="{{ $cabecera['imagen_tipo'] }}" alt=""></td>
-        @endif
+        <td class="marca"><img src="{{ public_path('images/SVG/RcBlanco.svg') }}" alt="Rivera Construcciones"></td>
     </tr>
 </table>
 <table class="ficha">
