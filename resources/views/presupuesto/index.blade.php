@@ -33,6 +33,10 @@
             @elseif($errors->datosPresupuesto->any())
                 x-init="$el.showModal()"
             @endif
+            @unless($versionDuplicacion)
+                @cancel="if ($el.querySelector('form')?.getAttribute('aria-busy') === 'true') $event.preventDefault()"
+                @close="$el.querySelector('form')?.dispatchEvent(new Event('descartar-prospecto'))"
+            @endunless
             class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/50 sm:p-6">
         <h2 id="titulo-nuevo-presupuesto" class="mb-4 text-xl font-semibold text-[#0B265A]">{{ $versionDuplicacion ? 'Duplicar presupuesto' : 'Nuevo presupuesto' }}</h2>
         @if($versionDuplicacion)

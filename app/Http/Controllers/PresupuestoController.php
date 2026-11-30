@@ -17,6 +17,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use App\Models\PresupuestoDetalle;
 use App\Models\PresupuestoEvento;
 use App\Models\PresupuestoVolPila;
@@ -139,9 +141,15 @@ class PresupuestoController extends Controller
 
     public function store(Request $request)
     {
-        $presupuesto = DB::transaction(function () use ($request) {
+        $nombre = $request->input('prospecto_nombre');
+        if (is_string($nombre)) {
+            $nombre = Str::squish($nombre);
+            $request->merge(['prospecto_nombre' => $nombre]);
+        }
+
+        $guardar = fn () => DB::transaction(function () use ($request) {
             $presupuesto = new Presupuesto(['origen' => Presupuesto::ORIGEN_SIRICO, 'estatus' => 'borrador']);
-            $this->guardarDatos($request, $presupuesto);
+            $this->guardarDatos($request, $presupuesto, permiteProspecto: true);
             $presentacion = [
                 'notas_plantilla' => PlantillasNotasPresupuesto::vigente(PlantillasNotasPresupuesto::grupo($presupuesto->tipo)),
             ];
@@ -153,9 +161,28 @@ class PresupuestoController extends Controller
             return $presupuesto;
         }, 3);
 
+        if (is_string($nombre) && $nombre !== '') {
+            $clave = hash('sha256', Str::lower(Str::ascii($nombre)));
+            try {
+                $presupuesto = Cache::lock('presupuesto-prospecto:' . $clave, 30)->block(5, $guardar);
+            } catch (LockTimeoutException) {
+                throw ValidationException::withMessages([
+                    'prospecto_nombre' => 'Este prospecto se está guardando. Intenta de nuevo en un momento.',
+                ])->errorBag('datosPresupuesto');
+            }
+        } else {
+            $presupuesto = $guardar();
+        }
+
         $destino = $presupuesto->tipo === 'PILAS'
             ? route('presupuesto.show', [$presupuesto, 'tab' => 'pilas'])
             : route('presupuesto.show', $presupuesto) . '#datos-generales';
+
+        if ($request->expectsJson() && $request->filled('prospecto_nombre')) {
+            $request->session()->flash('estadoPresupuesto', 'Presupuesto creado.');
+
+            return response()->json(['redirect' => $destino], 201);
+        }
 
         return redirect()->to($destino)->with('estadoPresupuesto', 'Presupuesto creado.');
     }
@@ -621,7 +648,12 @@ class PresupuestoController extends Controller
         return $actual;
     }
 
-    private function guardarDatos(Request $request, Presupuesto $presupuesto, string $bolsaErrores = 'datosPresupuesto'): void
+    private function guardarDatos(
+        Request $request,
+        Presupuesto $presupuesto,
+        string $bolsaErrores = 'datosPresupuesto',
+        bool $permiteProspecto = false
+    ): void
     {
         $importado = $presupuesto->esImportado();
         $folioAsignado = $presupuesto->folio_serie_id !== null;
@@ -629,17 +661,22 @@ class PresupuestoController extends Controller
         $reglaTipo = $presupuesto->exists
             ? ['sometimes', $presupuesto->tipo === null ? 'nullable' : 'required']
             : ['required'];
+        $reglasCliente = $permiteProspecto ? ['required_without:prospecto_nombre', 'nullable'] : [$importado ? 'nullable' : 'required'];
         $datos = $request->validateWithBag($bolsaErrores, [
             'tipo' => $folioAsignado ? ['prohibited'] : [...$reglaTipo, Rule::in(array_keys(Presupuesto::TIPOS))],
             'codigo_proyecto' => $folioEditable
                 ? ['required', 'string', 'max:255', Rule::unique('presupuestos', 'codigo_proyecto')->ignore($presupuesto)]
                 : ['prohibited'],
-            'cliente_id' => [$importado ? 'nullable' : 'required', 'integer', Rule::exists('clientes', 'id')],
+            'cliente_id' => [...$reglasCliente, 'integer', Rule::exists('clientes', 'id')],
+            'prospecto_nombre' => $permiteProspecto
+                ? ['nullable', 'prohibits:cliente_id', 'string', 'min:2', 'max:255']
+                : ['prohibited'],
             'nombre_obra' => [$importado ? 'nullable' : 'required', 'string', 'max:255'],
             'estado' => ['nullable', 'string', 'digits:2', Rule::in(array_keys(config('sat_catalogs.estados')))],
             'ciudad' => ['nullable', 'string', 'max:120'],
             'equipo_propuesto' => ['nullable', Rule::in(array_keys(Presupuesto::EQUIPOS_PROPUESTOS))],
-        ], [], ['tipo' => 'tipo de presupuesto', 'codigo_proyecto' => 'folio', 'cliente_id' => 'cliente', 'nombre_obra' => 'nombre de obra', 'equipo_propuesto' => 'equipo propuesto']);
+        ], [], ['tipo' => 'tipo de presupuesto', 'codigo_proyecto' => 'folio', 'cliente_id' => 'cliente',
+            'prospecto_nombre' => 'nombre del prospecto', 'nombre_obra' => 'nombre de obra', 'equipo_propuesto' => 'equipo propuesto']);
 
         if (! $folioEditable) {
             unset($datos['codigo_proyecto']);
@@ -647,8 +684,21 @@ class PresupuestoController extends Controller
         if ($folioAsignado) {
             unset($datos['tipo']);
         }
+        if (! empty($datos['prospecto_nombre'])) {
+            $nombre = $datos['prospecto_nombre'];
+            $coincidencias = Cliente::where('nombre_comercial', $nombre)->orWhere('razon_social', $nombre)
+                ->limit(2)->get(['id', 'nombre_comercial']);
+            if ($coincidencias->count() > 1) {
+                throw ValidationException::withMessages([
+                    'prospecto_nombre' => 'Hay varios clientes con ese nombre. Quita el prospecto y selecciona el cliente en el buscador.',
+                ])->errorBag($bolsaErrores);
+            }
+            $cliente = $coincidencias->first() ?? Cliente::create(['nombre_comercial' => $nombre, 'activo' => true]);
+            $datos['cliente_id'] = $cliente->id;
+        }
+        unset($datos['prospecto_nombre']);
         if (! $importado) {
-            $datos['nombre_cliente'] = Cliente::findOrFail($datos['cliente_id'])->nombre_comercial;
+            $datos['nombre_cliente'] = ($cliente ?? Cliente::findOrFail($datos['cliente_id']))->nombre_comercial;
         }
 
         try {

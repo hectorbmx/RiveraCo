@@ -11,12 +11,62 @@ use App\Support\ImagenesTipoPresupuesto;
 use App\Support\PresentacionPresupuesto;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class PresupuestoCabeceraTest extends TestCase
 {
+    public function test_el_prospecto_se_registra_con_su_presupuesto_y_se_reutiliza_por_nombre(): void
+    {
+        $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());
+        $this->assertSame('127.0.0.1', DB::connection()->getConfig('host'));
+
+        DB::beginTransaction();
+        try {
+            $this->actingAs(User::factory()->create());
+            $nombre = 'Prospecto ' . str()->uuid();
+            $ruta = route('presupuesto.store');
+            $this->postJson($ruta, ['tipo' => 'MUROS', 'prospecto_nombre' => $nombre])
+                ->assertUnprocessable()->assertJsonValidationErrors('nombre_obra');
+            $this->assertDatabaseMissing('clientes', ['nombre_comercial' => $nombre]);
+
+            $datos = ['tipo' => 'MUROS', 'prospecto_nombre' => str_replace(' ', '   ', $nombre), 'nombre_obra' => 'Obra con prospecto'];
+            $respuesta = $this->postJson($ruta, $datos)->assertCreated();
+            $cliente = Cliente::where('nombre_comercial', $nombre)->sole();
+            $presupuesto = Presupuesto::where('cliente_id', $cliente->id)->sole();
+            $respuesta->assertJsonPath('redirect', route('presupuesto.show', $presupuesto) . '#datos-generales');
+            $this->assertSame($nombre, $presupuesto->nombre_cliente);
+            $this->assertNull($cliente->rfc);
+            $this->assertNull($cliente->razon_social);
+            $this->assertTrue((bool) $cliente->activo);
+            $this->getJson(route('presupuesto.clientes.buscar', ['q' => $nombre]))
+                ->assertOk()->assertJsonPath('0.id', $cliente->id);
+
+            $this->postJson($ruta, array_replace($datos, [
+                'tipo' => 'POZOS', 'prospecto_nombre' => strtoupper($nombre), 'nombre_obra' => 'Otra obra con el mismo prospecto',
+            ]))->assertCreated();
+            $this->assertSame(1, Cliente::where('nombre_comercial', $nombre)->count());
+            $this->assertSame(2, Presupuesto::where('cliente_id', $cliente->id)->count());
+            $this->postJson($ruta, $datos + ['cliente_id' => $cliente->id])
+                ->assertUnprocessable()->assertJsonValidationErrors('prospecto_nombre');
+
+            Event::listen('eloquent.creating: ' . Presupuesto::class, function (Presupuesto $nuevo): void {
+                if ($nuevo->nombre_obra === 'Obra que falla al guardar') {
+                    throw ValidationException::withMessages(['nombre_obra' => 'Error simulado después de crear el cliente.']);
+                }
+            });
+            $otroNombre = 'Prospecto revertido ' . str()->uuid();
+            $this->postJson($ruta, array_replace($datos, [
+                'prospecto_nombre' => $otroNombre, 'nombre_obra' => 'Obra que falla al guardar',
+            ]))->assertUnprocessable()->assertJsonValidationErrors('nombre_obra');
+            $this->assertDatabaseMissing('clientes', ['nombre_comercial' => $otroNombre]);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     public function test_el_flujo_web_lista_guarda_versiones_y_exporta_el_pdf_del_borrador_o_de_la_version(): void
     {
         $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());
