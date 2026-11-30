@@ -61,6 +61,9 @@
 <div class="receptor">
     <p><strong>{{ $receptor['legal_name'] }}</strong></p>
     <p>RFC {{ $receptor['tax_id'] }} · Régimen fiscal {{ $receptor['tax_system'] }}</p>
+    @if ($direccion = \Illuminate\Support\Arr::except($receptor['address'], ['zip']))
+        <p>{{ implode(', ', $direccion) }}</p>
+    @endif
     <p>C.P. {{ $receptor['address']['zip'] }} · Uso del CFDI {{ $payload['use'] }}</p>
 </div>
 <table class="items">

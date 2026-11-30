@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\EmpresaConfig;
+use App\Models\AttendanceDevice;
 use App\Models\EmpresaServicioPreventivoTipo;
 use App\Models\EmpresaViaticoTarifa;
 use App\Models\EmpresaAlertaDestinatario;
@@ -285,6 +286,10 @@ public function index(){
                 : [];
         }
 
+    $attendanceDevices = $request->user()?->hasAnyRole(['admin', 'super-admin'])
+        ? AttendanceDevice::query()->with('checkpoint')->orderBy('name')->get()
+        : collect();
+
     return view('empresa_config.edit', compact(
         'config',
         'maquinas',
@@ -324,6 +329,7 @@ public function index(){
         'vehiculoAlertaDestinatarios',
         'otrosDestinatariosAlertas',
         'usuariosNotificables',
+        'attendanceDevices',
     ));
 }
 

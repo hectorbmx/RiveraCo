@@ -157,6 +157,11 @@ if (
     auth()->check() &&
     auth()->user()->hasAnyRole(['admin', 'super-admin'])
 ) {
+    $tabs['checadores'] = [
+        'label' => 'Checadores',
+        'desc' => 'Equipos de asistencia'
+    ];
+
     $tabs['roles'] = [
         'label' => 'Roles',
         'desc' => 'Perfiles de acceso'
@@ -1633,6 +1638,9 @@ function cuentasBancoTab() {
     </div>
 </div>
 @include('empresa_config.partials._equipos_computo')
+@hasanyrole('admin|super-admin')
+    @include('empresa_config.partials._checadores')
+@endhasanyrole
 @include('empresa_config.partials._centros_costo')
 @include('empresa_config.partials._tipos_iva')
 @include('empresa_config.partials._tipos_sueldo')

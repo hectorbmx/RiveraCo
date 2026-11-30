@@ -733,6 +733,19 @@ private function agregarDocumentosRelacionados(array &$payload, Request $request
     }
 }
 
+private function facturapiCustomerAddress(Cliente $cliente): array
+{
+    $domicilio = $cliente->domicilioFiscal();
+
+    return array_filter([
+        'street' => $domicilio['calle'] ?? null,
+        'neighborhood' => $domicilio['colonia'] ?? null,
+        'city' => $domicilio['ciudad'] ?? null,
+        'state' => $domicilio['estado'] ?? null,
+        'zip' => $domicilio['codigo_postal'] ?? null,
+    ], fn (?string $value): bool => $value !== null);
+}
+
 private function buildFacturapiPreviewPayload(Request $request, array $data, Cliente $cliente, string $rfc): array
 {
     $tipoIva = $data['tipo_iva'];
@@ -790,9 +803,7 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
             'tax_id' => $rfc,
             'tax_system' => $cliente->regimen_fiscal,
             'email' => $cliente->email ?: 'facturacion@example.com',
-            'address' => [
-                'zip' => $cliente->codigo_postal,
-            ],
+            'address' => $this->facturapiCustomerAddress($cliente),
         ],
         'items' => $items,
         'payment_form' => $data['forma_pago'] ?? '03',
@@ -955,10 +966,10 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
 
         /*
         |--------------------------------------------------------------------------
-        | 1. Sincronizar cliente con Facturapi si no existe
+        | 1. Sincronizar cliente con Facturapi
         |--------------------------------------------------------------------------
         */
-        // \Log::info('ENTRO STORE FACTURACION');
+        $address = $this->facturapiCustomerAddress($cliente);
         if (!$cliente->facturapi_customer_id) {
 // \Log::info('ANTES CUSTOMER');
             $customer = $facturapi->Customers->create([
@@ -966,18 +977,16 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
                 'tax_id' => $rfc,
                 'tax_system' => $regimenFiscal,
                 'email' => $cliente->email ?: 'facturacion@example.com',
-                'address' => [
-                    'zip' => $cliente->codigo_postal ?: '44600',
-                ],
+                'address' => $address,
             ]);
 
             $cliente->facturapi_customer_id = $customer->id;
             $cliente->save();
             \Log::info('CUSTOMER OK');
         } else {
-            // Facturapi conserva sus propios datos fiscales aunque el cliente se edite en SIRICO.
             $facturapi->Customers->update($cliente->facturapi_customer_id, [
                 'tax_system' => $regimenFiscal,
+                'address' => $address,
             ]);
         }
 

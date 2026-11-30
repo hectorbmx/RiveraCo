@@ -48,7 +48,7 @@
             style="box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.18), 0 0 20px rgba(255, 193, 7, 0.32);"
             placeholder="Buscar empleado..."
             autocomplete="off"
-            value="{{ $selectedEmployee?->name ?? '' }}"
+            value="{{ $selectedEmployee?->display_name ?? '' }}"
         />
         <input type="hidden" name="employee_id" id="employeeId" value="{{ $employeeId ?? '' }}"/>
 
@@ -126,9 +126,27 @@
                         </td>
 
                         <td class="px-4 py-3">
-                            <div class="font-semibold text-slate-800">
-                                {{ $emp->name ?? '—' }}
+                            <div class="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
+                                @if($emp && auth()->user()->hasAnyRole(['admin', 'super-admin']))
+                                    <button type="button" class="text-left text-[#0B265A] underline decoration-slate-300 underline-offset-4 hover:decoration-current"
+                                            data-employee-link="{{ route('attendance.employees.link', $emp) }}"
+                                            data-clock-name="{{ $emp->name ?? 'Sin nombre' }}"
+                                            data-clock-label="{{ $log->device->name ?? ('Equipo #'.$log->attendance_device_id) }} · Enroll {{ $log->enroll_id }}"
+                                            data-linked-name="{{ $emp->empleado?->nombre_completo }}">
+                                        {{ $emp->display_name ?: 'Usuario del checador '.$log->enroll_id }}
+                                    </button>
+                                @else
+                                    <span>{{ $emp?->display_name ?: 'Usuario del checador '.$log->enroll_id }}</span>
+                                @endif
+                                @if($emp?->empleado)
+                                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Vinculado</span>
+                                @else
+                                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Sin vincular</span>
+                                @endif
                             </div>
+                            @if($emp?->empleado && $emp->name)
+                                <div class="mt-1 text-xs text-slate-500">En el reloj: {{ $emp->name }}</div>
+                            @endif
                             <div class="text-xs text-slate-500">
                                 UID reloj: {{ $log->device_uid }}
                             </div>
@@ -165,7 +183,7 @@
                             @if($emp)
                                 <a href="{{ route('attendance.employees.show', $emp) }}"
                                    class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1 rounded-lg text-xs font-semibold transition">
-                                    Ver empleado
+                                    Ver historial
                                 </a>
                             @else
                                 <span class="text-slate-400 text-xs">—</span>
@@ -187,6 +205,10 @@
         {{ $logs->links() }}
     </div>
 </div>
+
+@hasanyrole('admin|super-admin')
+    @include('attendance.logs._employee_link')
+@endhasanyrole
 
 @endsection
 <script>

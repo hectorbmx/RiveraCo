@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AttendanceDevice;
+use App\Models\AttendanceDeviceCheckpoint;
+use App\Models\AttendanceLog;
+use App\Models\AttendanceUser;
+use App\Services\Attendance\DahuaSdkClient;
+use App\Http\Controllers\Attendance\AttendanceWebController;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class AttendanceDahuaSyncTest extends TestCase
+{
+    private AttendanceDevice $device;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (! extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('La prueba requiere pdo_sqlite para una base temporal.');
+        }
+
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'services.attendance.dahua' => [
+                'scheme' => 'https',
+                'username' => 'test-user',
+                'password' => 'test-password',
+            ],
+        ]);
+
+        foreach (glob(database_path('migrations/2026_03_02_*_create_attendance_*_table.php')) as $path) {
+            (require $path)->up();
+        }
+        (require database_path('migrations/2026_11_30_000000_add_driver_to_attendance_devices_table.php'))->up();
+
+        $this->travelTo(now()->setDate(2026, 11, 30)->setTime(12, 0));
+        $this->device = AttendanceDevice::create([
+            'name' => 'Dahua', 'ip' => '192.0.2.25', 'port' => 443, 'driver' => 'dahua',
+        ]);
+        Http::preventStrayRequests();
+    }
+
+    public function test_it_previews_then_imports_only_accepted_events_without_duplicates(): void
+    {
+        $time = now()->subMinute()->timestamp;
+        Http::fake(['https://192.0.2.25/*' => Http::response("found=3\n"
+            .$this->record(0, 101, $time)
+            .$this->record(1, 102, $time)
+            .$this->record(2, 103, $time, '0'))]);
+
+        $this->artisan('attendance:dahua-sync', ['deviceId' => $this->device->id, '--dry-run' => true])
+            ->assertSuccessful();
+        $this->assertSame(0, AttendanceLog::count());
+        $this->assertSame(0, AttendanceDeviceCheckpoint::count());
+
+        $legacy = AttendanceDevice::create(['name' => 'ZKTeco', 'ip' => '192.0.2.26']);
+        AttendanceUser::create([
+            'attendance_device_id' => $legacy->id, 'device_uid' => 12, 'enroll_id' => 12, 'name' => 'Empleado anterior',
+        ]);
+
+        for ($run = 0; $run < 2; $run++) {
+            $this->artisan('attendance:dahua-sync', ['deviceId' => $this->device->id])->assertSuccessful();
+        }
+
+        $this->assertEquals([101, 102], AttendanceLog::orderBy('device_uid')->pluck('device_uid')->all());
+        $log = AttendanceLog::withDeviceUser()->firstOrFail();
+        $this->assertSame('Empleado Dahua', $log->user->name);
+        $this->assertSame(now()->subMinute()->toDateTimeString(), $log->checked_at->toDateTimeString());
+        $this->assertSame(now()->toDateTimeString(), AttendanceDeviceCheckpoint::firstOrFail()->last_timestamp);
+    }
+
+    public function test_it_splits_a_truncated_range_before_saving(): void
+    {
+        $end = now()->timestamp;
+        $start = now()->subDay()->timestamp;
+        $middle = intdiv($start + $end, 2);
+        Http::fake(['https://192.0.2.25/*' => function (Request $request) use ($start, $end, $middle) {
+            $range = $request->data();
+            $this->assertSame('AccessControlCardRec', $range['name']);
+
+            return match ([(int) $range['StartTime'], (int) $range['EndTime']]) {
+                [$start, $end] => Http::response("totalCount=2\nfound=1\n".$this->record(0, 101, $start)),
+                [$start, $middle] => Http::response("found=1\n".$this->record(0, 101, $start)),
+                [$middle + 1, $end] => Http::response("found=1\n".$this->record(0, 102, $end)),
+            };
+        }]);
+
+        $this->artisan('attendance:dahua-sync', ['deviceId' => $this->device->id])->assertSuccessful();
+        $this->assertEquals([101, 102], AttendanceLog::orderBy('device_uid')->pluck('device_uid')->all());
+        Http::assertSentCount(3);
+    }
+
+    public function test_it_does_not_advance_the_checkpoint_when_the_response_is_incompatible(): void
+    {
+        Http::fake(['https://192.0.2.25/*' => Http::response('Error')]);
+
+        $this->artisan('attendance:dahua-sync', ['deviceId' => $this->device->id])->assertFailed();
+        $this->assertSame(0, AttendanceDeviceCheckpoint::count());
+        $this->assertSame(0, AttendanceLog::count());
+    }
+
+    public function test_a_registered_netsdk_device_saves_to_the_same_attendance_log(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'port' => 37777]);
+        $this->mock(DahuaSdkClient::class)->shouldReceive('fetchAttendance')
+            ->once()
+            ->with($this->device->ip, 37777, now()->subDay()->timestamp, now()->timestamp)
+            ->andReturn([[
+                'uid' => 101,
+                'id' => 12,
+                'timestamp' => now()->subMinute()->toDateTimeString(),
+                'type' => null,
+                'name' => 'Empleado Dahua',
+            ]]);
+
+        $this->artisan('attendance:dahua-sync', ['deviceId' => $this->device->id])->assertSuccessful();
+
+        $log = AttendanceLog::withDeviceUser()->firstOrFail();
+        $this->assertEquals($this->device->id, $log->attendance_device_id);
+        $this->assertSame('Empleado Dahua', $log->user->name);
+    }
+
+    public function test_linking_a_clock_user_resolves_all_their_marks_without_crossing_devices(): void
+    {
+        Schema::create('empleados', function (Blueprint $table) {
+            $table->increments('id_Empleado');
+            $table->string('Nombre');
+            $table->string('Apellidos');
+            $table->integer('Estatus');
+        });
+        (require database_path('migrations/2026_11_30_000100_add_empleado_to_attendance_users_table.php'))->up();
+
+        $empleadoId = \Illuminate\Support\Facades\DB::table('empleados')->insertGetId([
+            'Nombre' => 'Ana María',
+            'Apellidos' => 'López Garza',
+            'Estatus' => 1,
+        ], 'id_Empleado');
+        $otherDevice = AttendanceDevice::create(['name' => 'Otro reloj', 'ip' => '192.0.2.27']);
+        $clockUser = AttendanceUser::create([
+            'attendance_device_id' => $this->device->id, 'device_uid' => 12, 'enroll_id' => 12, 'name' => 'Ana López',
+        ]);
+        AttendanceUser::create([
+            'attendance_device_id' => $otherDevice->id, 'device_uid' => 12, 'enroll_id' => 12, 'name' => 'Otro usuario',
+        ]);
+        foreach ([$this->device->id, $this->device->id, $otherDevice->id] as $index => $deviceId) {
+            AttendanceLog::create([
+                'attendance_device_id' => $deviceId, 'device_uid' => $index + 1, 'enroll_id' => 12,
+                'checked_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        $controller = app(AttendanceWebController::class);
+        $search = $controller->searchSiricoEmployees(\Illuminate\Http\Request::create('/', 'GET', ['q' => 'Ana López']));
+        $this->assertEquals($empleadoId, $search->getData(true)['data'][0]['id']);
+        $controller->linkEmployee(\Illuminate\Http\Request::create('/', 'PATCH', ['empleado_id' => $empleadoId]), $clockUser);
+
+        $names = AttendanceLog::withDeviceUser()->with('user.empleado')->orderBy('device_uid')->get()
+            ->map(fn (AttendanceLog $log) => $log->user->display_name)->all();
+        $this->assertSame(['Ana María López Garza', 'Ana María López Garza', 'Otro usuario'], $names);
+        $this->assertSame('Ana López', $clockUser->fresh()->name);
+    }
+
+    private function record(int $index, int $uid, int $time, string $status = '1'): string
+    {
+        $prefix = "records[{$index}]";
+
+        return "{$prefix}.RecNo={$uid}\n{$prefix}.CreateTime={$time}\n{$prefix}.UserID=12\n"
+            ."{$prefix}.Status={$status}\n{$prefix}.Type=Entry\n{$prefix}.CardName=Empleado Dahua\n";
+    }
+}

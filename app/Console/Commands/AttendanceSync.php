@@ -22,6 +22,7 @@ class AttendanceSync extends Command
 
         $devices = AttendanceDevice::query()
             ->where('is_active', true)
+            ->where('driver', 'zk')
             ->when($deviceId, fn($q) => $q->whereKey($deviceId))
             ->get();
 

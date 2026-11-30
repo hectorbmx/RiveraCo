@@ -314,7 +314,13 @@
                     </div>
                     <div>
                         <div class="field-label">Domicilio</div>
-                        <div class="field-value">{{ $cliente?->codigo_postal ?: '-' }}, MEX</div>
+                        <div class="field-value">
+                            @if ($domicilio = $cliente?->domicilioFiscal())
+                                {{ implode(', ', $domicilio) }}, {{ $cliente->pais ?: 'MEX' }}
+                            @else
+                                -
+                            @endif
+                        </div>
                     </div>
                     <div>
                         <div class="field-label">Uso del CFDI</div>

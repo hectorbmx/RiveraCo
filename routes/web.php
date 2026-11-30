@@ -496,6 +496,10 @@ Route::middleware('auth','verified')->group(function () {
         });
    Route::prefix('attendance')->group(function () {
         Route::get('logs', [AttendanceWebController::class, 'index'])->name('attendance.logs.index');
+        Route::middleware('role:admin|super-admin')->group(function () {
+            Route::get('sirico-employees/search', [AttendanceWebController::class, 'searchSiricoEmployees'])->name('attendance.sirico-employees.search');
+            Route::patch('employees/{employee}/link', [AttendanceWebController::class, 'linkEmployee'])->name('attendance.employees.link');
+        });
         Route::get('employees/{employee}', [AttendanceWebController::class, 'showEmployee'])->name('attendance.employees.show');
         Route::get('/attendance/employees/search', [AttendanceWebController::class, 'searchEmployees'])->name('attendance.employees.search');
         Route::get('/attendance/logs/export', [AttendanceWebController::class, 'export'])->name('attendance.logs.export');
@@ -627,6 +631,12 @@ Route::middleware('auth','verified')->group(function () {
 
 
         Route::get('/configuracion-empresa', [EmpresaConfigController::class, 'edit'])->name('empresa_config.edit');
+        Route::middleware('role:admin|super-admin')
+            ->prefix('configuracion-empresa/checadores')->name('empresa_config.checadores.')
+            ->group(function () {
+                Route::post('/', [\App\Http\Controllers\EmpresaChecadorController::class, 'store'])->name('store');
+                Route::patch('/{device}/estado', [\App\Http\Controllers\EmpresaChecadorController::class, 'updateStatus'])->name('status');
+            });
         Route::put('/configuracion-empresa', [EmpresaConfigController::class, 'update'])->name('empresa_config.update');
         Route::get('/configuracion-empresa/servicios-preventivos/validar-codigo', [EmpresaServicioPreventivoTipoController::class, 'validarCodigo'])->name('empresa_config.servicios-preventivos.validar-codigo');
         Route::post('/configuracion-empresa/servicios-preventivos', [EmpresaServicioPreventivoTipoController::class, 'store'])->name('empresa_config.servicios-preventivos.store');

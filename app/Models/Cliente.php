@@ -33,6 +33,19 @@ class Cliente extends Model
     'activo',
 ];
 
+    public function domicilioFiscal(): array
+    {
+        $calle = trim((string) $this->calle);
+
+        return array_filter([
+            'calle' => $calle !== '' ? $calle : trim((string) $this->direccion),
+            'colonia' => trim((string) $this->colonia),
+            'ciudad' => trim((string) $this->ciudad),
+            'estado' => trim((string) $this->estado),
+            'codigo_postal' => trim((string) $this->codigo_postal),
+        ], fn (string $value): bool => $value !== '');
+    }
+
     // Relación con obras (la crearemos después)
     public function obras()
     {

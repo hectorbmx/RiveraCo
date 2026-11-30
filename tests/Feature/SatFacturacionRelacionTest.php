@@ -72,8 +72,16 @@ class SatFacturacionRelacionTest extends TestCase
             'tipo_iva' => '0.16', 'metodo_pago' => 'PUE', 'uso_cfdi' => 'G03',
             'conceptos' => [['descripcion' => 'Servicio', 'clave_producto_servicio' => '84111506', 'clave_unidad' => 'ACT', 'unidad' => 'Actividad', 'cantidad' => 1, 'precio_unitario' => 100]],
         ];
-        $cliente = new Cliente(['razon_social' => 'Cliente', 'regimen_fiscal' => '601', 'codigo_postal' => '44100']);
+        $cliente = new Cliente([
+            'razon_social' => 'Cliente', 'regimen_fiscal' => '601',
+            'calle' => ' Avenida Ejemplo 20 ', 'colonia' => 'Centro',
+            'ciudad' => 'Ciudad de México', 'estado' => 'Ciudad de México', 'codigo_postal' => '06000',
+        ]);
         $payload = $this->invoke($controller, 'buildFacturapiPreviewPayload', [$request, $data, $cliente, 'ABC010101AAA']);
+        $this->assertSame([
+            'street' => 'Avenida Ejemplo 20', 'neighborhood' => 'Centro',
+            'city' => 'Ciudad de México', 'state' => 'Ciudad de México', 'zip' => '06000',
+        ], $payload['customer']['address']);
         $expected = [['relationship' => '07', 'documents' => explode(', ', self::UUIDS)]];
         $this->assertSame($expected, $payload['related_documents']);
         $this->assertArrayNotHasKey('related', $payload);
@@ -86,6 +94,15 @@ class SatFacturacionRelacionTest extends TestCase
         $unrelated = [];
         $method->invokeArgs($controller, [&$unrelated, Request::create('/', 'POST'), $data]);
         $this->assertArrayNotHasKey('related_documents', $unrelated);
+    }
+
+    public function test_facturapi_address_uses_legacy_address_and_omits_empty_values(): void
+    {
+        $cliente = new Cliente(['calle' => '  ', 'direccion' => ' Calle Anterior 10 ', 'codigo_postal' => '06000']);
+
+        $address = $this->invoke(app(SatFacturacionController::class), 'facturapiCustomerAddress', [$cliente]);
+
+        $this->assertSame(['street' => 'Calle Anterior 10', 'zip' => '06000'], $address);
     }
 
     private function invoke(object $object, string $method, array $arguments): mixed

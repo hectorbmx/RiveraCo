@@ -32,7 +32,7 @@ class AttendanceApiController extends Controller
         $perPage    = min((int) $request->query('per_page', 100), 200);
 
         $query = AttendanceLog::query()
-            ->with(['device', 'user'])
+            ->withDeviceUser()
             ->when($deviceId, fn($q) => $q->where('attendance_device_id', $deviceId))
             ->when($employeeId, function ($q) use ($employeeId, $deviceId) {
                 $user = AttendanceUser::query()
