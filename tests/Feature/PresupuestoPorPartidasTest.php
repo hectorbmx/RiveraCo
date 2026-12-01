@@ -206,11 +206,14 @@ class PresupuestoPorPartidasTest extends TestCase
             ObraTipoConfiguracion::updateOrCreate(['tipo_obra' => 'POZOS'], [
                 'label' => 'Pozos', 'prefijo' => 'PO', 'activo' => true,
             ]);
+            $this->get(route('presupuesto.versiones.aprobar.confirmar', [$presupuesto, $primera]))
+                ->assertOk()->assertSee('Monto contratado con IVA')->assertSee('$116.00');
             $this->post(route('presupuesto.versiones.aprobar', [$presupuesto, $primera]), [
                 'tipo_obra' => 'POZOS',
             ])->assertRedirect();
             $obra = $presupuesto->fresh()->obraGenerada;
             $this->assertNotNull($obra);
+            $this->assertSame('116.00', (string) $obra->monto_contratado);
             $this->assertFalse($obra->pilas()->exists());
             $this->get(route('obras.edit', ['obra' => $obra, 'tab' => 'presupuestos']))->assertOk()
                 ->assertSee('A. Preliminares')->assertSee('Trazo y nivelación');

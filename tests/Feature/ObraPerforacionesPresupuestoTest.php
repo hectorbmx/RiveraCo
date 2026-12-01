@@ -61,6 +61,7 @@ class ObraPerforacionesPresupuestoTest extends TestCase
             $this->post($aprobar, ['tipo_obra' => 'PILAS'])->assertRedirect();
             $obra = $presupuesto->fresh()->obraGenerada;
             $this->assertInstanceOf(Obra::class, $obra);
+            $this->assertSame('1000.00', (string) $obra->monto_contratado);
             $this->assertSame(3, $obra->pilas()->count());
             $this->post($aprobar, ['tipo_obra' => 'PILAS'])->assertRedirect(route('obras.edit', $obra));
             $this->assertSame(3, $obra->pilas()->count());

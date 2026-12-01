@@ -6,9 +6,9 @@
     $captura = $guardada->datos;
     $presentacion = $captura['presentacion'] ?? [];
     $planeacion = $captura['relacion_gastos']['planeacion'] ?? [];
-    $subtotal = $presentacion['subtotal'] ?? $guardada->total_venta;
+    $montoContratado = $guardada->totalComercial();
     $moneda = fn ($valor) => '$' . number_format($valor, 2);
-    $datosCompletos = !empty($captura['cliente']['id']) && !empty($captura['presupuesto']['nombre_obra']) && $subtotal > 0;
+    $datosCompletos = !empty($captura['cliente']['id']) && !empty($captura['presupuesto']['nombre_obra']) && $montoContratado > 0;
 @endphp
 <div class="mx-auto max-w-3xl space-y-4">
     <a href="{{ route('presupuesto.versiones.show', [$presupuesto, $guardada]) }}"
@@ -21,9 +21,12 @@
             <div><dt class="text-slate-600">Cliente</dt><dd class="font-semibold">{{ $captura['cliente']['nombre_comercial'] ?? $captura['presupuesto']['nombre_cliente'] }}</dd></div>
             <div><dt class="text-slate-600">Nombre de obra</dt><dd class="font-semibold">{{ $captura['presupuesto']['nombre_obra'] ?? 'Pendiente' }}</dd></div>
             <div><dt class="text-slate-600">Semanas de ejecución</dt><dd class="font-semibold">{{ $planeacion['numero_semanas'] ?? $captura['duracion']['realista']['semanas'] ?? 'Pendiente' }}</dd></div>
-            <div><dt class="text-slate-600">Monto contratado sin IVA</dt><dd class="font-semibold">{{ $moneda($subtotal) }}</dd></div>
-            @isset($presentacion['iva'], $presentacion['total'])
-                <div><dt class="text-slate-600">IVA y total con IVA</dt><dd class="font-semibold">{{ $moneda($presentacion['iva']) }} · {{ $moneda($presentacion['total']) }}</dd></div>
+            <div>
+                <dt class="text-slate-600">{{ isset($presentacion['iva'], $presentacion['total']) ? 'Monto contratado con IVA' : 'Monto contratado' }}</dt>
+                <dd class="font-semibold">{{ $moneda($montoContratado) }}</dd>
+            </div>
+            @isset($presentacion['subtotal'], $presentacion['iva'], $presentacion['total'])
+                <div><dt class="text-slate-600">Subtotal e IVA</dt><dd class="font-semibold">{{ $moneda($presentacion['subtotal']) }} · {{ $moneda($presentacion['iva']) }}</dd></div>
             @endisset
         </dl>
         @if($errors->any())

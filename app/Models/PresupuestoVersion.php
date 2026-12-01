@@ -72,6 +72,13 @@ class PresupuestoVersion extends Model
         return $this->revision === 0 ? "#{$base}" : "#{$base}.{$this->revision}";
     }
 
+    public function totalComercial(): string
+    {
+        $presentacion = $this->datos['presentacion'] ?? [];
+
+        return (string) ($presentacion['total'] ?? $presentacion['subtotal'] ?? $this->total_venta);
+    }
+
     public function tieneVenta(): bool
     {
         $presentacion = $this->datos['presentacion'] ?? null;

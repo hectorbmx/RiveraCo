@@ -261,9 +261,9 @@ class ObraController extends Controller
             }
 
             $presentacion = $captura['presentacion'] ?? [];
-            $monto = $presentacion['subtotal'] ?? $guardada->total_venta;
+            $monto = $guardada->totalComercial();
             if ($monto <= 0 || $monto > 9999999999999.99) {
-                throw ValidationException::withMessages(['presupuesto' => 'La versión debe tener un subtotal de venta válido para crear la obra.']);
+                throw ValidationException::withMessages(['presupuesto' => 'La versión debe tener un total de venta válido para crear la obra.']);
             }
 
             $totales = $captura['vol']['totales'] ?? [];

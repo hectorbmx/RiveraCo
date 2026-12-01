@@ -108,6 +108,55 @@ class AttendanceDahuaSyncTest extends TestCase
         $this->assertSame('completed', $this->device->refresh()->connect_sync['status']);
     }
 
+    public function test_logs_list_and_export_the_entire_filtered_period(): void
+    {
+        $employee = AttendanceUser::create([
+            'attendance_device_id' => $this->device->id, 'device_uid' => 1, 'enroll_id' => 1, 'name' => 'Empleado filtrado',
+        ]);
+        $otherDevice = AttendanceDevice::create([
+            'name' => 'Otro reloj', 'ip' => '192.0.2.28', 'port' => 37777, 'driver' => 'dahua_sdk',
+        ]);
+        $log = fn (int $uid, string $checkedAt, ?int $deviceId = null, int $enrollId = 1) => [
+            'attendance_device_id' => $deviceId ?? $this->device->id,
+            'device_uid' => $uid,
+            'enroll_id' => $enrollId,
+            'checked_at' => $checkedAt,
+        ];
+        AttendanceLog::insert(array_map(fn (int $uid) => $log($uid, '2026-11-29 08:00:00'), range(1, 505)));
+        AttendanceLog::insert([
+            $log(506, '2026-11-30 07:59:01'),
+            $log(507, '2026-11-30 11:45:00'),
+            $log(508, '2026-11-28 08:00:00'),
+            $log(509, '2026-12-01 00:00:00'),
+            $log(510, '2026-11-30 10:00:00', $otherDevice->id),
+            $log(511, '2026-11-30 09:00:00', null, 2),
+        ]);
+
+        $controller = app(AttendanceWebController::class);
+        $filters = ['employee_id' => $employee->id, 'from' => '2026-11-29', 'to' => '2026-11-30'];
+        $request = \Illuminate\Http\Request::create('/', 'GET', $filters);
+        $view = $controller->index($request)->getData();
+        $this->assertSame(507, $view['logs']->total());
+        $this->assertSame(100, $view['logs']->count());
+        $this->assertSame('2026-11-30 11:45:00', $view['logs']->first()->checked_at->toDateTimeString());
+
+        ob_start();
+        try {
+            $controller->export(\Illuminate\Http\Request::create('/', 'GET', $filters + ['page' => 2]))->sendContent();
+            $csv = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $rows = explode("\n", trim($csv));
+        $this->assertCount(508, $rows);
+        $this->assertStringContainsString('2026-11-29 08:00:00', $rows[1]);
+        $this->assertStringContainsString('2026-11-30 11:45:00', $rows[507]);
+
+        $incompatible = \Illuminate\Http\Request::create('/', 'GET', $filters + ['device_id' => $otherDevice->id]);
+        $view = $controller->index($incompatible)->getData();
+        $this->assertSame(0, $view['logs']->total());
+    }
+
     public function test_it_previews_then_imports_only_accepted_events_without_duplicates(): void
     {
         $time = now()->subMinute()->timestamp;
