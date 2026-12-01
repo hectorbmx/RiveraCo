@@ -637,6 +637,7 @@ Route::middleware('auth','verified')->group(function () {
             ->group(function () {
                 Route::post('/', [\App\Http\Controllers\EmpresaChecadorController::class, 'store'])->name('store');
                 Route::patch('/{device}/estado', [\App\Http\Controllers\EmpresaChecadorController::class, 'updateStatus'])->name('status');
+                Route::patch('/{device}/serie', [\App\Http\Controllers\EmpresaChecadorController::class, 'updateSerial'])->name('serial');
             });
         Route::put('/configuracion-empresa', [EmpresaConfigController::class, 'update'])->name('empresa_config.update');
         Route::get('/configuracion-empresa/servicios-preventivos/validar-codigo', [EmpresaServicioPreventivoTipoController::class, 'validarCodigo'])->name('empresa_config.servicios-preventivos.validar-codigo');

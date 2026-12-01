@@ -8,10 +8,12 @@ use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
 use App\Services\Attendance\DahuaSdkClient;
 use App\Http\Controllers\Attendance\AttendanceWebController;
+use App\Http\Controllers\EmpresaChecadorController;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AttendanceDahuaSyncTest extends TestCase
@@ -40,12 +42,36 @@ class AttendanceDahuaSyncTest extends TestCase
             (require $path)->up();
         }
         (require database_path('migrations/2026_11_30_000000_add_driver_to_attendance_devices_table.php'))->up();
+        (require database_path('migrations/2026_12_01_000000_make_attendance_device_serial_unique.php'))->up();
 
         $this->travelTo(now()->setDate(2026, 11, 30)->setTime(12, 0));
         $this->device = AttendanceDevice::create([
             'name' => 'Dahua', 'ip' => '192.0.2.25', 'port' => 443, 'driver' => 'dahua',
         ]);
         Http::preventStrayRequests();
+    }
+
+    public function test_it_registers_and_edits_unique_serials_on_attendance_devices(): void
+    {
+        $controller = app(EmpresaChecadorController::class);
+        $controller->updateSerial(\Illuminate\Http\Request::create('/', 'PATCH', [
+            'registered_serial' => 'DAHUA-OFICINA_01',
+        ]), $this->device);
+        $this->assertSame('DAHUA-OFICINA_01', $this->device->refresh()->serial);
+
+        $newDevice = [
+            'name' => 'Almacén Giralda', 'ip' => '192.0.2.26', 'port' => 37777,
+            'driver' => 'dahua_sdk', 'serial' => 'DAHUA-GIRALDA_01',
+        ];
+        $controller->store(\Illuminate\Http\Request::create('/', 'POST', $newDevice));
+        $this->assertDatabaseHas('attendance_devices', [
+            'name' => $newDevice['name'], 'serial' => $newDevice['serial'],
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $controller->updateSerial(\Illuminate\Http\Request::create('/', 'PATCH', [
+            'registered_serial' => $newDevice['serial'],
+        ]), $this->device);
     }
 
     public function test_it_previews_then_imports_only_accepted_events_without_duplicates(): void

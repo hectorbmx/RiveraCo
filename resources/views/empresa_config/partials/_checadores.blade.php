@@ -11,6 +11,7 @@
                     <th scope="col" class="px-4 py-3">Equipo</th>
                     <th scope="col" class="px-4 py-3">Conexión</th>
                     <th scope="col" class="px-4 py-3">IP y puerto</th>
+                    <th scope="col" class="px-4 py-3">Número de serie</th>
                     <th scope="col" class="px-4 py-3">Estado</th>
                     <th scope="col" class="px-4 py-3">Última sincronización</th>
                     <th scope="col" class="px-4 py-3">Acciones</th>
@@ -26,6 +27,15 @@
                         <td class="px-4 py-3">{{ \App\Models\AttendanceDevice::DRIVERS[$device->driver ?? 'zk'] ?? $device->driver }}</td>
                         <td class="whitespace-nowrap px-4 py-3 font-mono">
                             {{ str_contains($device->ip, ':') ? '[' . $device->ip . ']' : $device->ip }}:{{ $device->port }}
+                        </td>
+                        <td class="px-4 py-3">
+                            <form method="POST" action="{{ route('empresa_config.checadores.serial', $device) }}" class="flex items-center gap-2">
+                                @csrf
+                                @method('PATCH')
+                                <input name="registered_serial" value="{{ $device->serial }}" maxlength="64" placeholder="Sin serie"
+                                    aria-label="Número de serie de {{ $device->name }}" class="w-44 rounded-lg border-gray-300 font-mono text-sm">
+                                <button type="submit" class="font-medium text-[#0B265A] hover:underline">Guardar</button>
+                            </form>
                         </td>
                         <td class="px-4 py-3">
                             <span @class(['rounded-full px-2 py-1 text-xs font-medium', 'bg-green-100 text-green-800' => $device->is_active, 'bg-gray-100 text-gray-700' => !$device->is_active])>
@@ -45,7 +55,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="px-4 py-6 text-center text-gray-500">Todavía no hay checadores registrados.</td></tr>
+                    <tr><td colspan="7" class="px-4 py-6 text-center text-gray-500">Todavía no hay checadores registrados.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -75,6 +85,10 @@
             <label class="block text-sm font-medium text-gray-700">
                 Puerto
                 <input type="number" name="port" value="{{ old('port') }}" min="1" max="65535" required class="mt-1 w-full rounded-lg border-gray-300">
+            </label>
+            <label class="block text-sm font-medium text-gray-700">
+                Número de serie
+                <input name="serial" value="{{ old('serial') }}" maxlength="64" class="mt-1 w-full rounded-lg border-gray-300 font-mono">
             </label>
         </div>
         <button type="submit" class="rounded-lg bg-[#0B265A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#17396B]">Registrar checador</button>
