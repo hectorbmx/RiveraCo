@@ -638,6 +638,7 @@ Route::middleware('auth','verified')->group(function () {
                 Route::post('/', [\App\Http\Controllers\EmpresaChecadorController::class, 'store'])->name('store');
                 Route::patch('/{device}/estado', [\App\Http\Controllers\EmpresaChecadorController::class, 'updateStatus'])->name('status');
                 Route::patch('/{device}/serie', [\App\Http\Controllers\EmpresaChecadorController::class, 'updateSerial'])->name('serial');
+                Route::post('/{device}/token-connect', [\App\Http\Controllers\EmpresaChecadorController::class, 'issueConnectToken'])->name('connect-token');
             });
         Route::put('/configuracion-empresa', [EmpresaConfigController::class, 'update'])->name('empresa_config.update');
         Route::get('/configuracion-empresa/servicios-preventivos/validar-codigo', [EmpresaServicioPreventivoTipoController::class, 'validarCodigo'])->name('empresa_config.servicios-preventivos.validar-codigo');

@@ -51,7 +51,11 @@ Route::post('/presupuestos/sync', [PresupuestoController::class, 'store']);
 Route::post('/planeacion-gastos/sync', [PlaneacionGastosController::class, 'sync']);
 
 
-Route::post('/v1/attendance/devices/{serial}/ingest', [AttendanceIngestController::class, 'ingest']);
+Route::prefix('v1/attendance/devices/{serial}')->where(['serial' => '[A-Za-z0-9_-]{1,64}'])->group(function () {
+    Route::post('/ingest', [AttendanceIngestController::class, 'ingest']);
+    Route::get('/sync', [AttendanceIngestController::class, 'pending']);
+    Route::post('/sync/{syncId}', [AttendanceIngestController::class, 'finish'])->whereUuid('syncId');
+});
 
 Route::post('/integrations/contpaqi/invoices', [ContpaqiFacturaImportController::class, 'store'])
   ->middleware('api.key:contpaqi');

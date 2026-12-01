@@ -9,7 +9,9 @@
         @if($syncDevices->count() > 1)
             <select name="sync_device_id" aria-label="Checador a sincronizar" class="rounded-lg border-slate-300 text-sm" required>
                 @foreach($syncDevices as $syncDevice)
-                    <option value="{{ $syncDevice->id }}">{{ $syncDevice->name }}</option>
+                    <option value="{{ $syncDevice->id }}" @disabled(!$localSyncAvailable && !$syncDevice->usesConnect())>
+                        {{ $syncDevice->name }}
+                    </option>
                 @endforeach
             </select>
         @else
@@ -21,7 +23,26 @@
             Bajar registros recientes
         </button>
         @unless($manualSyncAvailable)
-            <p class="text-sm text-slate-500">La carga manual requiere NetSDK en esta instalación.</p>
+            <p class="text-sm text-slate-500">Registra la serie y genera un token de SIRICO Connect para el checador.</p>
         @endunless
     </form>
+    @foreach ($syncDevices as $syncDevice)
+        @if ($syncDevice->usesConnect() && ($sync = $syncDevice->connect_sync))
+            <p class="mt-2 text-sm text-slate-600">
+                {{ $syncDevice->name }} ·
+                @switch($sync['status'])
+                    @case('pending')
+                        Pendiente de SIRICO Connect.
+                        <a class="font-medium underline" href="{{ request()->fullUrl() }}">Actualizar estado</a>
+                        @break
+                    @case('completed')
+                        Sincronización completada. {{ $sync['records'] }} checadas confirmadas.
+                        @break
+                    @case('failed')
+                        SIRICO Connect no pudo leer el reloj. Revisa el estado en la PC.
+                        @break
+                @endswitch
+            </p>
+        @endif
+    @endforeach
 @endif

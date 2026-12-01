@@ -43,6 +43,7 @@ class AttendanceDahuaSyncTest extends TestCase
         }
         (require database_path('migrations/2026_11_30_000000_add_driver_to_attendance_devices_table.php'))->up();
         (require database_path('migrations/2026_12_01_000000_make_attendance_device_serial_unique.php'))->up();
+        (require database_path('migrations/2026_12_01_000100_add_connect_sync_to_attendance_devices_table.php'))->up();
 
         $this->travelTo(now()->setDate(2026, 11, 30)->setTime(12, 0));
         $this->device = AttendanceDevice::create([
@@ -72,6 +73,39 @@ class AttendanceDahuaSyncTest extends TestCase
         $controller->updateSerial(\Illuminate\Http\Request::create('/', 'PATCH', [
             'registered_serial' => $newDevice['serial'],
         ]), $this->device);
+    }
+
+    public function test_connect_reads_only_its_own_web_requests_and_retries_without_duplicate_logs(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'DAHUA-GIRALDA']);
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $token = session()->get('attendance_connect_token.token');
+        $this->assertSame(hash('sha256', $token), $this->device->refresh()->connect_token_hash);
+
+        $sdk = $this->mock(DahuaSdkClient::class);
+        $sdk->shouldNotReceive('isConfigured');
+        $request = \Illuminate\Http\Request::create('/attendance/logs/sync', 'POST', ['sync_device_id' => $this->device->id]);
+        $controller = app(AttendanceWebController::class);
+        $controller->syncRecent($request, $sdk);
+        $sync = $this->device->refresh()->connect_sync;
+        $controller->syncRecent($request, $sdk);
+        $this->assertSame($sync, $this->device->refresh()->connect_sync);
+
+        $url = '/api/v1/attendance/devices/'.$this->device->serial;
+        $headers = ['X-Device-Token' => $token];
+        $this->getJson($url.'/sync')->assertUnauthorized();
+        $this->getJson('/api/v1/attendance/devices/UNKNOWN/sync', $headers)->assertUnauthorized();
+        $this->getJson($url.'/sync', $headers)->assertOk()->assertJsonPath('sync.id', $sync['id']);
+
+        $record = ['device_uid' => 20, 'enroll_id' => 3, 'checked_at' => '2026-11-30 11:58:00'];
+        $this->postJson($url.'/ingest', ['logs' => [$record, $record]], $headers)
+            ->assertOk()->assertJsonPath('inserted_logs', 1);
+        $this->postJson($url.'/ingest', ['logs' => [$record]], $headers)
+            ->assertOk()->assertJsonPath('inserted_logs', 0);
+        $this->assertDatabaseCount('attendance_logs', 1);
+        $this->postJson($url.'/sync/'.$sync['id'], ['status' => 'completed', 'records' => 1], $headers)->assertOk();
+        $this->getJson($url.'/sync', $headers)->assertOk()->assertJsonPath('sync', null);
+        $this->assertSame('completed', $this->device->refresh()->connect_sync['status']);
     }
 
     public function test_it_previews_then_imports_only_accepted_events_without_duplicates(): void

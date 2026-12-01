@@ -4,6 +4,7 @@ namespace App\Services\Attendance;
 
 use Carbon\CarbonImmutable;
 use RuntimeException;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 class DahuaSdkClient
@@ -13,7 +14,8 @@ class DahuaSdkClient
         return PHP_OS_FAMILY === 'Windows'
             && is_dir((string) config('services.attendance.dahua.sdk_path'))
             && filled(config('services.attendance.dahua.username'))
-            && filled(config('services.attendance.dahua.password'));
+            && filled(config('services.attendance.dahua.password'))
+            && $this->powerShellPath() !== null;
     }
 
     public function fetchAttendance(string $ip, int $port, int $from, int $to): array
@@ -23,14 +25,15 @@ class DahuaSdkClient
         $password = config('services.attendance.dahua.password');
 
         if (! $this->isConfigured()) {
-            throw new RuntimeException('Configura la carpeta del NetSDK y las credenciales en la PC Windows que sincroniza.');
+            throw new RuntimeException('Configura NetSDK, PowerShell 7 y las credenciales en la PC Windows que sincroniza.');
         }
 
         $timezone = config('app.timezone');
         $process = new Process(
-            ['pwsh.exe', '-NoProfile', '-NonInteractive', '-File', base_path('tools/read_dahua_attendance.ps1')],
+            [$this->powerShellPath(), '-NoProfile', '-NonInteractive', '-File', base_path('tools/read_dahua_attendance.ps1')],
             base_path(),
-            null,
+            // The PHP development server may omit SystemRoot when building the child process environment.
+            ['SystemRoot' => getenv('SystemRoot')],
             json_encode(compact('sdkPath', 'username', 'password', 'ip', 'port', 'from', 'to'), JSON_THROW_ON_ERROR),
             120,
         );
@@ -72,5 +75,15 @@ class DahuaSdkClient
         }
 
         return array_values($records);
+    }
+
+    private function powerShellPath(): ?string
+    {
+        $path = config('services.attendance.dahua.powershell_path');
+        if (filled($path)) {
+            return is_file($path) ? $path : null;
+        }
+
+        return (new ExecutableFinder)->find('pwsh.exe');
     }
 }

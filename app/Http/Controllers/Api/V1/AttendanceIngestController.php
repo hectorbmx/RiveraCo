@@ -6,95 +6,112 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceDevice;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AttendanceIngestController extends Controller
 {
-    public function ingest(string $serial, Request $request)
+    public function pending(string $serial, Request $request): JsonResponse
     {
-        // Auth simple por token (puedes hacerlo por device)
-        $token = $request->header('X-Device-Token');
-        if ($token !== config('services.attendance.device_token')) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
+        $sync = $this->device($serial, $request)->connect_sync;
 
-       $ip   = $request->input('device_ip');
-$port = (int) $request->input('device_port', 4370);
+        return response()->json(['sync' => ($sync['status'] ?? null) === 'pending' ? [
+            'id' => $sync['id'],
+            'from' => $sync['from'],
+            'to' => $sync['to'],
+        ] : null])->header('Cache-Control', 'no-store');
+    }
 
-// 1) si existe por serial -> update
-$device = AttendanceDevice::where('serial', $serial)->first();
+    public function finish(string $serial, string $syncId, Request $request): JsonResponse
+    {
+        return DB::transaction(function () use ($serial, $syncId, $request) {
+            $device = $this->device($serial, $request, lock: true);
+            $data = $request->validate([
+                'status' => ['required', 'in:completed,failed'],
+                'records' => ['required_if:status,completed', 'nullable', 'integer', 'min:0'],
+            ]);
+            $sync = $device->connect_sync;
+            abort_unless(($sync['id'] ?? null) === $syncId, 409);
 
-// 2) si no existe por serial, intenta por ip+port (por tu unique)
-if (!$device && $ip) {
-    $device = AttendanceDevice::where('ip', $ip)->where('port', $port)->first();
-}
-
-if ($device) {
-    $device->update([
-        'serial' => $serial, // asegura que quede ligado al serial
-        'name' => $request->input('device_name', $device->name),
-        'ip' => $ip ?? $device->ip,
-        'port' => $port ?: $device->port,
-        'is_active' => true,
-    ]);
-} else {
-    $device = AttendanceDevice::create([
-        'serial' => $serial,
-        'name' => $request->input('device_name', 'Device '.$serial),
-        'ip' => $ip,
-        'port' => $port,
-        'is_active' => true,
-    ]);
-}
-        $logs = $request->input('logs', []);
-        $users = $request->input('users', []);
-
-        // Logs: insertOrIgnore en chunks
-        $now = now();
-        $rows = [];
-        $maxCheckedAt = null;
-
-        foreach ($logs as $r) {
-            $rows[] = [
-                'attendance_device_id' => $device->id,
-                'device_uid' => (int)$r['device_uid'],
-                'enroll_id'  => (int)$r['enroll_id'],
-                'state'      => isset($r['state']) ? (int)$r['state'] : null,
-                'type'       => isset($r['type']) ? (int)$r['type'] : null,
-                'checked_at' => $r['checked_at'],
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-
-            if (!$maxCheckedAt || $r['checked_at'] > $maxCheckedAt) {
-                $maxCheckedAt = $r['checked_at'];
+            if ($sync['status'] === 'pending') {
+                $device->connect_sync = array_merge($sync, [
+                    'status' => $data['status'],
+                    'records' => $data['records'] ?? null,
+                ]);
+                $device->save();
             }
-        }
 
-        $insertedBatches = 0;
-        foreach (array_chunk($rows, 1000) as $chunk) {
-            AttendanceLog::query()->insertOrIgnore($chunk);
-            $insertedBatches++;
-        }
+            return response()->json(['ok' => true]);
+        });
+    }
 
-        // Users: upsert básico (sin password)
-        foreach ($users as $u) {
-            AttendanceUser::updateOrCreate(
-                ['attendance_device_id' => $device->id, 'enroll_id' => (int)$u['enroll_id']],
-                [
-                    'device_uid' => (int)$u['device_uid'],
-                    'name' => $u['name'] ?? null,
-                    'cardno' => $u['cardno'] ?? null,
-                ]
-            );
-        }
+    public function ingest(string $serial, Request $request): JsonResponse
+    {
+        return DB::transaction(function () use ($serial, $request) {
+            $device = $this->device($serial, $request, lock: true);
+            $data = $request->validate([
+                'logs' => ['present', 'array', 'max:250'],
+                'logs.*.device_uid' => ['required', 'integer', 'between:0,4294967295'],
+                'logs.*.enroll_id' => ['required', 'integer', 'between:1,4294967295'],
+                'logs.*.checked_at' => ['required', 'date_format:Y-m-d H:i:s'],
+                'users' => ['sometimes', 'array', 'max:250'],
+                'users.*.device_uid' => ['required', 'integer', 'between:0,4294967295'],
+                'users.*.enroll_id' => ['required', 'integer', 'between:1,4294967295'],
+                'users.*.name' => ['nullable', 'string', 'max:150'],
+            ]);
+            $logs = collect($data['logs']);
+            $existing = $logs->isEmpty() ? collect() : AttendanceLog::query()
+                ->where('attendance_device_id', $device->id)
+                ->whereIn('device_uid', $logs->pluck('device_uid')->unique()->values())
+                ->whereBetween('checked_at', [$logs->min('checked_at'), $logs->max('checked_at')])
+                ->get(['device_uid', 'checked_at'])
+                ->keyBy(fn (AttendanceLog $log) => $log->device_uid.':'.$log->checked_at->toDateTimeString());
 
-        return response()->json([
-            'ok' => true,
-            'device_id' => $device->id,
-            'received_logs' => count($logs),
-            'received_users' => count($users),
-            'max_checked_at' => $maxCheckedAt,
-        ]);
+            $now = now();
+            $rows = $logs
+                ->unique(fn (array $log) => $log['device_uid'].':'.$log['checked_at'])
+                ->reject(fn (array $log) => $existing->has($log['device_uid'].':'.$log['checked_at']))
+                ->map(fn (array $log) => [
+                    'attendance_device_id' => $device->id,
+                    'device_uid' => $log['device_uid'],
+                    'enroll_id' => $log['enroll_id'],
+                    'checked_at' => $log['checked_at'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all();
+            AttendanceLog::query()->insert($rows);
+
+            foreach ($data['users'] ?? [] as $entry) {
+                $name = $entry['name'] ?? null;
+                $user = AttendanceUser::firstOrCreate(
+                    ['attendance_device_id' => $device->id, 'enroll_id' => $entry['enroll_id']],
+                    ['device_uid' => $entry['device_uid'], 'name' => $name],
+                );
+                if ($user->name === null && $name !== null) {
+                    $user->update(['name' => $name]);
+                }
+            }
+
+            return response()->json([
+                'ok' => true,
+                'device_id' => $device->id,
+                'received_logs' => $logs->count(),
+                'inserted_logs' => count($rows),
+            ]);
+        });
+    }
+
+    private function device(string $serial, Request $request, bool $lock = false): AttendanceDevice
+    {
+        $token = $request->header('X-Device-Token');
+        abort_unless(is_string($token) && preg_match('/\A[a-f0-9]{64}\z/', $token), 401);
+
+        $device = AttendanceDevice::query()->where('serial', $serial)->where('is_active', true)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        abort_unless($device?->usesConnect()
+            && hash_equals($device->connect_token_hash, hash('sha256', $token)), 401);
+
+        return $device;
     }
 }

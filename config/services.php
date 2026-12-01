@@ -76,12 +76,12 @@ return [
     ],
     // config/services.php
     'attendance' => [
-        'ingest_token' => env('ATTENDANCE_INGEST_TOKEN'),
         'dahua' => [
             'username' => env('ATTENDANCE_DAHUA_USERNAME'),
             'password' => env('ATTENDANCE_DAHUA_PASSWORD'),
             'scheme' => env('ATTENDANCE_DAHUA_SCHEME', 'https'),
             'sdk_path' => env('ATTENDANCE_DAHUA_SDK_PATH'),
+            'powershell_path' => env('ATTENDANCE_DAHUA_POWERSHELL_PATH'),
         ],
     ],
 'anticaptcha' => [

@@ -44,7 +44,12 @@ class EmpresaChecadorController extends Controller
         ], $this->serialMessages('registered_serial'));
 
         try {
-            $device->update(['serial' => $data['registered_serial']]);
+            $device->serial = $data['registered_serial'];
+            if ($device->isDirty('serial')) {
+                $device->connect_token_hash = null;
+                $device->connect_sync = null;
+            }
+            $device->save();
         } catch (UniqueConstraintViolationException $exception) {
             if (! $this->isSerialConflict($exception)) {
                 throw $exception;
@@ -67,6 +72,26 @@ class EmpresaChecadorController extends Controller
 
         return to_route('empresa_config.edit', ['tab' => 'checadores'])
             ->with('success', $active ? 'Checador activado.' : 'Checador desactivado.');
+    }
+
+    public function issueConnectToken(AttendanceDevice $device): RedirectResponse
+    {
+        if ($device->driver !== 'dahua_sdk' || blank($device->serial)) {
+            throw ValidationException::withMessages(['registered_serial' => 'Guarda primero la serie del Dahua.']);
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $saved = AttendanceDevice::query()->whereKey($device->id)
+            ->where('driver', 'dahua_sdk')->where('serial', $device->serial)
+            ->update(['connect_token_hash' => hash('sha256', $token)]);
+        if ($saved !== 1) {
+            throw ValidationException::withMessages(['registered_serial' => 'El checador cambió. Recarga la página y vuelve a intentarlo.']);
+        }
+
+        return to_route('empresa_config.edit', ['tab' => 'checadores'])->with('attendance_connect_token', [
+            'device' => $device->name,
+            'token' => $token,
+        ]);
     }
 
     private function serialRules(?AttendanceDevice $device = null): array

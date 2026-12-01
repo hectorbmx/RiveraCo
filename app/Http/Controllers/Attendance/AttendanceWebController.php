@@ -17,6 +17,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class AttendanceWebController extends Controller
 {
@@ -32,7 +34,8 @@ class AttendanceWebController extends Controller
     $devices = AttendanceDevice::query()->orderBy('name')->get();
     $syncDevices = $devices->filter(fn (AttendanceDevice $device) => $device->is_active
         && $device->driver === 'dahua_sdk' && (!$deviceId || (string) $device->id === (string) $deviceId));
-    $manualSyncAvailable = app(DahuaSdkClient::class)->isConfigured();
+    $localSyncAvailable = app(DahuaSdkClient::class)->isConfigured();
+    $manualSyncAvailable = $localSyncAvailable || $syncDevices->contains(fn (AttendanceDevice $device) => $device->usesConnect());
 
     $selectedEmployee = null;
     if ($employeeId) {
@@ -62,7 +65,7 @@ class AttendanceWebController extends Controller
         ->withQueryString();
 
     return view('attendance.logs.index', compact(
-        'logs','devices','deviceId','employeeId','from','to','selectedEmployee','syncDevices','manualSyncAvailable'
+        'logs','devices','deviceId','employeeId','from','to','selectedEmployee','syncDevices','manualSyncAvailable','localSyncAvailable'
     ));
 }
     public function syncRecent(Request $request, DahuaSdkClient $sdk): RedirectResponse
@@ -78,8 +81,39 @@ class AttendanceWebController extends Controller
         $device = AttendanceDevice::query()->where('driver', 'dahua_sdk')
             ->where('is_active', true)->find($data['sync_device_id']);
 
+        if ($device?->usesConnect()) {
+            $queued = DB::transaction(function () use ($device) {
+                $current = AttendanceDevice::query()->lockForUpdate()->findOrFail($device->id);
+                if (! $current->is_active || ! $current->usesConnect()) {
+                    return null;
+                }
+
+                $now = now()->timestamp;
+                $sync = $current->connect_sync;
+                if (($sync['status'] ?? null) === 'pending' && $sync['to'] > $now - 900) {
+                    return false;
+                }
+
+                $current->connect_sync = [
+                    'id' => (string) Str::uuid(),
+                    'status' => 'pending',
+                    'from' => $now - 86400,
+                    'to' => $now,
+                ];
+                $current->save();
+
+                return true;
+            });
+
+            return match ($queued) {
+                true => $back->with('success', 'Solicitud enviada. SIRICO Connect la recogerá cuando esté en línea.'),
+                false => $back->with('success', 'Este checador ya tiene una solicitud pendiente.'),
+                null => $back->with('error', 'El checador ya no está disponible para SIRICO Connect.'),
+            };
+        }
+
         if (! $device || ! $sdk->isConfigured()) {
-            return $back->with('error', 'La sincronización requiere un Dahua activo y NetSDK configurado en esta instalación.');
+            return $back->with('error', 'Vincula un Dahua activo con SIRICO Connect o configura la lectura local con NetSDK.');
         }
 
         $lock = Cache::lock('attendance:manual-sync:' . $device->id, 150);

@@ -4,6 +4,14 @@
         <a href="{{ route('attendance.logs.index') }}" class="text-sm font-medium text-[#0B265A] hover:underline">Ver checadas</a>
     </div>
 
+    @if ($credentials = session('attendance_connect_token'))
+        <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-gray-900">
+            <label for="attendance-connect-token" class="font-semibold">Token de SIRICO Connect para {{ $credentials['device'] }}</label>
+            <p class="my-1">Cópialo al campo Token de checadas de SIRICO Connect. Se muestra una sola vez.</p>
+            <input id="attendance-connect-token" readonly value="{{ $credentials['token'] }}" class="w-full rounded-lg border-gray-300 font-mono">
+        </div>
+    @endif
+
     <div class="overflow-x-auto rounded-xl border border-gray-200">
         <table class="w-full text-left text-sm">
             <thead class="bg-[#0B265A] text-white">
@@ -36,6 +44,14 @@
                                     aria-label="Número de serie de {{ $device->name }}" class="w-44 rounded-lg border-gray-300 font-mono text-sm">
                                 <button type="submit" class="font-medium text-[#0B265A] hover:underline">Guardar</button>
                             </form>
+                            @if ($device->driver === 'dahua_sdk' && filled($device->serial))
+                                <form method="POST" action="{{ route('empresa_config.checadores.connect-token', $device) }}" class="mt-2">
+                                    @csrf
+                                    <button type="submit" class="text-sm font-medium text-[#0B265A] hover:underline">
+                                        {{ $device->usesConnect() ? 'Renovar token de Connect' : 'Generar token de Connect' }}
+                                    </button>
+                                </form>
+                            @endif
                         </td>
                         <td class="px-4 py-3">
                             <span @class(['rounded-full px-2 py-1 text-xs font-medium', 'bg-green-100 text-green-800' => $device->is_active, 'bg-gray-100 text-gray-700' => !$device->is_active])>
