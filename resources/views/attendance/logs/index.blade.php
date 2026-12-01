@@ -107,8 +107,8 @@
 
     <div class="overflow-x-auto">
         <table class="min-w-full text-sm">
-            <thead>
-                <tr class="text-left text-slate-600 border-b">
+            <thead class="bg-[#0B265A] text-white">
+                <tr class="text-left border-b">
                     <th class="px-4 py-3">Fecha/Hora</th>
                     <th class="px-4 py-3">Empleado</th>
                     <th class="px-4 py-3">Enroll</th>

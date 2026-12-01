@@ -93,8 +93,8 @@
 
     <div class="overflow-x-auto">
         <table class="min-w-full">
-       <thead>
-            <tr class="bg-white text-left text-xs font-bold text-slate-400 uppercase tracking-wider border-b">
+       <thead class="bg-[#0B265A] text-white">
+            <tr class="text-left text-xs font-bold uppercase tracking-wider border-b">
                 <th class="px-6 py-4">Día</th>
                 <th class="px-6 py-4">Fecha</th>
                 <th class="px-6 py-4">Entrada</th>
