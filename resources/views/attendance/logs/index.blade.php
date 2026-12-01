@@ -80,7 +80,7 @@
         clear-url="{{ route('attendance.logs.index') }}"
         span="md:col-span-2">
         <button type="button"
-                onclick="exportData()"
+                onclick="exportData(this.form)"
                 class="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -109,25 +109,32 @@
         <table class="min-w-full text-sm">
             <thead class="bg-[#0B265A] text-white">
                 <tr class="text-left border-b">
-                    <th class="px-4 py-3">Fecha/Hora</th>
-                    <th class="px-4 py-3">Empleado</th>
-                    <th class="px-4 py-3">Enroll</th>
-                    <th class="px-4 py-3">Dispositivo</th>
-                    <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3">Tipo</th>
-                    <th class="px-4 py-3 text-right">Acciones</th>
+                    <th scope="col" class="px-4 py-3">Hora y fecha</th>
+                    <th scope="col" class="px-4 py-3">Empleado</th>
+                    <th scope="col" class="px-4 py-3">Reloj</th>
+                    <th scope="col" class="px-4 py-3 text-right">Acciones</th>
                 </tr>
             </thead>
 
             <tbody>
                 @forelse($logs as $log)
                     @php
-                        $emp = $log->user; // relación user() en AttendanceLog
+                        $emp = $log->user;
+                        $checkedAt = $log->checked_at;
+                        $clockName = $log->device->name ?? ('Reloj #'.$log->attendance_device_id);
                     @endphp
 
                     <tr class="border-t hover:bg-slate-50">
-                        <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">
-                            {{ optional($log->checked_at)->format('Y-m-d H:i:s') ?? $log->checked_at }}
+                        <td class="whitespace-nowrap px-4 py-3">
+                            <time datetime="{{ $checkedAt->toIso8601String() }}" class="block">
+                                <span class="font-semibold tabular-nums text-[#0B265A]">{{ $checkedAt->format('H:i:s') }}</span>
+                                <span class="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                                    {{ $checkedAt->format('d/m/Y') }}
+                                    @if ($checkedAt->isToday())
+                                        <span class="rounded-full bg-blue-100 px-2 py-0.5 font-medium text-[#0B265A]">Hoy</span>
+                                    @endif
+                                </span>
+                            </time>
                         </td>
 
                         <td class="px-4 py-3">
@@ -136,57 +143,26 @@
                                     <button type="button" class="text-left text-[#0B265A] underline decoration-slate-300 underline-offset-4 hover:decoration-current"
                                             data-employee-link="{{ route('attendance.employees.link', $emp) }}"
                                             data-clock-name="{{ $emp->name ?? 'Sin nombre' }}"
-                                            data-clock-label="{{ $log->device->name ?? ('Equipo #'.$log->attendance_device_id) }} · Enroll {{ $log->enroll_id }}"
+                                            data-clock-label="{{ $clockName }} · Enroll {{ $log->enroll_id }} · UID {{ $log->device_uid }}"
                                             data-linked-name="{{ $emp->empleado?->nombre_completo }}">
                                         {{ $emp->display_name ?: 'Usuario del checador '.$log->enroll_id }}
                                     </button>
                                 @else
                                     <span>{{ $emp?->display_name ?: 'Usuario del checador '.$log->enroll_id }}</span>
                                 @endif
-                                @if($emp?->empleado)
-                                    <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Vinculado</span>
-                                @else
+                                @unless($emp?->empleado)
                                     <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Sin vincular</span>
-                                @endif
-                            </div>
-                            @if($emp?->empleado && $emp->name)
-                                <div class="mt-1 text-xs text-slate-500">En el reloj: {{ $emp->name }}</div>
-                            @endif
-                            <div class="text-xs text-slate-500">
-                                UID reloj: {{ $log->device_uid }}
+                                @endunless
                             </div>
                         </td>
 
                         <td class="px-4 py-3">
-                            <span class="inline-flex px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">
-                                {{ $log->enroll_id }}
-                            </span>
-                        </td>
-
-                        <td class="px-4 py-3">
-                            <div class="text-slate-800 font-semibold">
-                                {{ $log->device->name ?? ('Device #'.$log->attendance_device_id) }}
-                            </div>
-                            <div class="text-xs text-slate-500">
-                                {{ $log->device->ip ?? '—' }}:{{ $log->device->port ?? '—' }}
-                            </div>
-                        </td>
-
-                        <td class="px-4 py-3">
-                            <span class="inline-flex px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">
-                                {{ $log->state ?? '—' }}
-                            </span>
-                        </td>
-
-                        <td class="px-4 py-3">
-                            <span class="inline-flex px-2 py-1 rounded-full text-xs bg-slate-100 text-slate-700">
-                                {{ $log->type ?? '—' }}
-                            </span>
+                            <span class="font-medium text-slate-800">{{ $clockName }}</span>
                         </td>
 
                         <td class="px-4 py-3 text-right">
                             @if($emp)
-                                <a href="{{ route('attendance.employees.show', $emp) }}"
+                                <a href="{{ route('attendance.employees.show', ['employee' => $emp, 'from' => $from, 'to' => $to]) }}"
                                    class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1 rounded-lg text-xs font-semibold transition">
                                     Ver historial
                                 </a>
@@ -197,7 +173,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-8 text-center text-slate-500">
+                        <td colspan="4" class="px-4 py-8 text-center text-slate-500">
                             No hay registros con esos filtros.
                         </td>
                     </tr>
@@ -316,21 +292,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
-function exportData() {
-    // Obtener los valores actuales de los filtros
-    const deviceId = document.querySelector('select[name="device_id"]').value;
-    const employeeId = document.getElementById('employeeId').value;
-    const from = document.querySelector('input[name="from"]').value;
-    const to = document.querySelector('input[name="to"]').value;
-
-    // Construir la URL con los parámetros
+function exportData(form) {
     const url = new URL("{{ route('attendance.logs.export') }}", window.location.origin);
-    if (deviceId) url.searchParams.set('device_id', deviceId);
-    if (employeeId) url.searchParams.set('employee_id', employeeId);
-    if (from) url.searchParams.set('from', from);
-    if (to) url.searchParams.set('to', to);
-
-    // Redirigir para descargar
+    for (const [name, value] of new FormData(form)) {
+        if (value) url.searchParams.set(name, value);
+    }
     window.location.href = url.toString();
 }
 </script>

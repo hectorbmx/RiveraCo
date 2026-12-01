@@ -8,6 +8,7 @@ use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
 use App\Models\Empleado;
 use App\Services\Attendance\DahuaSdkClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,51 +24,26 @@ use Illuminate\Support\Str;
 class AttendanceWebController extends Controller
 {
     public function index(Request $request)
-{
-    $deviceId   = $request->query('device_id');
-    $employeeId = $request->query('employee_id');
-    
-    // Si no vienen fechas en el request, asignamos el mes en curso
-    $from = $request->query('from') ?? now()->startOfMonth()->format('Y-m-d');
-    $to   = $request->query('to')   ?? now()->endOfMonth()->format('Y-m-d');
+    {
+        $filters = $this->logFilters($request);
+        ['device_id' => $deviceId, 'employee_id' => $employeeId, 'from' => $from, 'to' => $to] = $filters;
+        [$query, $selectedEmployee] = $this->filteredLogs($filters);
 
-    $devices = AttendanceDevice::query()->orderBy('name')->get();
-    $syncDevices = $devices->filter(fn (AttendanceDevice $device) => $device->is_active
-        && $device->driver === 'dahua_sdk' && (!$deviceId || (string) $device->id === (string) $deviceId));
-    $localSyncAvailable = app(DahuaSdkClient::class)->isConfigured();
-    $manualSyncAvailable = $localSyncAvailable || $syncDevices->contains(fn (AttendanceDevice $device) => $device->usesConnect());
+        $devices = AttendanceDevice::query()->orderBy('name')->get();
+        $syncDevices = $devices->filter(fn (AttendanceDevice $device) => $device->is_active
+            && $device->driver === 'dahua_sdk' && (!$deviceId || (string) $device->id === (string) $deviceId));
+        $localSyncAvailable = app(DahuaSdkClient::class)->isConfigured();
+        $manualSyncAvailable = $localSyncAvailable || $syncDevices->contains(fn (AttendanceDevice $device) => $device->usesConnect());
 
-    $selectedEmployee = null;
-    if ($employeeId) {
-        $selectedEmployee = AttendanceUser::query()->with('empleado')
-            ->when($deviceId, fn($q) => $q->where('attendance_device_id', $deviceId))
-            ->find($employeeId);
+        $logs = $query->withDeviceUser()->with('user.empleado')
+            ->orderByDesc('checked_at')->orderByDesc('id')->paginate(100)->withQueryString();
+
+        return view('attendance.logs.index', compact(
+            'logs', 'devices', 'deviceId', 'employeeId', 'from', 'to', 'selectedEmployee', 'syncDevices',
+            'manualSyncAvailable', 'localSyncAvailable'
+        ));
     }
 
-    $logs = AttendanceLog::query()
-        ->withDeviceUser()->with('user.empleado')
-        ->when($deviceId, fn($q) => $q->where('attendance_device_id', $deviceId))
-        ->when($employeeId, function ($q) use ($employeeId, $deviceId) {
-            $user = AttendanceUser::query()
-                ->when($deviceId, fn($qq) => $qq->where('attendance_device_id', $deviceId))
-                ->find($employeeId);
-
-            if ($user) {
-                $q->where('attendance_device_id', $user->attendance_device_id)
-                  ->where('enroll_id', $user->enroll_id);
-            }
-        })
-        // Estos filtros ahora siempre se ejecutarán porque $from y $to tienen valores por defecto
-        ->whereDate('checked_at', '>=', $from)
-        ->whereDate('checked_at', '<=', $to)
-        ->orderByDesc('checked_at')
-        ->paginate(100)
-        ->withQueryString();
-
-    return view('attendance.logs.index', compact(
-        'logs','devices','deviceId','employeeId','from','to','selectedEmployee','syncDevices','manualSyncAvailable','localSyncAvailable'
-    ));
-}
     public function syncRecent(Request $request, DahuaSdkClient $sdk): RedirectResponse
     {
         $data = $request->validate([
@@ -416,52 +392,77 @@ public function showEmployee(AttendanceUser $employee, Request $request)
         'workedDays', 'totalHours', 'avgEntry'
     ));
 }
-    public function export(Request $request)
-{
-    $deviceId   = $request->query('device_id');
-    $employeeId = $request->query('employee_id');
-    $from       = $request->query('from') ?? now()->startOfMonth()->format('Y-m-d');
-    $to         = $request->query('to')   ?? now()->endOfMonth()->format('Y-m-d');
+    public function export(Request $request): StreamedResponse
+    {
+        $filters = $this->logFilters($request);
+        [$query] = $this->filteredLogs($filters);
+        $lastId = $query->max('id');
+        $logs = $query->where('id', '<=', $lastId ?? 0)->withDeviceUser()->with('user.empleado')
+            ->orderBy('checked_at')->orderBy('id');
 
-    $logs = AttendanceLog::query()
-        ->withDeviceUser()->with('user.empleado')
-        ->when($deviceId, fn($q) => $q->where('attendance_device_id', $deviceId))
-        ->when($employeeId, function ($q) use ($employeeId) {
-            $user = AttendanceUser::find($employeeId);
-            if ($user) {
-                $q->where('attendance_device_id', $user->attendance_device_id)
-                  ->where('enroll_id', $user->enroll_id);
+        return response()->streamDownload(function () use ($logs) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, ['Fecha/Hora', 'Empleado', 'Enroll ID', 'Dispositivo', 'Tipo', 'Estado']);
+
+            foreach ($logs->lazy(500) as $log) {
+                fputcsv($handle, [
+                    $log->checked_at,
+                    $log->user->display_name ?? '—',
+                    $log->enroll_id,
+                    $log->device->name ?? '—',
+                    $log->type,
+                    $log->state,
+                ]);
             }
-        })
-        ->whereDate('checked_at', '>=', $from)
-        ->whereDate('checked_at', '<=', $to)
-        ->orderBy('checked_at', 'asc')
-        ->get();
+            fclose($handle);
+        }, 'reporte_checadas_'.$filters['from'].'_al_'.$filters['to'].'.csv', [
+            'Content-Type' => 'text/csv; charset=utf-8',
+        ]);
+    }
 
-    $response = new StreamedResponse(function () use ($logs) {
-        $handle = fopen('php://output', 'w');
-        // Bom para UTF-8 (Excel soporte acentos)
-        fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
-        
-        // Encabezados
-        fputcsv($handle, ['Fecha/Hora', 'Empleado', 'Enroll ID', 'Dispositivo', 'Tipo', 'Estado']);
+    private function logFilters(Request $request): array
+    {
+        $filters = $request->validate([
+            'device_id' => ['nullable', 'integer', 'min:1'],
+            'employee_id' => ['nullable', 'integer', 'min:1'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $now = now();
 
-        foreach ($logs as $log) {
-            fputcsv($handle, [
-                $log->checked_at,
-                $log->user->display_name ?? '—',
-                $log->enroll_id,
-                $log->device->name ?? '—',
-                $log->type,
-                $log->state
-            ]);
+        return [
+            'device_id' => $filters['device_id'] ?? null,
+            'employee_id' => $filters['employee_id'] ?? null,
+            'from' => $filters['from'] ?? $now->copy()->startOfMonth()->toDateString(),
+            'to' => $filters['to'] ?? $now->endOfMonth()->toDateString(),
+        ];
+    }
+
+    /** @return array{Builder<AttendanceLog>, ?AttendanceUser} */
+    private function filteredLogs(array $filters): array
+    {
+        $deviceId = $filters['device_id'];
+        $employeeId = $filters['employee_id'];
+        $query = AttendanceLog::query()
+            ->when($deviceId, fn (Builder $query) => $query->where('attendance_device_id', $deviceId))
+            ->where('checked_at', '>=', $filters['from'].' 00:00:00')
+            ->where('checked_at', '<', Carbon::parse($filters['to'])->addDay()->startOfDay());
+
+        $employee = null;
+        if ($employeeId !== null) {
+            $employee = AttendanceUser::query()->with('empleado')
+                ->when($deviceId, fn (Builder $query) => $query->where('attendance_device_id', $deviceId))
+                ->find($employeeId);
+
+            if ($employee) {
+                $query->where('attendance_device_id', $employee->attendance_device_id)
+                    ->where('enroll_id', $employee->enroll_id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
-        fclose($handle);
-    });
 
-    $response->headers->set('Content-Type', 'text/csv; charset=utf-8');
-    $response->headers->set('Content-Disposition', 'attachment; filename="reporte_checadas_'.$from.'_al_'.$to.'.csv"');
-
-    return $response;
-}
+        return [$query, $employee];
+    }
 }
