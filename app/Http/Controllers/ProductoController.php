@@ -7,6 +7,7 @@ use App\Models\Almacen;
 use App\Models\MantenimientoAbastecimiento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use App\Support\Inventario\UnidadMedidaCatalogo;
 
 
@@ -19,15 +20,7 @@ class ProductoController extends Controller
     // El catálogo de esta pantalla corresponde al almacén Giralda.
     // Huentitán conserva sus productos en el catálogo global, pero no debe
     // aparecer aquí ni inflar el total de existencias mostrado.
-    $almacenGiralda = Almacen::query()
-        ->where(function ($query) {
-            $query->where('nombre', 'like', '%Giralda%')
-                ->orWhere('codigo', 'like', '%GIRALDA%')
-                ->orWhere('codigo', 'like', 'GL%');
-        })
-        ->orderByDesc('activo')
-        ->orderBy('id')
-        ->first();
+    $almacenGiralda = $this->almacenGiralda();
 
     $q = Producto::query()
         ->when($almacenGiralda, function ($query) use ($almacenGiralda) {
@@ -88,6 +81,19 @@ class ProductoController extends Controller
 }
 
 
+    private function almacenGiralda(): ?Almacen
+    {
+        return Almacen::query()
+            ->where(function ($query) {
+                $query->where('nombre', 'like', '%Giralda%')
+                    ->orWhere('codigo', 'like', '%GIRALDA%')
+                    ->orWhere('codigo', 'like', 'GL%');
+            })
+            ->orderByDesc('activo')
+            ->orderBy('id')
+            ->first();
+    }
+
     public function create()
     {
         $producto = new Producto();
@@ -114,7 +120,25 @@ class ProductoController extends Controller
         $data['tipo'] = $data['tipo'] ?? 'PRODUCTO';
 
 
-        $producto = Producto::create($data);
+        $almacenGiralda = $this->almacenGiralda();
+        if (!$almacenGiralda) {
+            throw ValidationException::withMessages([
+                'nombre' => 'Configura el almacén Giralda antes de crear productos.',
+            ]);
+        }
+
+        $producto = DB::transaction(function () use ($data, $almacenGiralda) {
+            $producto = Producto::create($data);
+            $producto->inventarioStocks()->create([
+                'almacen_id' => $almacenGiralda->id,
+                'stock_actual' => 0,
+                'stock_reservado' => 0,
+                'valor_total' => 0,
+                'costo_promedio' => 0,
+            ]);
+
+            return $producto;
+        });
 
         if ($request->expectsJson()) {
                 return response()->json([
