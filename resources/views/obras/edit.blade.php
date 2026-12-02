@@ -4976,10 +4976,17 @@ function relacionFacturasModal() {
                         <input type="text" name="amortizacion_leyenda" maxlength="120" x-model="borradorForm.amortizacion_leyenda"
                                class="mt-1 w-full rounded-xl border-slate-300">
                     </label>
-                    <label x-show="Number(borradorForm.amortizacion || 0) > 0" class="block text-xs font-semibold text-slate-600">UUID del CFDI de anticipo
-                        <input type="text" name="anticipo_uuid" maxlength="36" x-model="borradorForm.anticipo_uuid"
-                               class="mt-1 w-full rounded-xl border-slate-300">
-                    </label>
+                    <div x-show="Number(borradorForm.amortizacion || 0) > 0" x-cloak class="space-y-1.5">
+                        <input type="hidden" name="anticipo_uuid" :value="borradorForm.anticipo_uuid">
+                        <button type="button" @click="abrirSelectorRelacion(true)" @disabled(!$obra->cliente_id)
+                                class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">
+                            Seleccionar CFDI de anticipo
+                        </button>
+                        <div x-show="borradorForm.anticipo_uuid" class="flex items-start gap-2">
+                            <span class="break-all font-mono text-xs text-slate-600" x-text="borradorForm.anticipo_uuid"></span>
+                            <button type="button" @click="borradorForm.anticipo_uuid = ''" class="shrink-0 text-xs text-red-700">Quitar</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="md:col-span-3 rounded-xl border border-blue-100 bg-blue-50/80 px-5 py-4 shadow-sm">
@@ -5024,6 +5031,8 @@ function relacionFacturasModal() {
         </form>
     </div>
 </div>
+
+@include('sat.facturacion._selector_relacionables', ['soloAnticipo' => true])
 
 {{-- MODAL RELACIONAR FACTURAS --}}
 <div x-show="open"
@@ -5442,6 +5451,14 @@ function relacionFacturasModal() {
     <script>
         function relacionFacturasObra(cfdisDisponibles, conceptosSat) {
             return {
+                ...selectorFacturasRelacionadas(@js(route('obras.factura-borradores.anticipos', $obra)), () => ({})),
+                isRelacionada(uuid) {
+                    return String(this.borradorForm.anticipo_uuid || '').toUpperCase() === String(uuid).toUpperCase();
+                },
+                toggleRelacionada(factura) {
+                    this.borradorForm.anticipo_uuid = factura.uuid;
+                    this.closeRelacionModal();
+                },
                 open: false,
                 openPago: false,
                 complementoPdfOpen: false,

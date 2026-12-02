@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Sat\SatFacturacionController;
 use App\Models\Cliente;
+use App\Models\SatEmpresa;
 use App\Models\SatFacturaBorrador;
 use App\Models\User;
+use App\Services\Facturacion\FacturasRelacionablesService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -118,6 +120,61 @@ class SatFacturacionRelacionTest extends TestCase
         $descuentos = $this->invoke(app(SatFacturacionController::class), 'descuentosPorConcepto', [$conceptos, 0.03]);
         $this->assertSame(0.03, round(array_sum($descuentos), 2));
         $this->assertGreaterThanOrEqual(0, min($descuentos));
+    }
+
+    public function test_advance_picker_limits_results_to_client_issuer_and_eligible_income_invoices(): void
+    {
+        Schema::create('clientes', function (Blueprint $table) {
+            $table->id();
+            $table->string('rfc');
+        });
+        Schema::create('sat_empresas', function (Blueprint $table) {
+            $table->id();
+            $table->string('rfc');
+            $table->string('nombre');
+        });
+        foreach (['sat_facturas', 'sat_cfdis'] as $name) {
+            Schema::create($name, function (Blueprint $table) {
+                $table->id();
+                foreach (['uuid', 'tipo_comprobante', 'estado', 'serie', 'folio', 'fecha_emision', 'receptor_rfc', 'receptor_nombre', 'rfc_receptor', 'rfc_emisor', 'emisor_rfc', 'emisor_nombre'] as $field) {
+                    $table->string($field)->nullable();
+                }
+                $table->unsignedBigInteger('cliente_id')->nullable();
+                $table->unsignedBigInteger('sat_empresa_id')->nullable();
+            });
+        }
+        DB::table('clientes')->insert(['id' => 1, 'rfc' => 'ABC010101AAA']);
+        DB::table('sat_empresas')->insert([
+            ['id' => 1, 'rfc' => 'AAA010101AAA', 'nombre' => 'Emisor 1'],
+            ['id' => 2, 'rfc' => 'BBB010101BBB', 'nombre' => 'Emisor 2'],
+        ]);
+        $facturapi = ['cliente_id' => 1, 'sat_empresa_id' => 1, 'tipo_comprobante' => 'I', 'estado' => 'timbrada', 'fecha_emision' => '2026-12-01'];
+        foreach ([
+            ['uuid' => 'VIGENTE', 'folio' => '12345'],
+            ['uuid' => 'CANCELADA', 'estado' => 'cancelada'],
+            ['uuid' => 'OTRO-CLIENTE', 'cliente_id' => 2],
+            ['uuid' => 'EMISOR-2', 'sat_empresa_id' => 2],
+            ['uuid' => 'EGRESO', 'tipo_comprobante' => 'E'],
+        ] as $fila) {
+            DB::table('sat_facturas')->insert($fila + $facturapi);
+        }
+        $sat = ['rfc_receptor' => 'ABC010101AAA', 'rfc_emisor' => 'AAA010101AAA', 'tipo_comprobante' => 'I', 'fecha_emision' => '2026-11-30'];
+        foreach ([
+            ['uuid' => 'VIGENTE'],
+            ['uuid' => 'CANCELADA'],
+            ['uuid' => 'IMPORTADA'],
+            ['uuid' => 'EMISOR-AJENO', 'rfc_emisor' => 'CCC010101CCC'],
+            ['uuid' => 'OTRO-RECEPTOR', 'rfc_receptor' => 'DDD010101DDD'],
+        ] as $fila) {
+            DB::table('sat_cfdis')->insert($fila + $sat);
+        }
+
+        $cliente = Cliente::findOrFail(1);
+        $empresa = SatEmpresa::findOrFail(1);
+        $service = app(FacturasRelacionablesService::class);
+        $this->assertSame(['VIGENTE', 'IMPORTADA'], $service->buscar(['tipo_comprobante' => 'I'], $cliente, $empresa, true)->pluck('uuid')->all());
+        $this->assertSame(['VIGENTE'], $service->buscar(['tipo_comprobante' => 'I', 'q' => '12345'], $cliente, $empresa, true)->pluck('uuid')->all());
+        $this->assertEqualsCanonicalizing(['VIGENTE', 'IMPORTADA', 'EMISOR-2'], $service->buscar(['tipo_comprobante' => 'I'], $cliente, anticipo: true)->pluck('uuid')->all());
     }
 
     public function test_facturapi_address_uses_legacy_address_and_omits_empty_values(): void

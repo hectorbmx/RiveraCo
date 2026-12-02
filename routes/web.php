@@ -908,6 +908,7 @@ Route::middleware('auth','verified')->group(function () {
     Route::delete('/obras/{obra}/facturas-relacionadas/{source}/{factura}/desvincular', [ObraController::class, 'desvincularFacturaRelacionada'])->name('obras.facturas-relacionadas.desvincular');
     Route::post('/obras/{obra}/facturas-sat/pagos', [ObraController::class, 'storeFacturaPago'])->name('obras.facturas-sat.pagos.store');
     Route::post('/obras/{obra}/factura-borradores', [ObraController::class, 'storeFacturaBorrador'])->name('obras.factura-borradores.store');
+    Route::get('/obras/{obra}/factura-borradores/anticipos', [ObraController::class, 'anticiposFacturaBorrador'])->name('obras.factura-borradores.anticipos');
     Route::get('/obras/{obra}/factura-borradores/{borrador}', [ObraController::class, 'showFacturaBorrador'])->name('obras.factura-borradores.show');
     Route::put('/obras/{obra}/factura-borradores/{borrador}', [ObraController::class, 'updateFacturaBorrador'])->name('obras.factura-borradores.update');
     Route::delete('/obras/{obra}/factura-borradores/{borrador}', [ObraController::class, 'destroyFacturaBorrador'])->name('obras.factura-borradores.destroy');

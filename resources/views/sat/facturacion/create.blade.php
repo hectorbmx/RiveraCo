@@ -603,6 +603,18 @@
                                 <input type="text" name="amortizacion_leyenda" maxlength="120" x-model="amortizacionLeyenda"
                                        class="mt-1 w-full rounded-xl border-slate-300">
                             </label>
+                            <div x-show="Number(amortizacion || 0) > 0" x-cloak class="mt-3 space-y-1.5">
+                                <button type="button" @click="openRelacionModal(true)" :disabled="!clienteId"
+                                        class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">
+                                    Seleccionar CFDI de anticipo
+                                </button>
+                                <p x-show="!clienteId" class="text-xs text-slate-500">Selecciona primero al cliente.</p>
+                                <p x-show="usarRelacion && relacionTipo === '07'" class="break-all font-mono text-xs text-slate-600"
+                                   x-text="selectedRelacionUuids().join(', ')"></p>
+                                @error('relacion_uuids')
+                                    <p class="text-xs text-red-700">{{ $message }}</p>
+                                @enderror
+                            </div>
                         </div>
 
                         <div>
@@ -908,130 +920,7 @@
     
 </div>
 
-{{-- MODAL FACTURAS RELACIONADAS --}}
-<div x-show="openRelacion"
-     x-cloak
-     class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-
-    <div @click.away="closeRelacionModal()"
-         class="w-full max-w-5xl rounded-2xl bg-white shadow-xl border border-slate-200">
-
-        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-            <div>
-                <h2 class="text-lg font-semibold text-slate-900">
-                    Seleccionar facturas relacionadas
-                </h2>
-                <p class="text-sm text-slate-500">
-                    Busca CFDI emitidos desde Facturapi o descargados del SAT.
-                </p>
-            </div>
-
-            <button type="button"
-                    @click="closeRelacionModal()"
-                    class="text-slate-400 hover:text-slate-600">
-                x
-            </button>
-        </div>
-
-        <div class="p-6 space-y-4">
-            <div class="flex flex-col md:flex-row gap-3">
-                <input type="text"
-                       x-model="relacionSearch"
-                       @input.debounce.350ms="fetchRelacionables()"
-                       placeholder="Buscar por UUID, RFC, cliente, serie, folio..."
-                       class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
-
-                <button type="button"
-                        @click="fetchRelacionables()"
-                        class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-                    Buscar
-                </button>
-            </div>
-
-            <div class="min-h-[260px] max-h-[430px] overflow-y-auto border border-slate-200 rounded-xl">
-                <div x-show="relacionLoading" class="px-4 py-6 text-sm text-slate-500">
-                    Buscando facturas...
-                </div>
-
-                <div x-show="!relacionLoading && relacionResults.length === 0" class="px-4 py-6 text-sm text-slate-500">
-                    Sin facturas disponibles para relacionar.
-                </div>
-
-                <table x-show="!relacionLoading && relacionResults.length > 0" class="w-full text-sm">
-                    <thead class="bg-slate-50 sticky top-0">
-                        <tr class="text-xs uppercase text-slate-500">
-                            <th class="px-4 py-3 text-left">Factura</th>
-                            <th class="px-4 py-3 text-left">Receptor</th>
-                            <th class="px-4 py-3 text-left">UUID</th>
-                            <th class="px-4 py-3 text-right">Total</th>
-                            <th class="px-4 py-3 text-right">Accion</th>
-                        </tr>
-                    </thead>
-
-                    <tbody class="divide-y divide-slate-100">
-                        <template x-for="factura in relacionResults" :key="`${factura.source}-${factura.id}`">
-                            <tr class="hover:bg-slate-50">
-                                <td class="px-4 py-3">
-                                    <div class="font-medium text-slate-900">
-                                        <span x-text="factura.serie || 'S/S'"></span>-<span x-text="factura.folio || factura.id"></span>
-                                    </div>
-                                    <div class="text-xs text-slate-500">
-                                        <span x-text="factura.fecha_formateada || factura.fecha || '-'"></span>
-                                        <span class="mx-1">/</span>
-                                        <span x-text="factura.source_label"></span>
-                                    </div>
-                                </td>
-
-                                <td class="px-4 py-3">
-                                    <div class="font-medium text-slate-900" x-text="factura.receptor_nombre || '-'"></div>
-                                    <div class="text-xs text-slate-500" x-text="factura.receptor_rfc || '-'"></div>
-                                </td>
-
-                                <td class="px-4 py-3">
-                                    <div class="font-mono text-xs text-slate-600 break-all" x-text="factura.uuid"></div>
-                                </td>
-
-                                <td class="px-4 py-3 text-right">
-                                    <div class="font-semibold text-slate-900" x-text="money(factura.total || 0)"></div>
-                                    <div class="text-xs text-slate-500" x-text="factura.moneda || 'MXN'"></div>
-                                </td>
-
-                                <td class="px-4 py-3 text-right">
-                                    <button type="button"
-                                            @click="toggleRelacionada(factura)"
-                                            class="rounded-lg px-3 py-1.5 text-xs font-semibold"
-                                            :class="isRelacionada(factura.uuid) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-indigo-600 text-white hover:bg-indigo-700'">
-                                        <span x-text="isRelacionada(factura.uuid) ? 'Seleccionada' : 'Seleccionar'"></span>
-                                    </button>
-                                </td>
-                            </tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="flex items-center justify-between gap-4">
-                <div class="text-sm text-slate-500">
-                    <span x-text="selectedRelacionadas.length"></span>
-                    factura(s) seleccionada(s)
-                </div>
-
-                <div class="flex items-center gap-3">
-                    <button type="button"
-                            @click="clearRelacionadas()"
-                            class="rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
-                        Limpiar
-                    </button>
-                    <button type="button"
-                            @click="closeRelacionModal()"
-                            class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
-                        Usar seleccionadas
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+@include('sat.facturacion._selector_relacionables')
 
 {{-- MODAL EDITAR DESCRIPCION --}}
 <div x-show="openEditDesc"
@@ -1173,12 +1062,15 @@ function facturaForm() {
         retenciones: Number(@json(old('retenciones', $prefill['retenciones'] ?? 0))) || 0,
         tipoIva: @json(old('tipo_iva', $prefill['tipo_iva'] ?? '0.16')),
         usarRelacion: @json((bool) old('usar_relacion', !empty($prefill['relacion_uuids'] ?? ''))),
-        openRelacion: false,
-        relacionSearch: '',
-        relacionLoading: false,
-        relacionResults: [],
+        relacionTipo: @js(old('relacion_tipo', $prefill['relacion_tipo'] ?? '04')),
+        ...selectorFacturasRelacionadas(@js(route('sat.facturacion.relacionables')), function () {
+            const filtros = {};
+            if (this.clienteId) filtros.cliente_id = this.clienteId;
+            if (this.satEmpresaId) filtros.sat_empresa_id = this.satEmpresaId;
+            if (this.modoAnticipo) filtros.anticipo = '1';
+            return filtros;
+        }),
         selectedRelacionadas: [],
-        relacionablesUrl: @json(route('sat.facturacion.relacionables')),
         oldRelacionUuids: @json(old('relacion_uuids', $prefill['relacion_uuids'] ?? '')),
 
         openEditDesc: false,
@@ -1189,6 +1081,9 @@ function facturaForm() {
         init() {
             window.addEventListener('pageshow', () => {
                 this.loadingTimbrar = false;
+            });
+            this.$watch('satEmpresaId', (actual, anterior) => {
+                if (anterior && actual !== anterior && this.relacionTipo === '07') this.clearRelacionadas();
             });
 
             this.conceptosSeleccionados = (this.conceptosSeleccionados || []).map((item) => ({
@@ -1262,6 +1157,7 @@ function facturaForm() {
         },
 
         selectCliente(cliente) {
+            if (String(this.clienteId) !== String(cliente.id) && this.relacionTipo === '07') this.clearRelacionadas();
             this.clienteId = cliente.id;
             this.clienteSearch = `${cliente.nombre} - ${cliente.rfc}`;
             this.clienteOpen = false;
@@ -1295,14 +1191,10 @@ function facturaForm() {
             this.obraOpen = false;
         },
 
-        openRelacionModal() {
-            this.usarRelacion = true;
-            this.openRelacion = true;
-            this.fetchRelacionables();
-        },
-
-        closeRelacionModal() {
-            this.openRelacion = false;
+        openRelacionModal(anticipo = Number(this.amortizacion || 0) > 0) {
+            if (anticipo && !this.clienteId) return;
+            if (!anticipo) this.usarRelacion = true;
+            this.abrirSelectorRelacion(anticipo);
         },
 
         selectedRelacionUuids() {
@@ -1317,6 +1209,13 @@ function facturaForm() {
         },
 
         toggleRelacionada(factura) {
+            if (this.modoAnticipo) {
+                this.usarRelacion = true;
+                this.relacionTipo = '07';
+                this.selectedRelacionadas = [factura];
+                this.closeRelacionModal();
+                return;
+            }
             if (this.isRelacionada(factura.uuid)) {
                 this.removeRelacionada(factura.uuid);
                 return;
@@ -1338,43 +1237,6 @@ function facturaForm() {
         shortUuid(uuid) {
             const value = String(uuid || '');
             return value.length > 16 ? `...${value.slice(-12)}` : value;
-        },
-
-        async fetchRelacionables() {
-            this.relacionLoading = true;
-
-            const params = new URLSearchParams();
-
-            if (this.relacionSearch.trim()) {
-                params.set('q', this.relacionSearch.trim());
-            }
-
-            if (this.clienteId) {
-                params.set('cliente_id', this.clienteId);
-            }
-
-            if (this.satEmpresaId) {
-                params.set('sat_empresa_id', this.satEmpresaId);
-            }
-
-            try {
-                const response = await fetch(`${this.relacionablesUrl}?${params.toString()}`, {
-                    headers: {
-                        'Accept': 'application/json',
-                    },
-                });
-
-                if (!response.ok) {
-                    throw new Error('No se pudieron cargar las facturas.');
-                }
-
-                const payload = await response.json();
-                this.relacionResults = payload.data || [];
-            } catch (error) {
-                this.relacionResults = [];
-            } finally {
-                this.relacionLoading = false;
-            }
         },
 
         conceptosFiltrados() {

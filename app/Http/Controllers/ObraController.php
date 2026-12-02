@@ -3002,6 +3002,19 @@ public function storeFacturaPago(Request $request, Obra $obra)
             : 'Pago registrado correctamente.');
 }
 
+public function anticiposFacturaBorrador(Request $request, Obra $obra, \App\Services\Facturacion\FacturasRelacionablesService $facturas)
+{
+    $this->abortarSiObraFueraDeArea($obra);
+    abort_unless(auth()->user()?->canAny(['obra_factura_borradores.create.access', 'obra_factura_borradores.edit.access']), 403);
+
+    $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
+    $cliente = $obra->cliente;
+
+    return response()->json([
+        'data' => $cliente ? $facturas->buscar(['tipo_comprobante' => 'I'] + $data, $cliente, anticipo: true) : [],
+    ]);
+}
+
 public function storeFacturaBorrador(Request $request, Obra $obra)
 {
     $this->abortarSiObraFueraDeArea($obra);
