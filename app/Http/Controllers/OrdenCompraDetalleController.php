@@ -460,6 +460,10 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
                     'obra_requisicion_detalle_id' => 'No puedes editar una partida vinculada que ya tiene recepciones.',
                 ]);
             }
+            if ($request->filled('unidad_cotizacion')) {
+                return $this->guardarCotizacion($request, $oc, $detalle);
+            }
+
             if ($request->exists('obra_requisicion_detalle_id')) {
                 $detalle->obra_requisicion_detalle_id = $request->input('obra_requisicion_detalle_id');
             }
@@ -485,7 +489,13 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
                 $detalle->precio_tope = $detalle->precio_tope
                     ?? (is_numeric($snapshotPrecioTope) ? (float) $snapshotPrecioTope : (float) $obraCivilInsumo->precio_unitario);
                 $detalle->civil_concept_snapshot = null;
-                $detalle->obra_civil_insumo_snapshot = $this->buildObraCivilInsumoSnapshot($obraCivilInsumo);
+                $snapshot = $this->buildObraCivilInsumoSnapshot($obraCivilInsumo);
+                if ((int) $detalle->getOriginal('obra_civil_insumo_id') === (int) $obraCivilInsumo->id) {
+                    $snapshot += array_intersect_key($detalle->obra_civil_insumo_snapshot ?? [], array_flip([
+                        'commercial_request', 'unidad_cotizacion',
+                    ]));
+                }
+                $detalle->obra_civil_insumo_snapshot = $snapshot;
             } else {
                 $detalle->obra_civil_insumo_snapshot = null;
             }
@@ -538,6 +548,44 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
 
             return back()->with('success', 'Detalle actualizado y totales recalculados.');
         });
+    }
+
+    private function guardarCotizacion(UpdateOrdenCompraDetalleRequest $request, OrdenCompra $orden, OrdenCompraDetalle $detalle)
+    {
+        $cotizacion = $detalle->presentacionCotizacion($request->input('unidad_cotizacion'));
+        if (!$cotizacion || (float) $detalle->cantidad_recibida > 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'unidad_cotizacion' => 'La partida debe tener una presentación por piezas y estar pendiente de recibir.',
+            ]);
+        }
+
+        $precioBase = round((float) $request->precio_unitario * $cotizacion['factor'], 4);
+        if (!is_finite($precioBase) || $precioBase > 99999999.9999) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'precio_unitario' => 'El precio convertido supera el máximo permitido para la partida.',
+            ]);
+        }
+
+        if ((float) $detalle->precio_unitario !== $precioBase) {
+            $detalle->sobreprecio_autorizado_por = null;
+            $detalle->sobreprecio_autorizado_at = null;
+        }
+
+        $snapshot = $detalle->obra_civil_insumo_snapshot;
+        $snapshot['unidad_cotizacion'] = $cotizacion['unidad'];
+        $bruto = round((float) $detalle->cantidad * $precioBase, 2);
+        $descuento = round($bruto * (float) $detalle->descuento_porcentaje / 100, 2);
+        $importe = $bruto - $descuento;
+
+        $detalle->obra_civil_insumo_snapshot = $snapshot;
+        $detalle->precio_unitario = $precioBase;
+        $detalle->descuento_importe = $descuento;
+        $detalle->importe = $importe;
+        $detalle->retenciones = round($importe * (float) $detalle->retencion_porcentaje / 100, 2);
+        $detalle->save();
+        OrdenCompraTotalesService::recalcular($orden);
+
+        return back()->with('success', 'Cotización actualizada.');
     }
 
     public function destroy(Request $request, $ordenCompraId, $detalleId)

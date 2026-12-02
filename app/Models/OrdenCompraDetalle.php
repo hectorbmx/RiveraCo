@@ -142,6 +142,47 @@ class OrdenCompraDetalle extends Model
         return $this->hasMany(HuentitanEntradaDetalle::class, 'orden_compra_detalle_id');
     }
 
+    public function presentacionCotizacion(?string $unidad = null): ?array
+    {
+        $snapshot = $this->obra_civil_insumo_snapshot ?? [];
+        $solicitud = $snapshot['commercial_request'] ?? [];
+        $lineas = array_values($solicitud['items'] ?? []);
+        $linea = $lineas[0] ?? [];
+        $cantidadSolicitud = (float) ($solicitud['converted_quantity'] ?? 0);
+        $piezasSolicitud = (float) ($linea['commercial_quantity'] ?? 0);
+        $pesoPorPieza = (float) ($linea['peso_por_pieza'] ?? 0);
+        if ($pesoPorPieza <= 0) {
+            $pesoPorPieza = (float) ($linea['factor_conversion'] ?? 0);
+        }
+
+        if (count($lineas) !== 1 || strtoupper(trim((string) ($linea['unidad_compra'] ?? ''))) !== 'PZA'
+            || $cantidadSolicitud <= 0 || $piezasSolicitud <= 0 || $pesoPorPieza <= 0 || (float) $this->cantidad <= 0) {
+            return null;
+        }
+
+        $piezasPorUnidad = $piezasSolicitud / $cantidadSolicitud;
+        $kgPorUnidad = $piezasPorUnidad * $pesoPorPieza;
+        $unidadBase = strtoupper(trim((string) $this->unidad));
+        $kgPorUnidad = match ($unidadBase) {
+            'KG', 'KGS', 'KILO', 'KILOS', 'KILOGRAMO', 'KILOGRAMOS' => 1.0,
+            'TON', 'T', 'TONS', 'TONELADA', 'TONELADAS' => 1000.0,
+            default => $kgPorUnidad,
+        };
+        $piezasPorUnidad = $kgPorUnidad / $pesoPorPieza;
+        $unidad = $unidad ?? ($snapshot['unidad_cotizacion'] ?? 'PZA');
+        $factor = $unidad === 'KG' ? $kgPorUnidad : $piezasPorUnidad;
+
+        return [
+            'unidad' => $unidad,
+            'factor' => $factor,
+            'cantidad' => round((float) $this->cantidad * $factor, 4),
+            'precio' => (float) $this->precio_unitario / $factor,
+            'piezas' => round((float) $this->cantidad * $piezasPorUnidad, 4),
+            'kg' => round((float) $this->cantidad * $kgPorUnidad, 4),
+            'descripcion' => $linea['descripcion'] ?? $this->descripcion,
+        ];
+    }
+
     public function getCantidadPendienteAttribute(): float
     {
         return max(0, (float) $this->cantidad - (float) $this->cantidad_recibida);

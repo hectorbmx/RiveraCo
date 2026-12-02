@@ -1535,7 +1535,19 @@ foreach ($oc->detalles as $detalle) {
     $commercialTotal = (float) ($commercialRequest['total_commercial_quantity'] ?? $commercialLines->sum(fn ($line) => (float) ($line['commercial_quantity'] ?? 0)));
     $convertedTotal = (float) ($commercialRequest['converted_quantity'] ?? 0);
 
-    if ($commercialLines->isNotEmpty() && $commercialTotal > 0 && $convertedTotal > 0) {
+    $cotizacion = isset($detalle->obra_civil_insumo_snapshot['unidad_cotizacion'])
+        ? $detalle->presentacionCotizacion()
+        : null;
+
+    if ($cotizacion) {
+        $displayCant = $cotizacion['cantidad'];
+        $displayUni = $cotizacion['unidad'];
+        $displayPu = $cotizacion['precio'];
+        $desc .= "\n" . $cotizacion['descripcion'];
+        if ($displayUni === 'KG') {
+            $desc .= "\nEquivalente a " . rtrim(rtrim(number_format($cotizacion['piezas'], 4), '0'), '.') . " piezas";
+        }
+    } elseif ($commercialLines->isNotEmpty() && $commercialTotal > 0 && $convertedTotal > 0) {
         $displayCant = round(($cant / $convertedTotal) * $commercialTotal, 4);
         $displayUni = $commercialLines->pluck('unidad_compra')->filter()->unique()->count() === 1
             ? (string) $commercialLines->pluck('unidad_compra')->filter()->first()
@@ -1657,7 +1669,7 @@ foreach ($oc->detalles as $detalle) {
     $pdf->Cell(
         $wCant,
         $rowH,
-        number_format($displayCant, 1),
+        $cotizacion ? rtrim(rtrim(number_format($displayCant, 4), '0'), '.') : number_format($displayCant, 1),
         0,
         0,
         'C'
@@ -1705,7 +1717,7 @@ foreach ($oc->detalles as $detalle) {
     $pdf->Cell(
         $wPU,
         $rowH,
-        $money($displayPu),
+        $cotizacion ? '$' . number_format($displayPu, 4) : $money($displayPu),
         0,
         0,
         'R'

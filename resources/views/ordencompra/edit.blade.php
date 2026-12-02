@@ -76,6 +76,12 @@
         </div>
     </div>
 
+    @if($errors->has('unidad_cotizacion') || $errors->has('precio_unitario'))
+        <div role="alert" class="mb-4 rounded bg-red-100 p-3 text-sm text-red-800">
+            {{ $errors->first('unidad_cotizacion') ?: $errors->first('precio_unitario') }}
+        </div>
+    @endif
+
 {{-- Modal: Crear producto rápido --}}
 <div id="modalProductoBackdrop" class="fixed inset-0 bg-black/40 hidden z-50"></div>
 
@@ -567,6 +573,11 @@
         $detailDisplayPrice = $detailShowsCommercial && $detailDisplayQuantity > 0
             ? (float) $d->subtotal_bruto / $detailDisplayQuantity
             : (float) $d->precio_unitario;
+        $cotizacion = $d->presentacionCotizacion();
+        if ($cotizacion) {
+            $detailDisplayQuantity = $cotizacion['cantidad'];
+            $detailDisplayUnit = $cotizacion['unidad'];
+        }
         $detailIvaEffective = (float) ($d->iva_efectivo ?? $d->iva_calculado);
         $detailIvaInputValue = ! is_null($d->iva_importe_manual)
             ? (float) $d->iva_importe_manual
@@ -633,13 +644,42 @@
                 <div class="text-xs text-slate-400">{{ $detailDisplayUnit }}</div>
                 <div class="js-detalle-auto-save-status mt-1 text-[11px] text-slate-400"></div>
             @else
-                <div>{{ number_format($detailDisplayQuantity, 4) }}</div>
-                <div class="text-xs text-slate-400">{{ $detailDisplayUnit }}</div>
+                <div>{{ number_format($detailDisplayQuantity, 4) }} {{ $detailDisplayUnit }}</div>
+                @if($cotizacion)
+                    <div class="text-xs text-slate-500">{{ $cotizacion['descripcion'] }}</div>
+                    <div class="text-xs text-slate-500">
+                        {{ number_format($cotizacion['piezas'], 4) }} PZA / {{ number_format($cotizacion['kg'], 4) }} KG
+                    </div>
+                @endif
             @endif
         </td>
 
         <td class="p-2 text-center">
-            @if(!$bloqueado)
+            @if($cotizacion)
+                @if(!$bloqueado && (float) $d->cantidad_recibida <= 0)
+                    <form method="POST" action="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
+                          class="space-y-1" data-loading-form>
+                        @csrf
+                        @method('PUT')
+                        <label class="block text-xs" for="unidad-cotizacion-{{ $d->id }}">Unidad del proveedor</label>
+                        <select id="unidad-cotizacion-{{ $d->id }}" name="unidad_cotizacion"
+                                class="js-unidad-cotizacion rounded border p-1">
+                            @foreach(['KG', 'PZA'] as $unidadCotizada)
+                                <option value="{{ $unidadCotizada }}"
+                                        data-factor="{{ $d->presentacionCotizacion($unidadCotizada)['factor'] }}"
+                                        @selected($detailDisplayUnit === $unidadCotizada)>{{ $unidadCotizada }}</option>
+                            @endforeach
+                        </select>
+                        <label class="block text-xs" for="precio-cotizacion-{{ $d->id }}">Precio por unidad del proveedor</label>
+                        <input id="precio-cotizacion-{{ $d->id }}" name="precio_unitario" type="number"
+                               required min="0" step="0.0001" class="w-28 rounded border p-1.5 text-right"
+                               value="{{ number_format($cotizacion['precio'], 4, '.', '') }}">
+                        <button class="block mx-auto text-xs font-semibold text-blue-700">Guardar cotización</button>
+                    </form>
+                @else
+                    ${{ number_format($cotizacion['precio'], 4) }} / {{ $cotizacion['unidad'] }}
+                @endif
+            @elseif(!$bloqueado)
                 <input form="formEncabezadoOc"
                        name="detalles[{{ $d->id }}][precio_unitario]"
                        type="number"
@@ -679,7 +719,7 @@
 
         <td class="p-2 text-center">
             @if($detailHasPrecioTope)
-                <div class="font-semibold text-slate-700">${{ number_format($detailPrecioTope, 2) }}</div>
+                <div class="font-semibold text-slate-700">${{ number_format($detailPrecioTope, 2) }} @if($cotizacion) / {{ $d->unidad }} @endif</div>
                 @if($detailTieneSobreprecio)
                     @if($d->sobreprecio_autorizado_at)
                         <div class="text-[11px] font-semibold text-emerald-600">Sobreprecio autorizado</div>
@@ -802,6 +842,18 @@
     const subtotalTotal = document.getElementById('ocSubtotalTotal');
     const ivaTotal = document.getElementById('ocIvaTotal');
     const totalGeneral = document.getElementById('ocTotalGeneral');
+    document.querySelectorAll('.js-unidad-cotizacion').forEach((select) => {
+        const price = select.form.elements.precio_unitario;
+        let factor = Number(select.selectedOptions[0].dataset.factor);
+        select.addEventListener('change', () => {
+            const newFactor = Number(select.selectedOptions[0].dataset.factor);
+            if (price.value !== '') {
+                price.value = (Number(price.value) * factor / newFactor).toFixed(4);
+            }
+            factor = newFactor;
+        });
+    });
+
     const inputs = document.querySelectorAll('.js-detalle-auto-save');
     const ivaInputs = document.querySelectorAll('.js-iva-real-input');
     const csrf = document.querySelector('input[name="_token"]')?.value;

@@ -21,10 +21,11 @@ class UpdateOrdenCompraDetalleRequest extends FormRequest
             'obra_civil_insumo_id' => ['nullable','integer','exists:obra_civil_insumos,id'],
             'legacy_prod_id'  => ['nullable','string','max:50'],
 
-            'descripcion'     => ['required','string','max:5000'],
+            'unidad_cotizacion' => ['nullable', 'in:KG,PZA'],
+            'descripcion'     => ['required_without:unidad_cotizacion','string','max:5000'],
             'unidad'          => ['nullable', UnidadMedidaCatalogo::regla()],
 
-            'cantidad'        => ['required','numeric','min:0.0001'],
+            'cantidad'        => ['required_without:unidad_cotizacion','numeric','min:0.0001'],
             'precio_unitario' => ['required','numeric','min:0'],
 
             'descuento_porcentaje' => ['nullable','numeric','min:0','max:100'],

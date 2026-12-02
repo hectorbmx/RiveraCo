@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilMaterialRequest;
 use App\Models\ObraCivilMaterialRequestItem;
+use App\Models\OrdenCompraDetalle;
 use App\Services\ObraCivil\ObraCivilFieldReviewService;
 use App\Services\ObraCivil\ObraCivilMaterialRequestItemBalanceService;
 use App\Services\ObraCivil\ObraCivilMaterialRequestOrderService;
@@ -137,6 +138,42 @@ class ObraCivilCommercialRequestSnapshotTest extends TestCase
         $this->assertStringContainsString('$utf8($displayUni ?: \'-\')', $controller);
         $this->assertStringContainsString('$money($displayPu)', $controller);
     }
+    public function test_varilla_quote_uses_saved_weight_and_preserves_budget_quantity(): void
+    {
+        $detalle = new OrdenCompraDetalle([
+            'cantidad' => 7.476,
+            'unidad' => 'TON',
+            'precio_unitario' => 23450,
+            'obra_civil_insumo_snapshot' => [
+                'unidad_cotizacion' => 'KG',
+                'commercial_request' => [
+                    'converted_quantity' => 7.476,
+                    'items' => [[
+                        'unidad_compra' => 'PZA',
+                        'descripcion' => 'Varilla #10 de 12 m',
+                        'commercial_quantity' => 100,
+                        'peso_por_pieza' => 74.76,
+                    ]],
+                ],
+            ],
+        ]);
+
+        $kg = $detalle->presentacionCotizacion();
+        $this->assertSame('KG', $kg['unidad']);
+        $this->assertSame(7476.0, $kg['cantidad']);
+        $this->assertSame(23.45, $kg['precio']);
+        $this->assertSame(100.0, $kg['piezas']);
+        $this->assertSame(1000.0, $kg['factor']);
+
+        $piezas = $detalle->presentacionCotizacion('PZA');
+        $this->assertSame(100.0, $piezas['cantidad']);
+        $this->assertEqualsWithDelta(23.45 * 74.76, $piezas['precio'], 0.000001);
+
+        $detalle->cantidad = 3.738;
+        $this->assertSame(3738.0, $detalle->presentacionCotizacion()['cantidad']);
+        $this->assertSame(50.0, $detalle->presentacionCotizacion()['piezas']);
+    }
+
     private function invokePrivate(object $service, string $methodName, array $arguments): mixed
     {
         $method = new ReflectionMethod($service, $methodName);
