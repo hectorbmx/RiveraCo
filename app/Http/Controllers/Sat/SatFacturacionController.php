@@ -233,9 +233,7 @@ class SatFacturacionController extends Controller
 
         $cantidad = max((float) $borrador->cantidad, 0.000001);
         $precioUnitario = round((float) $borrador->subtotal / $cantidad, 6);
-        $ivaTasa = (float) $borrador->subtotal > 0
-            ? round((float) $borrador->iva / (float) $borrador->subtotal, 2)
-            : 0.16;
+        $ivaTasa = ObraFacturaBorrador::ivaTasaForTipo($borrador->tipo_iva_resolved);
 
         $prefill = [
             'obra_factura_borrador_id' => (string) $borrador->id,
@@ -245,7 +243,10 @@ class SatFacturacionController extends Controller
             'metodo_pago' => $borrador->metodo_pago ?: 'PUE',
             'forma_pago' => $borrador->forma_pago ?: '03',
             'tipo_iva' => $borrador->tipo_iva_resolved,
-            'amortizacion' => 0,
+            'amortizacion' => (float) $borrador->amortizacion,
+            'amortizacion_leyenda' => $borrador->amortizacion_leyenda,
+            'relacion_tipo' => $borrador->anticipo_uuid ? '07' : null,
+            'relacion_uuids' => $borrador->anticipo_uuid,
             'descuento' => (float) $borrador->descuentos,
             'retenciones' => (float) $borrador->retenciones,
             'usar_complemento_construccion' => (bool) $borrador->usar_complemento_construccion,
@@ -297,6 +298,7 @@ public function storeBorrador(Request $request)
 
     $request->validate([
         'cliente_id' => ['nullable', $this->clienteActivoRule()],
+        'amortizacion_leyenda' => ['nullable', 'string', 'max:120'],
     ], $this->clienteActivoMessages());
 
     $payload = $this->normalizarPayloadBorradorCfdi($request);
@@ -434,6 +436,7 @@ private function normalizarPayloadBorradorCfdi(Request $request): array
         'forma_pago' => $request->input('forma_pago', '03'),
         'tipo_iva' => $request->input('tipo_iva', '0.16'),
         'amortizacion' => (float) $request->input('amortizacion', 0),
+        'amortizacion_leyenda' => $request->input('amortizacion_leyenda'),
         'descuento' => (float) $request->input('descuento', 0),
         'retenciones' => (float) $request->input('retenciones', 0),
         'usar_relacion' => $request->boolean('usar_relacion'),
@@ -468,6 +471,7 @@ private function prefillFromCfdiBorrador(SatFacturaBorrador $borrador): array
         'forma_pago' => $payload['forma_pago'] ?? '03',
         'tipo_iva' => $payload['tipo_iva'] ?? '0.16',
         'amortizacion' => (float) ($payload['amortizacion'] ?? 0),
+        'amortizacion_leyenda' => $payload['amortizacion_leyenda'] ?? null,
         'descuento' => (float) ($payload['descuento'] ?? 0),
         'retenciones' => (float) ($payload['retenciones'] ?? 0),
         'usar_relacion' => (bool) ($payload['usar_relacion'] ?? false),
@@ -626,6 +630,7 @@ public function preview(Request $request)
         'forma_pago' => ['nullable', 'string', 'max:10'],
         'tipo_iva' => ['required', 'in:0.16,0.08,0,exento,sin_iva'],
         'amortizacion' => ['nullable', 'numeric', 'min:0'],
+        'amortizacion_leyenda' => ['nullable', 'string', 'max:120'],
         'descuento' => ['nullable', 'numeric', 'min:0'],
         'retenciones' => ['nullable', 'numeric', 'min:0'],
 
@@ -655,6 +660,7 @@ public function preview(Request $request)
         'complemento_construccion.codigo_postal' => ['required_if:usar_complemento_construccion,1', 'nullable', 'string', 'max:5'],
     ], $this->clienteActivoMessages());
 
+    $this->validarMontoAjustes($data);
     $cliente = Cliente::findOrFail($data['cliente_id']);
 
     if ($error = $this->clienteDatosFiscalesError($cliente)) {
@@ -687,6 +693,8 @@ public function preview(Request $request)
                 'conceptos' => $conceptos,
                 'subtotal' => round($conceptos->sum('importe'), 2),
                 'descuento' => round($conceptos->sum('discount'), 2),
+                'amortizacion' => round((float) ($data['amortizacion'] ?? 0), 2),
+                'amortizacionLeyenda' => $data['amortizacion_leyenda'] ?? ObraFacturaBorrador::LEYENDA_AMORTIZACION,
                 'iva' => round($conceptos->sum(fn ($concepto) => $concepto['impuestos']->sum('importe')), 2),
                 'complemento' => $request->boolean('usar_complemento_construccion')
                     ? $data['complemento_construccion']
@@ -733,6 +741,48 @@ private function agregarDocumentosRelacionados(array &$payload, Request $request
     }
 }
 
+private function validarMontoAjustes(array $data): void
+{
+    $subtotal = collect($data['conceptos'])->sum(fn ($concepto) => round((float) $concepto['cantidad'] * (float) $concepto['precio_unitario'], 2));
+    $ajustes = round((float) ($data['descuento'] ?? 0), 2) + round((float) ($data['amortizacion'] ?? 0), 2);
+    if (round($ajustes, 2) > round($subtotal, 2)) {
+        throw \Illuminate\Validation\ValidationException::withMessages([
+            'amortizacion' => 'El descuento y la amortización no pueden superar el subtotal.',
+        ]);
+    }
+}
+
+private function agregarAmortizacionPdf(array &$payload, array $data): void
+{
+    $importe = round((float) ($data['amortizacion'] ?? 0), 2);
+    if ($importe <= 0) {
+        return;
+    }
+
+    $leyenda = e($data['amortizacion_leyenda'] ?? ObraFacturaBorrador::LEYENDA_AMORTIZACION);
+    $payload['pdf_custom_section'] = ($payload['pdf_custom_section'] ?? '')
+        . '<p><strong>' . $leyenda . '</strong> · $' . number_format($importe, 2) . ' · Importe antes de impuestos incluido en el descuento del CFDI.</p>';
+}
+
+private function descuentosPorConcepto(array $conceptos, float $descuento): array
+{
+    $importes = array_map(fn ($concepto) => (int) round((float) $concepto['cantidad'] * (float) $concepto['precio_unitario'] * 100), $conceptos);
+    $subtotal = array_sum($importes);
+    $descuentoCentavos = (int) round($descuento * 100);
+    $acumulado = 0;
+    $aplicado = 0;
+    $descuentos = [];
+
+    foreach ($importes as $indice => $importe) {
+        $acumulado += $importe;
+        $objetivo = $subtotal > 0 ? (int) round($descuentoCentavos * ($acumulado / $subtotal)) : 0;
+        $descuentos[$indice] = ($objetivo - $aplicado) / 100;
+        $aplicado = $objetivo;
+    }
+
+    return $descuentos;
+}
+
 private function facturapiCustomerAddress(Cliente $cliente): array
 {
     $domicilio = $cliente->domicilioFiscal();
@@ -756,24 +806,10 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
     };
 
     $items = [];
-    $subtotalBase = collect($data['conceptos'])->sum(function ($concepto) {
-        return (float) $concepto['cantidad'] * (float) $concepto['precio_unitario'];
-    });
-    $descuentoGlobal = round((float) ($data['descuento'] ?? 0) + (float) ($data['amortizacion'] ?? 0), 2);
-    $descuentoAplicado = 0.0;
-    $conceptosCount = count($data['conceptos']);
+    $descuentoGlobal = round((float) ($data['descuento'] ?? 0), 2) + round((float) ($data['amortizacion'] ?? 0), 2);
+    $descuentosPorConcepto = $this->descuentosPorConcepto($data['conceptos'], $descuentoGlobal);
 
     foreach ($data['conceptos'] as $index => $concepto) {
-        $lineSubtotal = (float) $concepto['cantidad'] * (float) $concepto['precio_unitario'];
-        $lineDiscount = 0.0;
-
-        if ($descuentoGlobal > 0 && $subtotalBase > 0) {
-            $lineDiscount = $index === $conceptosCount - 1
-                ? round($descuentoGlobal - $descuentoAplicado, 2)
-                : round($descuentoGlobal * ($lineSubtotal / $subtotalBase), 2);
-            $descuentoAplicado += $lineDiscount;
-        }
-
         $product = [
             'description' => $concepto['descripcion'],
             'product_key' => $concepto['clave_producto_servicio'],
@@ -793,7 +829,7 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
 
         $items[] = [
             'quantity' => (float) $concepto['cantidad'],
-            'discount' => $lineDiscount,
+            'discount' => $descuentosPorConcepto[$index],
             'product' => $product,
         ];
     }
@@ -852,6 +888,8 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
         ';
     }
 
+    $this->agregarAmortizacionPdf($payload, $data);
+
     return $payload;
 }
 
@@ -878,6 +916,7 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
                 'metodo_pago' => ['required', 'string', 'max:10'],
                 'forma_pago' => ['nullable', 'string', 'max:10'],
                 'amortizacion' => ['nullable', 'numeric', 'min:0'],
+                'amortizacion_leyenda' => ['nullable', 'string', 'max:120'],
                 'descuento' => ['nullable', 'numeric', 'min:0'],
                 'retenciones' => ['nullable', 'numeric', 'min:0'],
 
@@ -952,6 +991,17 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
         }
     }
 
+    $this->validarMontoAjustes($data);
+    if (round((float) ($data['amortizacion'] ?? 0), 2) > 0) {
+        $uuids = array_map('trim', explode(',', $data['relacion_uuids'] ?? ''));
+        if (! $request->boolean('usar_relacion') || ($data['relacion_tipo'] ?? null) !== '07'
+            || collect($uuids)->contains(fn ($uuid) => ! \Illuminate\Support\Str::isUuid($uuid))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'relacion_uuids' => 'Para timbrar una amortización, agrega el UUID del CFDI de anticipo con relación 07.',
+            ]);
+        }
+    }
+
     $empresa = SatEmpresa::findOrFail($data['sat_empresa_id']);
     $cliente = Cliente::findOrFail($data['cliente_id']);
 
@@ -1004,11 +1054,7 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
         $amortizacion = round((float) ($data['amortizacion'] ?? 0), 2);
         $retenciones = round((float) ($data['retenciones'] ?? 0), 2);
         $descuentoFacturapi = round($descuentoGlobal + $amortizacion, 2);
-        $subtotalBase = collect($data['conceptos'])->sum(function ($concepto) {
-            return (float) $concepto['cantidad'] * (float) $concepto['precio_unitario'];
-        });
-        $descuentoAplicado = 0.0;
-        $conceptosCount = count($data['conceptos']);
+        $descuentosPorConcepto = $this->descuentosPorConcepto($data['conceptos'], $descuentoFacturapi);
         $tipoIva = $data['tipo_iva'];
         $ivaTasaNum = match(true) {
                 in_array($tipoIva, ['0.16', '0.08']) => (float) $tipoIva,
@@ -1026,14 +1072,7 @@ private function buildFacturapiPreviewPayload(Request $request, array $data, Cli
 
     // Cálculo de montos
     $lineSubtotalBruto = round($cantidad * $precio, 2);
-    $lineDiscount = 0.0;
-
-    if ($descuentoFacturapi > 0 && $subtotalBase > 0) {
-        $lineDiscount = $index === $conceptosCount - 1
-            ? round($descuentoFacturapi - $descuentoAplicado, 2)
-            : round($descuentoFacturapi * ($lineSubtotalBruto / $subtotalBase), 2);
-        $descuentoAplicado += $lineDiscount;
-    }
+    $lineDiscount = $descuentosPorConcepto[$index];
 
     $lineSubtotal = max(0, round($lineSubtotalBruto - $lineDiscount, 2));
     $lineIva      = in_array($tipoIva, ['0.16', '0.08'])
@@ -1216,8 +1255,9 @@ if ($usarComplementoConstruccion) {
     ';
 }
 
-\Log::info('PAYLOAD FACTURAPI', $payload);
+$this->agregarAmortizacionPdf($payload, $data);
 
+\Log::info('PAYLOAD FACTURAPI', $payload);
 $invoice = $facturapi->Invoices->create($payload);
         
 
@@ -1255,8 +1295,7 @@ $invoice = $facturapi->Invoices->create($payload);
             $descuentoGlobal,
             $amortizacion,
             $retenciones,
-            $descuentoFacturapi,
-            $subtotalBase,
+            $descuentosPorConcepto,
             $tipoIva,
             $ivaTasaNum,
             $borrador,
@@ -1323,7 +1362,6 @@ $invoice = $facturapi->Invoices->create($payload);
                 ]);
             }
 
-            $descuentoAplicadoConceptos = 0.0;
             $retencionAplicadaConceptos = 0.0;
             $conceptosCount = count($data['conceptos']);
 
@@ -1331,15 +1369,8 @@ $invoice = $facturapi->Invoices->create($payload);
                 $cantidad = (float) $concepto['cantidad'];
                 $precio = (float) $concepto['precio_unitario'];
                 $importeBruto = round($cantidad * $precio, 2);
-                $lineDiscount = 0.0;
+                $lineDiscount = $descuentosPorConcepto[$index];
                 $lineRetencion = 0.0;
-
-                if ($descuentoFacturapi > 0 && $subtotalBase > 0) {
-                    $lineDiscount = $index === $conceptosCount - 1
-                        ? round($descuentoFacturapi - $descuentoAplicadoConceptos, 2)
-                        : round($descuentoFacturapi * ($importeBruto / $subtotalBase), 2);
-                    $descuentoAplicadoConceptos += $lineDiscount;
-                }
 
                 $lineSubtotal = max(0, round($importeBruto - $lineDiscount, 2));
                 $lineIva = in_array($tipoIva, ['0.16', '0.08'])

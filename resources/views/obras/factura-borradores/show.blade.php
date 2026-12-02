@@ -170,6 +170,9 @@
                             <input type="hidden" name="retencion_tipo" value="{{ old('retencion_tipo', $borrador->retencion_tipo ?: 'sin_retencion') }}">
                             <input type="hidden" name="retenciones" value="{{ old('retenciones', $borrador->retenciones) }}">
                             <input type="hidden" name="descuentos" value="{{ old('descuentos', $borrador->descuentos) }}">
+                            <input type="hidden" name="amortizacion" value="{{ old('amortizacion', $borrador->amortizacion) }}">
+                            <input type="hidden" name="amortizacion_leyenda" value="{{ old('amortizacion_leyenda', $borrador->amortizacion_leyenda) }}">
+                            <input type="hidden" name="anticipo_uuid" value="{{ old('anticipo_uuid', $borrador->anticipo_uuid) }}">
                             <div>
                                 <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Concepto modificado</label>
                                 <textarea name="concepto_descripcion"
@@ -296,6 +299,12 @@
                         <span class="text-slate-500">Descuentos</span>
                         <span class="font-semibold text-amber-700 tabular-nums">- ${{ number_format((float) $borrador->descuentos, 2) }}</span>
                     </div>
+                    @if((float) $borrador->amortizacion > 0)
+                        <div class="flex items-center justify-between gap-4">
+                            <span class="text-slate-500">{{ $borrador->amortizacion_leyenda ?: \App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION }}</span>
+                            <span class="font-semibold text-amber-700 tabular-nums">- ${{ number_format((float) $borrador->amortizacion, 2) }}</span>
+                        </div>
+                    @endif
                     <div class="border-t border-slate-200 pt-4 flex items-center justify-between gap-4">
                         <span class="text-base font-semibold text-slate-900">Total</span>
                         <span class="text-xl font-bold text-slate-950 tabular-nums">${{ number_format((float) $borrador->total, 2) }}</span>

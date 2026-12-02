@@ -3025,6 +3025,9 @@ public function storeFacturaBorrador(Request $request, Obra $obra)
         'retencion_tipo' => ['nullable', 'string', 'in:sin_retencion,iva,isr,iva_isr,otra'],
         'retenciones' => ['nullable', 'numeric', 'min:0'],
         'descuentos' => ['nullable', 'numeric', 'min:0'],
+        'amortizacion' => ['nullable', 'numeric', 'min:0'],
+        'amortizacion_leyenda' => ['nullable', 'string', 'max:120'],
+        'anticipo_uuid' => ['nullable', 'uuid'],
         'usar_complemento_construccion' => ['nullable'],
         'complemento_construccion' => ['nullable', 'array'],
         'complemento_construccion.num_per_lico_aut' => ['required_if:usar_complemento_construccion,1', 'nullable', 'string', 'max:50'],
@@ -3048,11 +3051,16 @@ public function storeFacturaBorrador(Request $request, Obra $obra)
     $subtotal = round((float) $data['subtotal'], 2);
     $tipoIva = (string) ($data['tipo_iva'] ?? ObraFacturaBorrador::tipoIvaFromTasa($data['iva_tasa'] ?? 0.16));
     $ivaTasa = ObraFacturaBorrador::ivaTasaForTipo($tipoIva);
-    $iva = round($subtotal * $ivaTasa, 2);
     $retencionTipo = $data['retencion_tipo'] ?? 'sin_retencion';
     $retenciones = round((float) ($data['retenciones'] ?? 0), 2);
     $descuentos = round((float) ($data['descuentos'] ?? 0), 2);
-    $total = round(max(0, $subtotal + $iva - $retenciones - $descuentos), 2);
+    $amortizacion = round((float) ($data['amortizacion'] ?? 0), 2);
+    $base = round($subtotal - $descuentos - $amortizacion, 2);
+    if ($base < 0) {
+        throw ValidationException::withMessages(['amortizacion' => 'El descuento y la amortización no pueden superar el subtotal.']);
+    }
+    $iva = round($base * $ivaTasa, 2);
+    $total = round(max(0, $base + $iva - $retenciones), 2);
     $usarComplementoConstruccion = $request->boolean('usar_complemento_construccion');
     $complementoConstruccion = $usarComplementoConstruccion
         ? $this->normalizarComplementoConstruccion($data['complemento_construccion'] ?? [])
@@ -3076,6 +3084,9 @@ public function storeFacturaBorrador(Request $request, Obra $obra)
         'retencion_tipo' => $retencionTipo,
         'retenciones' => $retenciones,
         'descuentos' => $descuentos,
+        'amortizacion' => $amortizacion,
+        'amortizacion_leyenda' => $amortizacion > 0 ? ($data['amortizacion_leyenda'] ?? ObraFacturaBorrador::LEYENDA_AMORTIZACION) : null,
+        'anticipo_uuid' => $amortizacion > 0 ? ($data['anticipo_uuid'] ?? null) : null,
         'usar_complemento_construccion' => $usarComplementoConstruccion,
         'complemento_construccion' => $complementoConstruccion,
         'total' => $total,
@@ -3145,6 +3156,9 @@ public function updateFacturaBorrador(Request $request, Obra $obra, ObraFacturaB
         'retencion_tipo' => ['nullable', 'string', 'in:sin_retencion,iva,isr,iva_isr,otra'],
         'retenciones' => ['nullable', 'numeric', 'min:0'],
         'descuentos' => ['nullable', 'numeric', 'min:0'],
+        'amortizacion' => ['nullable', 'numeric', 'min:0'],
+        'amortizacion_leyenda' => ['nullable', 'string', 'max:120'],
+        'anticipo_uuid' => ['nullable', 'uuid'],
         'usar_complemento_construccion' => ['nullable'],
         'complemento_construccion' => ['nullable', 'array'],
         'complemento_construccion.num_per_lico_aut' => ['required_if:usar_complemento_construccion,1', 'nullable', 'string', 'max:50'],
@@ -3162,11 +3176,16 @@ public function updateFacturaBorrador(Request $request, Obra $obra, ObraFacturaB
     $subtotal = round((float) $data['subtotal'], 2);
     $tipoIva = (string) ($data['tipo_iva'] ?? ObraFacturaBorrador::tipoIvaFromTasa($data['iva_tasa'] ?? 0.16));
     $ivaTasa = ObraFacturaBorrador::ivaTasaForTipo($tipoIva);
-    $iva = round($subtotal * $ivaTasa, 2);
     $retencionTipo = $data['retencion_tipo'] ?? 'sin_retencion';
     $retenciones = round((float) ($data['retenciones'] ?? 0), 2);
     $descuentos = round((float) ($data['descuentos'] ?? 0), 2);
-    $total = round(max(0, $subtotal + $iva - $retenciones - $descuentos), 2);
+    $amortizacion = round((float) ($data['amortizacion'] ?? 0), 2);
+    $base = round($subtotal - $descuentos - $amortizacion, 2);
+    if ($base < 0) {
+        throw ValidationException::withMessages(['amortizacion' => 'El descuento y la amortización no pueden superar el subtotal.']);
+    }
+    $iva = round($base * $ivaTasa, 2);
+    $total = round(max(0, $base + $iva - $retenciones), 2);
     $usarComplementoConstruccion = $request->boolean('usar_complemento_construccion');
     $complementoConstruccion = $usarComplementoConstruccion
         ? $this->normalizarComplementoConstruccion($data['complemento_construccion'] ?? [])
@@ -3187,6 +3206,9 @@ public function updateFacturaBorrador(Request $request, Obra $obra, ObraFacturaB
         'retencion_tipo' => $retencionTipo,
         'retenciones' => $retenciones,
         'descuentos' => $descuentos,
+        'amortizacion' => $amortizacion,
+        'amortizacion_leyenda' => $amortizacion > 0 ? ($data['amortizacion_leyenda'] ?? ObraFacturaBorrador::LEYENDA_AMORTIZACION) : null,
+        'anticipo_uuid' => $amortizacion > 0 ? ($data['anticipo_uuid'] ?? null) : null,
         'usar_complemento_construccion' => $usarComplementoConstruccion,
         'complemento_construccion' => $complementoConstruccion,
         'total' => $total,

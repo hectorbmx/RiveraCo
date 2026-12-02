@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ObraFacturaBorrador extends Model
 {
+    public const LEYENDA_AMORTIZACION = 'AMORTIZACIÓN DEL ANTICIPO';
     public const ESTATUS_PENDIENTE_REVISION = 'pendiente_revision';
     public const ESTATUS_AUTORIZADO = 'autorizado';
     public const ESTATUS_RECHAZADO = 'rechazado';
@@ -32,6 +33,9 @@ class ObraFacturaBorrador extends Model
         'retencion_tipo',
         'retenciones',
         'descuentos',
+        'amortizacion',
+        'amortizacion_leyenda',
+        'anticipo_uuid',
         'usar_complemento_construccion',
         'complemento_construccion',
         'total',
@@ -56,6 +60,7 @@ class ObraFacturaBorrador extends Model
         'iva' => 'decimal:2',
         'retenciones' => 'decimal:2',
         'descuentos' => 'decimal:2',
+        'amortizacion' => 'decimal:2',
         'usar_complemento_construccion' => 'boolean',
         'complemento_construccion' => 'array',
         'total' => 'decimal:2',

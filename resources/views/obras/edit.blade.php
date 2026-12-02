@@ -4271,6 +4271,9 @@ function relacionFacturasModal() {
                                             'retencion_tipo' => $borrador->retencion_tipo ?: 'sin_retencion',
                                             'retenciones' => (float) $borrador->retenciones,
                                             'descuentos' => (float) $borrador->descuentos,
+                                            'amortizacion' => (float) $borrador->amortizacion,
+                                            'amortizacion_leyenda' => $borrador->amortizacion_leyenda,
+                                            'anticipo_uuid' => $borrador->anticipo_uuid,
                                             'usar_complemento_construccion' => (bool) $borrador->usar_complemento_construccion,
                                             'complemento_construccion' => $borrador->complemento_construccion ?: [],
                                         ];
@@ -4476,6 +4479,9 @@ function relacionFacturasModal() {
                                     'retencion_tipo' => $borrador->retencion_tipo ?: 'sin_retencion',
                                     'retenciones' => (float) $borrador->retenciones,
                                     'descuentos' => (float) $borrador->descuentos,
+                                    'amortizacion' => (float) $borrador->amortizacion,
+                                    'amortizacion_leyenda' => $borrador->amortizacion_leyenda,
+                                    'anticipo_uuid' => $borrador->anticipo_uuid,
                                     'usar_complemento_construccion' => (bool) $borrador->usar_complemento_construccion,
                                     'complemento_construccion' => $borrador->complemento_construccion ?: [],
                                 ];
@@ -4957,7 +4963,23 @@ function relacionFacturasModal() {
                            step="0.01"
                            min="0"
                            x-model.number="borradorForm.descuentos"
+                           @input="recalcularBorradorIva()"
                            class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
+                </div>
+
+                <div class="md:col-span-3 grid gap-4 md:grid-cols-3">
+                    <label class="block text-xs font-semibold text-slate-600">Amortización antes de IVA
+                        <input type="number" name="amortizacion" min="0" step="0.01" x-model.number="borradorForm.amortizacion"
+                               @input="recalcularBorradorIva()" class="mt-1 w-full rounded-xl border-slate-300">
+                    </label>
+                    <label x-show="Number(borradorForm.amortizacion || 0) > 0" class="block text-xs font-semibold text-slate-600">Leyenda en el PDF
+                        <input type="text" name="amortizacion_leyenda" maxlength="120" x-model="borradorForm.amortizacion_leyenda"
+                               class="mt-1 w-full rounded-xl border-slate-300">
+                    </label>
+                    <label x-show="Number(borradorForm.amortizacion || 0) > 0" class="block text-xs font-semibold text-slate-600">UUID del CFDI de anticipo
+                        <input type="text" name="anticipo_uuid" maxlength="36" x-model="borradorForm.anticipo_uuid"
+                               class="mt-1 w-full rounded-xl border-slate-300">
+                    </label>
                 </div>
 
                 <div class="md:col-span-3 rounded-xl border border-blue-100 bg-blue-50/80 px-5 py-4 shadow-sm">
@@ -4967,6 +4989,14 @@ function relacionFacturasModal() {
                             <span class="font-semibold text-slate-600">SUB-TOTAL</span>
                             <span class="font-bold text-slate-900" x-text="money(borradorForm.subtotal)"></span>
                         </div>
+                        <div x-show="Number(borradorForm.descuentos || 0) > 0" x-cloak class="flex items-center justify-between gap-4 text-red-700">
+                            <span class="font-semibold">DESCUENTOS</span>
+                            <span class="font-bold" x-text="'- ' + money(borradorForm.descuentos)"></span>
+                        </div>
+                        <div x-show="Number(borradorForm.amortizacion || 0) > 0" x-cloak class="flex items-center justify-between gap-4 text-red-700">
+                            <span class="font-semibold" x-text="borradorForm.amortizacion_leyenda || @js(\App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION)"></span>
+                            <span class="font-bold" x-text="'- ' + money(borradorForm.amortizacion)"></span>
+                        </div>
                         <div class="flex items-center justify-between gap-4">
                             <span class="font-semibold text-slate-600">IVA</span>
                             <span class="font-bold text-slate-900" x-text="money(borradorForm.iva)"></span>
@@ -4974,10 +5004,6 @@ function relacionFacturasModal() {
                         <div x-show="Number(borradorForm.retenciones || 0) > 0" x-cloak class="flex items-center justify-between gap-4 text-red-700">
                             <span class="font-semibold">RETENCIONES</span>
                             <span class="font-bold" x-text="'- ' + money(borradorForm.retenciones)"></span>
-                        </div>
-                        <div x-show="Number(borradorForm.descuentos || 0) > 0" x-cloak class="flex items-center justify-between gap-4 text-red-700">
-                            <span class="font-semibold">DESCUENTOS</span>
-                            <span class="font-bold" x-text="'- ' + money(borradorForm.descuentos)"></span>
                         </div>
                         <div class="border-t border-blue-200 pt-3 flex items-center justify-between gap-4">
                             <span class="text-base font-black text-[#0B265A]">TOTAL</span>
@@ -5449,6 +5475,9 @@ function relacionFacturasModal() {
                     retencion_tipo: 'sin_retencion',
                     retenciones: 0,
                     descuentos: 0,
+                    amortizacion: 0,
+                    amortizacion_leyenda: @js(\App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION),
+                    anticipo_uuid: '',
                     usar_complemento_construccion: false,
                     complemento_construccion: {
                         num_per_lico_aut: '',
@@ -5576,6 +5605,9 @@ function relacionFacturasModal() {
                         retencion_tipo: 'sin_retencion',
                         retenciones: 0,
                         descuentos: 0,
+                        amortizacion: 0,
+                        amortizacion_leyenda: @js(\App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION),
+                        anticipo_uuid: '',
                         usar_complemento_construccion: false,
                         complemento_construccion: {
                             num_per_lico_aut: '',
@@ -5630,6 +5662,9 @@ function relacionFacturasModal() {
                         retencion_tipo: borrador.retencion_tipo || 'sin_retencion',
                         retenciones: Number(borrador.retenciones || 0),
                         descuentos: Number(borrador.descuentos || 0),
+                        amortizacion: Number(borrador.amortizacion || 0),
+                        amortizacion_leyenda: borrador.amortizacion_leyenda || @js(\App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION),
+                        anticipo_uuid: borrador.anticipo_uuid || '',
                         usar_complemento_construccion: Boolean(borrador.usar_complemento_construccion),
                         complemento_construccion: {
                             ...this.borradorDefaults().complemento_construccion,
@@ -5705,19 +5740,21 @@ function relacionFacturasModal() {
                 },
 
                 recalcularBorradorIva() {
-                    const subtotal = Number(this.borradorForm.subtotal || 0);
                     const ivaTasa = this.ivaTasaFromTipo(this.borradorForm.tipo_iva);
                     this.borradorForm.iva_tasa = ivaTasa;
-                    this.borradorForm.iva = Number((subtotal * ivaTasa).toFixed(2));
+                    this.borradorForm.iva = Number((this.baseBorrador() * ivaTasa).toFixed(2));
+                },
+
+                baseBorrador() {
+                    return Math.max(0, Number(this.borradorForm.subtotal || 0)
+                        - Number(this.borradorForm.descuentos || 0) - Number(this.borradorForm.amortizacion || 0));
                 },
 
                 totalBorrador() {
-                    const subtotal = Number(this.borradorForm.subtotal || 0);
                     const iva = Number(this.borradorForm.iva || 0);
                     const retenciones = Number(this.borradorForm.retenciones || 0);
-                    const descuentos = Number(this.borradorForm.descuentos || 0);
 
-                    return Math.max(0, subtotal + iva - retenciones - descuentos);
+                    return Math.max(0, this.baseBorrador() + iva - retenciones);
                 },
 
                 money(value) {

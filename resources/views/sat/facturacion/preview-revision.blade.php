@@ -104,8 +104,11 @@
 </table>
 <table class="totales">
     <tr><th>Subtotal</th><td class="num">{{ $dinero($subtotal) }}</td></tr>
-    @if($descuento > 0)
-        <tr><th>Descuento</th><td class="num">{{ $dinero($descuento) }}</td></tr>
+    @if($descuento > ($amortizacion ?? 0))
+        <tr><th>Descuento</th><td class="num">{{ $dinero($descuento - ($amortizacion ?? 0)) }}</td></tr>
+    @endif
+    @if(($amortizacion ?? 0) > 0)
+        <tr><th>{{ $amortizacionLeyenda }}</th><td class="num">{{ $dinero($amortizacion) }}</td></tr>
     @endif
     <tr><th>IVA</th><td class="num">{{ $dinero($iva) }}</td></tr>
     <tr class="total"><th>Total estimado {{ $moneda }}</th><td class="num">{{ $dinero($subtotal - $descuento + $iva) }}</td></tr>

@@ -591,13 +591,18 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">Amortizacion</label>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Amortización antes de IVA</label>
                             <input type="number"
                                    min="0"
                                    step="0.01"
                                    name="amortizacion"
                                    x-model.number="amortizacion"
                                    class="w-full rounded-xl border-slate-300 text-right focus:border-indigo-500 focus:ring-indigo-500">
+                            <label x-show="Number(amortizacion || 0) > 0" class="mt-3 block text-sm font-medium text-slate-700">
+                                Leyenda en el PDF
+                                <input type="text" name="amortizacion_leyenda" maxlength="120" x-model="amortizacionLeyenda"
+                                       class="mt-1 w-full rounded-xl border-slate-300">
+                            </label>
                         </div>
 
                         <div>
@@ -669,7 +674,7 @@
                             <div class="border-t border-white/10"></div>
 
                             <div class="flex items-center justify-between gap-4">
-                                <span class="font-medium text-slate-400">Amortizacion</span>
+                                <span class="font-medium text-slate-400" x-text="amortizacionLeyenda || @js(\App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION)"></span>
                                 <span class="font-semibold tabular-nums text-amber-300">- <span x-text="money(amortizacion || 0)"></span></span>
                             </div>
 
@@ -1163,6 +1168,7 @@ function facturaForm() {
 
         conceptosSeleccionados: @json(old('conceptos', $prefill['conceptos'] ?? [])),
         amortizacion: Number(@json(old('amortizacion', $prefill['amortizacion'] ?? 0))) || 0,
+        amortizacionLeyenda: @js(old('amortizacion_leyenda', $prefill['amortizacion_leyenda'] ?? \App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION)),
         descuento: Number(@json(old('descuento', $prefill['descuento'] ?? 0))) || 0,
         retenciones: Number(@json(old('retenciones', $prefill['retenciones'] ?? 0))) || 0,
         tipoIva: @json(old('tipo_iva', $prefill['tipo_iva'] ?? '0.16')),

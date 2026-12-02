@@ -398,9 +398,12 @@
 
                 <div class="totals">
                     <div class="total-row"><span>Subtotal</span><span>${{ number_format((float) $borrador->subtotal, 2) }}</span></div>
+                    <div class="total-row"><span>Descuentos</span><span>${{ number_format((float) $borrador->descuentos, 2) }}</span></div>
+                    @if((float) $borrador->amortizacion > 0)
+                        <div class="total-row"><span>{{ $borrador->amortizacion_leyenda ?: \App\Models\ObraFacturaBorrador::LEYENDA_AMORTIZACION }}</span><span>−${{ number_format((float) $borrador->amortizacion, 2) }}</span></div>
+                    @endif
                     <div class="total-row"><span>{{ $ivaLabel }}</span><span>${{ number_format((float) $borrador->iva, 2) }}</span></div>
                     <div class="total-row"><span>Retenciones - {{ $retencionLabel }}</span><span>${{ number_format((float) $borrador->retenciones, 2) }}</span></div>
-                    <div class="total-row"><span>Descuentos</span><span>${{ number_format((float) $borrador->descuentos, 2) }}</span></div>
                     <div class="total-row grand"><span>Total</span><span>${{ number_format((float) $borrador->total, 2) }}</span></div>
                 </div>
             </section>
