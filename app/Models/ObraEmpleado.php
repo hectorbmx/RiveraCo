@@ -12,6 +12,7 @@ class ObraEmpleado extends Model
         'obra_id',
         'empleado_id',
         'rol_id',
+        'concepto_sueldo_id',
         'fecha_alta',
         'fecha_baja',
         'activo',
@@ -43,6 +44,11 @@ class ObraEmpleado extends Model
     public function rol()
     {
         return $this->belongsTo(CatalogoRol::class, 'rol_id');
+    }
+
+    public function conceptoSueldo()
+    {
+        return $this->belongsTo(ObraPlaneacionGasto::class, 'concepto_sueldo_id');
     }
 
 

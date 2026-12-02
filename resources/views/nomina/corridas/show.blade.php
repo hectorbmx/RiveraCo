@@ -348,6 +348,9 @@
         </span>
       </div>
       <div class="text-xs text-slate-500">ID: {{ $r->empleado_id }}</div>
+      @if($r->costo_obra_revision)
+        <div class="mt-1 text-xs text-amber-700">Costo de obra pendiente. {{ $r->costo_obra_revision }}</div>
+      @endif
     </td>
 
     {{-- INFORMATIVO --}}

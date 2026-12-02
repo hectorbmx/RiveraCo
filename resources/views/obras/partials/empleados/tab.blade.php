@@ -91,7 +91,7 @@
                                 class="w-full rounded-xl border-slate-200 text-xs px-2.5 py-1.5">
                             <option value="">Selecciona...</option>
                             @foreach($roles as $rol)
-                                <option value="{{ $rol->id }}" @selected(old('rol_id') == $rol->id)>
+                                <option value="{{ $rol->id }}" data-rol="{{ $rol->rol_key }}" @selected(old('rol_id') == $rol->id)>
                                     {{ $rol->nombre }}
                                 </option>
                             @endforeach
@@ -101,6 +101,23 @@
                             <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
                         @enderror
                     </div>
+
+                    @if($conceptosSueldo->isNotEmpty())
+                        <div class="min-w-0">
+                            <label for="concepto-sueldo" class="mb-1 block text-[10px] font-semibold text-slate-600">Concepto de sueldo</label>
+                            <select id="concepto-sueldo" name="concepto_sueldo_id" class="w-full rounded-xl border-slate-200 px-2.5 py-1.5 text-xs">
+                                <option value="">Pendiente de asignar</option>
+                                @foreach($conceptosSueldo as $conceptoSueldo)
+                                    <option value="{{ $conceptoSueldo->id }}" @selected(old('concepto_sueldo_id') == $conceptoSueldo->id)>
+                                        {{ $conceptoSueldo->concepto }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('concepto_sueldo_id')
+                                <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endif
 
                     {{-- Fecha de alta --}}
                     <div class="min-w-0">
@@ -186,6 +203,16 @@
                                                 </option>
                                             @endforeach
                                         </select>
+                                        @if($conceptosSueldo->isNotEmpty())
+                                            <select name="concepto_sueldo_id" aria-label="Concepto de sueldo" class="w-44 rounded-lg border-slate-200 px-2 py-1 text-xs">
+                                                <option value="">Concepto pendiente</option>
+                                                @foreach($conceptosSueldo as $conceptoSueldo)
+                                                    <option value="{{ $conceptoSueldo->id }}" @selected($asig->concepto_sueldo_id == $conceptoSueldo->id)>
+                                                        {{ $conceptoSueldo->concepto }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        @endif
                                         <button type="submit"
                                                 class="text-xs text-teal-700 hover:text-teal-900 font-medium">
                                             Guardar
@@ -196,6 +223,9 @@
                                     @enderror
                                 @else
                                     {{ $asig->puesto_en_obra ?? $asig->rol?->nombre ?? $asig->empleado->Puesto }}
+                                    @if($asig->conceptoSueldo)
+                                        <div class="text-xs text-slate-500">{{ $asig->conceptoSueldo->concepto }}</div>
+                                    @endif
                                 @endcan
                             </td>
                             <td class="py-2 px-3">
@@ -327,4 +357,30 @@
         @endif
     </div>
 
+<script>
+(() => {
+    const form = document.getElementById('form-asignar-empleado');
+    const rol = form?.elements.namedItem('rol_id');
+    const concepto = form?.elements.namedItem('concepto_sueldo_id');
+    if (!rol || !concepto) return;
+
+    const sugerencias = {
+        RESIDENTE: 'sueldo residentes',
+        SEGURISTA: 'segurista',
+        AYUDANTE_GENERAL: 'sueldo ayudantes',
+        AYUDANTE_PERFORADOR: 'sueldo ayudantes',
+        AYUDANTE_COLADOR: 'sueldo ayudantes',
+        PERFORADOR: 'operador bauer',
+    };
+    let sugerido = '';
+    rol.addEventListener('change', () => {
+        if (concepto.value && concepto.value !== sugerido) return;
+        const nombre = sugerencias[rol.selectedOptions[0]?.dataset.rol];
+        const coincidencias = Array.from(concepto.options).filter(opcion => opcion.text.trim().toLowerCase() === nombre);
+        sugerido = coincidencias.length === 1 ? coincidencias[0].value : '';
+        concepto.value = sugerido;
+    });
+    concepto.addEventListener('change', () => { sugerido = ''; });
+})();
+</script>
 

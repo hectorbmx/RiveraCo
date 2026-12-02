@@ -13,7 +13,8 @@
     $gastadoReal = (float) ($gastadoReposicionPorPartida[$gasto->id] ?? 0);
     $compras = $gastosPorPartida->get($gasto->id);
     $comprasAutorizadas = $compras['gastado'] ?? 0;
-    $saldoTrasCompras = $compras['disponible'] ?? $tope;
+    $sueldosNomina = (float) ($sueldosPorConcepto[$gasto->id] ?? 0);
+    $saldo = round($tope - $comprasAutorizadas - $sueldosNomina, 2);
     $totalProgramadoGuardado = 0;
 
     for ($semana = 1; $semana <= $semanas; $semana++) {
@@ -102,7 +103,8 @@
             $0.00
         @endif
     </td>
-    <td class="p-3 border text-right whitespace-nowrap tabular-nums">${{ number_format($saldoTrasCompras, 2) }}</td>
+    <td class="p-3 border text-right whitespace-nowrap tabular-nums">${{ number_format($sueldosNomina, 2) }}</td>
+    <td class="p-3 border text-right whitespace-nowrap tabular-nums">${{ number_format($saldo, 2) }}</td>
 
     {{-- Inputs por semana --}}
     @for($i = 1; $i <= $semanas; $i++)

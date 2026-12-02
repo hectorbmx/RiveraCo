@@ -6,8 +6,10 @@ use App\Models\Obra;
 use App\Models\Empleado;
 use App\Models\ObraEmpleado;
 use App\Models\CatalogoRol;
+use App\Models\ObraPlaneacionGasto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class ObraEmpleadoController extends Controller
 {
@@ -17,12 +19,14 @@ class ObraEmpleadoController extends Controller
         $data = $request->validate([
             'empleado_id'    => ['required', 'exists:empleados,id_Empleado'],
             'rol_id'         => ['required', 'exists:catalogo_roles,id'],
+            'concepto_sueldo_id' => ['nullable', 'integer', 'min:1'],
             'puesto_en_obra' => ['nullable', 'string', 'max:100'],
             'sueldo_en_obra' => ['nullable', 'numeric'],
             'notas'          => ['nullable', 'string'],
             'fecha_alta'     => ['nullable', 'date'],
         ]);
 
+        $this->validarConceptoSueldo($obra, $data['concepto_sueldo_id'] ?? null);
         $nombreRol = \DB::table('catalogo_roles')->where('id', $data['rol_id'])->value('nombre');
         $empleado = Empleado::findOrFail($data['empleado_id']);
         $puestoEmpleado = mb_strtoupper(trim((string) $empleado->Puesto));
@@ -161,7 +165,9 @@ class ObraEmpleadoController extends Controller
 
         $data = $request->validate([
             'rol_id' => ['required', 'integer', 'exists:catalogo_roles,id'],
+            'concepto_sueldo_id' => ['nullable', 'integer', 'min:1'],
         ]);
+        $this->validarConceptoSueldo($obra, $data['concepto_sueldo_id'] ?? null);
 
         $rolNuevo = CatalogoRol::query()
             ->where('id', $data['rol_id'])
@@ -176,11 +182,17 @@ class ObraEmpleadoController extends Controller
 
         $rolAnterior = $asignacion->rol()->first();
         $rolAnteriorId = $asignacion->rol_id;
-
+        if (array_key_exists('concepto_sueldo_id', $data)) {
+            $asignacion->concepto_sueldo_id = $data['concepto_sueldo_id'];
+        }
         if ((int) $rolAnteriorId === (int) $rolNuevo->id) {
+            $cambioConcepto = $asignacion->isDirty('concepto_sueldo_id');
+            if ($cambioConcepto) {
+                $asignacion->save();
+            }
             return redirect()
                 ->route('obras.edit', ['obra' => $obra->id, 'tab' => 'empleados'])
-                ->with('success', 'El puesto en obra no tuvo cambios.');
+                ->with('success', $cambioConcepto ? 'Concepto de sueldo actualizado.' : 'La asignación no tuvo cambios.');
         }
 
         $asignacion->rol_id = $rolNuevo->id;
@@ -208,6 +220,15 @@ class ObraEmpleadoController extends Controller
         return redirect()
             ->route('obras.edit', ['obra' => $obra->id, 'tab' => 'empleados'])
             ->with('success', 'Puesto en obra actualizado. Queda pendiente revisar comisiones existentes si ya fueron generadas.');
+    }
+
+    private function validarConceptoSueldo(Obra $obra, ?int $conceptoId): void
+    {
+        if ($conceptoId && ! ObraPlaneacionGasto::paraObra($obra)->conceptosSueldo()->whereKey($conceptoId)->exists()) {
+            throw ValidationException::withMessages([
+                'concepto_sueldo_id' => 'Selecciona un concepto de Sueldos personal de esta obra.',
+            ]);
+        }
     }
 }
 

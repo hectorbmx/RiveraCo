@@ -5,6 +5,8 @@ namespace App\Services\Obras;
 use App\Models\Obra;
 use App\Models\ObraFactura;
 use App\Models\ObraFacturaPago;
+use App\Models\NominaRecibo;
+use App\Models\ReposicionCajaChicaGasto;
 use App\Models\SatCfdi;
 use App\Models\SatFactura;
 use Illuminate\Support\Collection;
@@ -90,6 +92,12 @@ class ReporteObrasService
         $gastado = (float) \App\Models\OrdenCompra::where('obra_id', $obra->id)
             ->whereNotIn('estado', ['cancelada'])
             ->sum('total');
+        $gastado += (float) ReposicionCajaChicaGasto::query()
+            ->where('destino', 'obra')
+            ->where('obra_id', $obra->id)
+            ->whereIn('estado_autorizacion', ['autorizado', 'autorizado_parcial'])
+            ->sum('importe_autorizado');
+        $gastado += (float) NominaRecibo::conCostoDeObra($obra->id)->sum('costo_obra_sueldo');
         $porFacturar = max(0, $valorObra - $facturado);
         $porCobrar = max(0, $facturado - $cobrado);
         $avancePct = $valorObra > 0 ? min(100, round(($facturado / $valorObra) * 100)) : 0;

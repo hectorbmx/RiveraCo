@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use App\Models\NominaCorrida;
 use App\Models\NominaRecibo;
 use App\Models\NominaReciboComision;
@@ -14,6 +15,7 @@ use App\Models\Empleado;
 use App\Models\GiraldaHoraExtra;
 use Carbon\Carbon;
 use App\Services\Nomina\ListaRayaResolver;
+use App\Services\Nomina\CostoSueldoObraService;
 
 
 class NominaCorridaController extends Controller
@@ -329,7 +331,7 @@ class NominaCorridaController extends Controller
         $actualizados = 0;
 
         DB::transaction(function () use ($corrida, $empleados, $comisiones, $comisionesDetalle, $horasExtraGiralda, $listaRayaResolver, &$creados, &$actualizados) {
-            $corrida = NominaCorrida::whereKey($corrida->id)->lockForUpdate()->first();
+            $corrida = $this->bloquearCorridaAbierta($corrida);
 
             foreach ($empleados as $emp) {
                 $sueldoImss   = (float)($emp->Sueldo ?? $emp->sueldo ?? 0);
@@ -440,6 +442,7 @@ class NominaCorridaController extends Controller
         $totalGiralda = 0.0;
 
         DB::transaction(function () use ($corrida, $recibos, $horasExtraGiralda, &$actualizados, &$totalGiralda) {
+            $this->bloquearCorridaAbierta($corrida);
             $recibosLocked = NominaRecibo::with('pagosExtra', 'comisionesTrazadas')
                 ->where('corrida_id', $corrida->id)
                 ->whereIn('id', $recibos->pluck('id'))
@@ -487,7 +490,7 @@ class NominaCorridaController extends Controller
         }
 
         DB::transaction(function () use ($corrida, $data, $listaRayaResolver) {
-            $corridaLocked = NominaCorrida::whereKey($corrida->id)->lockForUpdate()->first();
+            $corridaLocked = $this->bloquearCorridaAbierta($corrida);
             $reciboIds = array_map('intval', array_keys($data));
 
             $recibos = NominaRecibo::with('empleado')
@@ -573,7 +576,8 @@ class NominaCorridaController extends Controller
 
         try {
             DB::transaction(function () use ($corrida, $recibo, $request, $listaRayaResolver) {
-                $recibo = NominaRecibo::with('empleado')->whereKey($recibo->id)->lockForUpdate()->first();
+                $this->bloquearCorridaAbierta($corrida);
+                $recibo = NominaRecibo::with('empleado')->whereKey($recibo->id)->lockForUpdate()->firstOrFail();
 
                 // 1) Campos editables
                 if ($request->has('infonavit'))        $recibo->infonavit_legacy  = (float)$request->input('infonavit');
@@ -665,6 +669,8 @@ class NominaCorridaController extends Controller
                 ]
             ]);
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
@@ -808,7 +814,7 @@ class NominaCorridaController extends Controller
             return back()->with('error', 'Solo puedes borrar recibos si la corrida esta ABIERTA.');
         }
 
-        $deleted = NominaRecibo::where('corrida_id', $corrida->id)->delete();
+        $deleted = DB::transaction(fn () => $this->bloquearCorridaAbierta($corrida)->recibos()->delete());
         return back()->with('success', "Recibos eliminados: {$deleted}.");
     }
 
@@ -821,7 +827,8 @@ class NominaCorridaController extends Controller
         }
 
         DB::transaction(function () use ($corrida) {
-            NominaRecibo::where('corrida_id', $corrida->id)->delete();
+            $corrida = $this->bloquearCorridaAbierta($corrida);
+            $corrida->recibos()->delete();
             $corrida->delete();
         });
 
@@ -830,11 +837,21 @@ class NominaCorridaController extends Controller
             ->with('success', 'Corrida eliminada correctamente.');
     }
 
-    public function cerrar(NominaCorrida $corrida)
+    private function bloquearCorridaAbierta(NominaCorrida $corrida): NominaCorrida
+    {
+        $corrida = NominaCorrida::whereKey($corrida->id)->lockForUpdate()->firstOrFail();
+        if ($corrida->status !== 'abierta') {
+            throw ValidationException::withMessages(['corrida' => 'La corrida ya no está abierta.']);
+        }
+
+        return $corrida;
+    }
+
+    public function cerrar(NominaCorrida $corrida, CostoSueldoObraService $costos)
     {
         abort_unless(auth()->user()?->can('nomina.corridas.close.access'), 403);
 
-        $resultado = DB::transaction(function () use ($corrida) {
+        $resultado = DB::transaction(function () use ($corrida, $costos) {
             $corrida = NominaCorrida::whereKey($corrida->id)->lockForUpdate()->first();
 
             if (($corrida->status ?? null) !== 'abierta') {
@@ -845,6 +862,7 @@ class NominaCorridaController extends Controller
                 return ['error', 'No hay recibos para cerrar.'];
             }
 
+            $costos->registrarCierre($corrida);
             $corrida->update([
                 'status' => 'cerrada',
                 'closed_by' => auth()->id(),
@@ -900,6 +918,13 @@ class NominaCorridaController extends Controller
             if (($corrida->status ?? null) !== 'cerrada') {
                 return ['error', 'Solo puedes reabrir una corrida CERRADA.'];
             }
+
+            $corrida->recibos()->update([
+                'costo_obra_id' => null,
+                'costo_obra_concepto_id' => null,
+                'costo_obra_sueldo' => null,
+                'costo_obra_revision' => null,
+            ]);
 
             $corrida->update([
                 'status' => 'abierta',

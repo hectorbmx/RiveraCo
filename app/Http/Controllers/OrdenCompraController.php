@@ -8,6 +8,7 @@ use App\Models\Area;
 use App\Models\Proveedor;
 use App\Models\Obra;
 use App\Models\ObraPlaneacionGasto;
+use App\Models\NominaRecibo;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilMaterialRequest;
 use App\Models\OrdenCompra;
@@ -329,7 +330,7 @@ class OrdenCompraController extends Controller
         )
     );
 }
-   public function create()
+   public function create(Request $request)
 {
     $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
     $proveedores = Proveedor::where('activo', 1)
@@ -338,23 +339,24 @@ class OrdenCompraController extends Controller
 
     $areas = Area::orderBy('nombre')->get();
 
-    $obras = Obra::orderBy('nombre')->get();
+    $obraId = filter_var(old('obra_id', $request->query('obra_id')), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $selectedObra = $obraId ? Obra::find($obraId, ['id', 'nombre', 'clave_obra', 'tipo_obra', 'area_id']) : null;
     $centrosCosto = CentroCosto::where('activo', true)->orderBy('nombre')->get();
     $tiposIva = TipoIva::where('activo', true)->orderBy('porcentaje')->get();
-    $selectedAreaId = null;
+    $selectedAreaId = $selectedObra?->area_id;
     $huentitanAreaId = Area::where('codigo', 'HT')->value('id');
     $almacenesEntrega = \App\Models\Almacen::where('activo', true)->orderBy('nombre')->get();
 
     $solicitudesMantenimientoPendientes = $this->solicitudesMantenimientoConSaldoCompra();
 
-    if (request()->filled('area_codigo')) {
-        $selectedAreaId = Area::where('codigo', request('area_codigo'))->value('id');
+    if ($request->filled('area_codigo')) {
+        $selectedAreaId = Area::where('codigo', $request->input('area_codigo'))->value('id') ?? $selectedAreaId;
     }
 
     return view('ordencompra.create', compact(
         'proveedores',
         'areas',
-        'obras',
+        'selectedObra',
         'centrosCosto',
         'tiposIva',
         'selectedAreaId',
@@ -364,6 +366,28 @@ class OrdenCompraController extends Controller
         'solicitudesMantenimientoPendientes'
     ));
 }
+
+    public function buscarObras(Request $request)
+    {
+        $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
+        $term = $request->validate(['q' => 'nullable|string|max:100'])['q'] ?? '';
+        $term = trim($term);
+        if (mb_strlen($term) < 2) {
+            return response()->json([]);
+        }
+
+        $pattern = '%' . strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $obras = Obra::query()
+            ->where(fn ($query) => $query
+                ->whereRaw("nombre LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("clave_obra LIKE ? ESCAPE '!'", [$pattern]))
+            ->orderBy('nombre')
+            ->orderBy('id')
+            ->limit(20)
+            ->get(['id', 'nombre', 'clave_obra', 'tipo_obra']);
+
+        return response()->json($obras);
+    }
 
     public function buscarSolicitudesMantenimiento(Request $request)
     {
@@ -873,7 +897,9 @@ public function autorizar(Request $request, $id, OrdenCompraNotificationService 
                 ->get(['total', 'moneda', 'tipo_cambio'])
                 ->sum(fn (OrdenCompra $orden) => $orden->importePlaneacionMxn());
 
-            $totalConEsta = round($gastadoPrevio + $oc->importePlaneacionMxn(), 2);
+            $sueldos = NominaRecibo::conCostoDeObra((int) $oc->obra_id)
+                ->where('costo_obra_concepto_id', $gasto->id)->sum('costo_obra_sueldo');
+            $totalConEsta = round($gastadoPrevio + $sueldos + $oc->importePlaneacionMxn(), 2);
 
             if ($totalConEsta > $tope) {
                 $exceso = number_format($totalConEsta - $tope, 2);
@@ -2593,9 +2619,11 @@ private function partidasPlaneacionPorObra(Obra $obra)
         ->groupBy('planeacion_gasto_id')
         ->map(fn ($ordenes) => $ordenes->sum(fn (OrdenCompra $orden) => $orden->importePlaneacionMxn()));
 
-    return $gastos->map(function ($g) use ($gastadoPorPartida) {
+    $sueldosPorConcepto = NominaRecibo::sueldosPorConcepto($obra->id);
+
+    return $gastos->map(function ($g) use ($gastadoPorPartida, $sueldosPorConcepto) {
         $tope     = (float) $g->monto_programado;
-        $gastado  = (float) ($gastadoPorPartida[$g->id] ?? 0);
+        $gastado  = (float) ($gastadoPorPartida[$g->id] ?? 0) + (float) ($sueldosPorConcepto[$g->id] ?? 0);
         $disponible = max(0, $tope - $gastado);
 
         return [

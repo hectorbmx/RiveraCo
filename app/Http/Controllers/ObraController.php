@@ -22,6 +22,7 @@ use App\Models\Area;
 use App\Models\ObraTipoConfiguracion;
 use App\Models\ObraEmpleado;
 use App\Models\ObraPlaneacionGasto;
+use App\Models\NominaRecibo;
 use App\Models\ObraReposicionGasto;
 use App\Models\ReposicionCajaChicaGasto;
 use App\Models\gastosPlaneados;
@@ -798,6 +799,15 @@ $planeacion = \App\Models\ObraPlaneacionSemanal::query()
     ]);
 
     $tab = $request->query('tab', 'general');
+    $conceptosSueldo = collect();
+    $sueldosPorConcepto = collect();
+    if ($tab === 'empleados') {
+        $conceptosSueldo = ObraPlaneacionGasto::paraObra($obra)->conceptosSueldo()->orderBy('concepto')->get();
+        $obra->empleadosAsignados->loadMissing('conceptoSueldo');
+    }
+    if ($tab === 'planeacion') {
+        $sueldosPorConcepto = NominaRecibo::sueldosPorConcepto($obra->id);
+    }
     if ($tab === 'materiales-obra') {
         abort_unless(auth()->user()?->can('obra.devoluciones.view.access'), 403);
     }
@@ -1853,6 +1863,8 @@ return view('obras.edit', [
     'semanas'    => $semanas,
     'gastosOC'                    => $gastosOC,
     'gastosPorPartida' => $gastosPorPartida,
+    'conceptosSueldo' => $conceptosSueldo,
+    'sueldosPorConcepto' => $sueldosPorConcepto,
 
     'cfdisDisponibles' => $cfdisDisponibles,
 

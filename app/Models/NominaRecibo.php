@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 
 class NominaRecibo extends Model
 {
@@ -72,6 +73,7 @@ class NominaRecibo extends Model
         'total_percepciones' => 'decimal:2',
         'total_deducciones'  => 'decimal:2',
         'sueldo_neto'        => 'decimal:2',
+        'costo_obra_sueldo'  => 'decimal:2',
 
         'faltas'            => 'decimal:2',
         'descuentos'        => 'decimal:2',
@@ -98,6 +100,19 @@ class NominaRecibo extends Model
     public function corrida()
     {
         return $this->belongsTo(NominaCorrida::class, 'corrida_id');
+    }
+
+    public function scopeConCostoDeObra(Builder $query, int $obraId): Builder
+    {
+        return $query->where('costo_obra_id', $obraId)
+            ->whereHas('corrida', fn ($corrida) => $corrida->whereIn('status', ['cerrada', 'pagada']));
+    }
+
+    public static function sueldosPorConcepto(int $obraId)
+    {
+        return static::conCostoDeObra($obraId)
+            ->selectRaw('costo_obra_concepto_id, SUM(costo_obra_sueldo) as total')
+            ->groupBy('costo_obra_concepto_id')->pluck('total', 'costo_obra_concepto_id');
     }
 
     public function empleado()

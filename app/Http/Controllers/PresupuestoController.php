@@ -958,6 +958,8 @@ class PresupuestoController extends Controller
             if ($locales->contains(fn ($concepto) => $conceptos->has(Str::slug($concepto)))
                 || $base->whereHas('semanas', fn ($q) => $q->where('monto_programado', '<>', 0))->exists()
                 || OrdenCompra::whereIn('planeacion_gasto_id', $ids)->exists()
+                || \App\Models\ObraEmpleado::where('obra_id', $obra->id)->whereIn('concepto_sueldo_id', $ids)->exists()
+                || \App\Models\NominaRecibo::conCostoDeObra($obra->id)->whereIn('costo_obra_concepto_id', $ids)->exists()
                 || ObraSolicitudGastoDetalle::whereIn('planeacion_gasto_id', $ids)->exists()
                 || ObraReposicionGasto::whereIn('partida_id', $ids)->exists()
                 || ObraReposicionGastoDetalle::whereIn('partida_id', $ids)->exists()) {

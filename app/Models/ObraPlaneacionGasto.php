@@ -67,6 +67,11 @@ class ObraPlaneacionGasto extends Model
             ->orWhereIn('presupuesto_id', $presupuestosPendientes));
     }
 
+    public function scopeConceptosSueldo(Builder $query): Builder
+    {
+        return $query->porSemana(0)->whereRaw('LOWER(TRIM(partida)) = ?', ['sueldos personal']);
+    }
+
     public function semanas()
 {
     return $this->hasMany(ObraPlaneacionSemanal::class, 'planeacion_gasto_id');

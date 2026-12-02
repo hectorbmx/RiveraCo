@@ -1502,26 +1502,27 @@
         @csrf
         <div class="overflow-x-auto">
             <table class="w-full text-xs border-collapse">
-                <thead class="bg-slate-100">
+                <thead class="bg-[#0B265A] text-white">
                     <tr>
-                        <th class="p-3 border sticky left-0 bg-slate-100 z-10 w-64 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Concepto / Partida</th>
+                        <th class="p-3 border sticky left-0 bg-[#0B265A] z-10 w-64 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Concepto / Partida</th>
                         <th class="p-3 border text-right w-28">Tope (Presupuesto)</th>
                         <th class="p-3 border text-right w-28">Programado</th>
                         <th class="p-3 border text-right w-28">Diferencia</th>
                         <th class="p-3 border text-right">Compras autorizadas</th>
-                        <th class="p-3 border text-right">Saldo tras compras</th>
+                        <th class="p-3 border text-right">Sueldos de nómina</th>
+                        <th class="p-3 border text-right">Saldo tras compras y sueldos</th>
                         
                         @for($i = 1; $i <= $semanas; $i++)
-                            <th class="p-3 border text-center min-w-[120px] bg-blue-50/50">Semana {{ $i }}</th>
+                            <th class="p-3 border text-center min-w-[120px]">Semana {{ $i }}</th>
                         @endfor
                     </tr>
                 </thead>
                 <tbody>
                         @php
-                            $gastosPlaneacionVisibles = $gastosBase->filter(function ($gasto) use ($gastosPorPartida) {
+                            $gastosPlaneacionVisibles = $gastosBase->filter(function ($gasto) use ($gastosPorPartida, $sueldosPorConcepto) {
                                 $tope = (float) ($gasto->monto_programado ?? $gasto->importe ?? $gasto->total ?? 0);
 
-                                return $tope > 0 || $gastosPorPartida->has($gasto->id);
+                                return $tope > 0 || $gastosPorPartida->has($gasto->id) || $sueldosPorConcepto->has($gasto->id);
                             });
 
                             $gruposGastos = $gastosPlaneacionVisibles->groupBy('partida');
@@ -1529,7 +1530,7 @@
 
                         @forelse($gruposGastos as $partida => $items)
                             <tr class="bg-slate-100">
-                                <td colspan="{{ 6 + $semanas }}" class="p-2 font-bold text-slate-700 uppercase border">
+                                <td colspan="{{ 7 + $semanas }}" class="p-2 font-bold text-slate-700 uppercase border">
                                     {{ $partida ?: 'GENERAL' }}
                                 </td>
                             </tr>
@@ -1539,7 +1540,7 @@
                             @endforeach
                         @empty
                             <tr>
-                                <td colspan="{{ 6 + $semanas }}" class="p-8 text-center text-slate-400 text-sm">
+                                <td colspan="{{ 7 + $semanas }}" class="p-8 text-center text-slate-400 text-sm">
                                     No hay conceptos de planeación para esta obra.
                                 </td>
                             </tr>

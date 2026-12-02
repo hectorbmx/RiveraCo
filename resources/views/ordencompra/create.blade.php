@@ -52,28 +52,48 @@
             <div id="huentitan_origen_field" class="hidden">
                 <label class="block text-sm font-semibold text-slate-700 mb-1">Origen de compra HUENTITAN</label>
                 <select name="huentitan_origen_compra" id="huentitan_origen_compra" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
-                    <option value="stock" @selected(old('huentitan_origen_compra', 'stock') === 'stock')>Stock / almacen</option>
+                    @php
+                        $origenCompra = old('huentitan_origen_compra', $selectedObra ? 'obra' : 'stock');
+                    @endphp
+                    <option value="stock" @selected($origenCompra === 'stock')>Stock / almacen</option>
                     <option value="orden_fabricacion" @selected(old('huentitan_origen_compra') === 'orden_fabricacion')>Orden de fabricacion</option>
-                    <option value="obra" @selected(old('huentitan_origen_compra') === 'obra')>Obra</option>
+                    <option value="obra" @selected($origenCompra === 'obra')>Obra</option>
                     <option value="salida_obra" @selected(old('huentitan_origen_compra') === 'salida_obra')>Salida a obra</option>
                 </select>
             </div>
-            <div id="obra_field_wrapper">
-                <label class="block text-sm font-semibold text-slate-700 mb-1">Obra</label>
+            <div id="obra_field_wrapper" class="relative">
+                <label id="obra_label" for="obra_id" class="block text-sm font-semibold text-slate-700 mb-1">Obra</label>
                 <select
                     name="obra_id"
                     id="obra_id"
                     class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-400"
                     data-partidas-url="{{ route('ordenes_compra.partidas_obra', ['obra_id' => '__ID__']) }}"
                     data-material-requests-url="{{ route('ordenes_compra.solicitudes_material_obra', ['obra' => '__ID__']) }}"
+                    data-search-url="{{ route('ordenes_compra.obras.buscar') }}"
                 >
                     <option value="">Compra general</option>
-                    @foreach($obras as $o)
-                        <option value="{{ $o->id }}" data-tipo-obra="{{ strtoupper((string) $o->tipo_obra) }}" @selected(old('obra_id') == $o->id)>
-                            {{ $o->nombre }}
+                    @if($selectedObra)
+                        <option value="{{ $selectedObra->id }}" data-tipo-obra="{{ strtoupper((string) $selectedObra->tipo_obra) }}" selected>
+                            {{ $selectedObra->nombre }}{{ $selectedObra->clave_obra ? ' · ' . $selectedObra->clave_obra : '' }}
                         </option>
-                    @endforeach
+                    @endif
                 </select>
+                <button type="button" id="obra_buscar" aria-expanded="false" aria-controls="obra_busqueda"
+                    aria-labelledby="obra_label obra_seleccion"
+                    class="hidden w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                    <span id="obra_seleccion" class="truncate"></span>
+                    <span aria-hidden="true" class="shrink-0 text-slate-500">⌕</span>
+                </button>
+                <div id="obra_busqueda" class="absolute z-50 mt-1 hidden w-full rounded-md border border-slate-200 bg-white p-2 shadow-lg">
+                    <input type="search" id="obra_termino" aria-label="Buscar obra por nombre o clave" autocomplete="off" maxlength="100"
+                        placeholder="Buscar por nombre o clave"
+                        class="w-full rounded-md border-slate-300 text-sm">
+                    <button type="button" id="obra_compra_general" class="mt-1 w-full rounded px-2 py-2 text-left text-sm hover:bg-blue-50 focus:bg-blue-50">
+                        Compra general
+                    </button>
+                    <p id="obra_busqueda_estado" role="status" class="px-2 text-xs text-slate-600"></p>
+                    <div id="obra_resultados" class="max-h-56 overflow-auto"></div>
+                </div>
                 @error('obra_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
 
@@ -254,6 +274,116 @@ document.addEventListener('DOMContentLoaded', function () {
 
 (function () {
     const obra = document.getElementById('obra_id');
+    const wrapper = document.getElementById('obra_field_wrapper');
+    const button = document.getElementById('obra_buscar');
+    const panel = document.getElementById('obra_busqueda');
+    const input = document.getElementById('obra_termino');
+    const selection = document.getElementById('obra_seleccion');
+    const results = document.getElementById('obra_resultados');
+    const status = document.getElementById('obra_busqueda_estado');
+    let timer;
+    let search;
+
+    function syncSelection() {
+        selection.textContent = obra.selectedOptions[0].textContent.trim();
+    }
+
+    function close() {
+        clearTimeout(timer);
+        search?.abort();
+        panel.classList.add('hidden');
+        button.setAttribute('aria-expanded', 'false');
+    }
+
+    function select(item) {
+        const previous = obra.value;
+        obra.options.length = 1;
+        if (item) {
+            const label = item.clave_obra ? item.nombre + ' · ' + item.clave_obra : item.nombre;
+            const option = new Option(label, item.id, false, true);
+            option.dataset.tipoObra = String(item.tipo_obra || '').toUpperCase();
+            obra.add(option);
+            obra.value = option.value;
+        }
+        if (obra.value !== previous) obra.dispatchEvent(new Event('change', { bubbles: true }));
+        close();
+        button.focus();
+    }
+
+    async function load(term) {
+        const request = new AbortController();
+        search = request;
+        const url = new URL(obra.dataset.searchUrl);
+        url.searchParams.set('q', term);
+        try {
+            const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: request.signal });
+            if (!response.ok) throw new Error('No se pudieron buscar las obras.');
+            const items = await response.json();
+            if (request.signal.aborted) return;
+
+            for (const item of items) {
+                const result = document.createElement('button');
+                result.type = 'button';
+                result.className = 'block w-full rounded px-2 py-2 text-left text-sm hover:bg-blue-50 focus:bg-blue-50';
+                result.textContent = item.clave_obra ? item.nombre + ' · ' + item.clave_obra : item.nombre;
+                result.addEventListener('click', () => select(item));
+                results.append(result);
+            }
+            status.textContent = items.length === 0 ? 'No se encontraron obras.' : '';
+        } catch {
+            if (!request.signal.aborted) status.textContent = 'No se pudieron buscar las obras.';
+        }
+    }
+
+    input.addEventListener('input', () => {
+        clearTimeout(timer);
+        search?.abort();
+        results.replaceChildren();
+        const term = input.value.trim();
+        status.textContent = term.length < 2 ? 'Escribe al menos dos caracteres.' : 'Buscando obras…';
+        if (term.length >= 2) timer = setTimeout(() => load(term), 250);
+    });
+    input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            results.firstElementChild?.focus();
+        }
+    });
+    button.addEventListener('click', () => {
+        if (!panel.classList.contains('hidden')) {
+            close();
+            return;
+        }
+        input.value = '';
+        results.replaceChildren();
+        status.textContent = 'Escribe al menos dos caracteres.';
+        panel.classList.remove('hidden');
+        button.setAttribute('aria-expanded', 'true');
+        input.focus();
+    });
+    document.getElementById('obra_compra_general').addEventListener('click', () => select(null));
+    wrapper.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !panel.classList.contains('hidden')) {
+            event.preventDefault();
+            close();
+            button.focus();
+        }
+    });
+    wrapper.addEventListener('focusout', event => {
+        if (event.relatedTarget && !wrapper.contains(event.relatedTarget)) close();
+    });
+    document.addEventListener('click', event => {
+        if (!wrapper.contains(event.target)) close();
+    });
+    obra.addEventListener('change', syncSelection);
+    syncSelection();
+    obra.hidden = true;
+    document.getElementById('obra_label').htmlFor = button.id;
+    button.classList.replace('hidden', 'inline-flex');
+})();
+
+(function () {
+    const obra = document.getElementById('obra_id');
     const wrapper = document.getElementById('partidas_wrapper');
     const partida = document.getElementById('partida_select');
     const concepto = document.getElementById('subpartida_select');
@@ -330,16 +460,11 @@ document.addEventListener('DOMContentLoaded', function () {
     partida.addEventListener('change', () => mostrarConceptos());
     concepto.addEventListener('change', actualizarConcepto);
     centroCosto?.addEventListener('change', () => {
-        if (centroCosto.value) {
+        if (centroCosto.value && obra.value) {
             obra.value = '';
-            cargarPartidas();
+            obra.dispatchEvent(new Event('change', { bubbles: true }));
         }
     });
-    for (const id of ['area_id', 'modalidad_entrega', 'huentitan_origen_compra']) {
-        document.getElementById(id)?.addEventListener('change', () => {
-            queueMicrotask(() => { if (!obra.value) cargarPartidas(); });
-        });
-    }
     cargarPartidas(destino.value);
 })();
 </script>
@@ -352,7 +477,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const origenField = document.getElementById('huentitan_origen_field');
     const huentitanObraSlot = document.getElementById('huentitan_obra_slot');
     const mainGrid = obraFieldWrapper?.parentElement;
-    const materialRequestWrapper = document.getElementById('material_request_wrapper');
     const wrapper = document.getElementById('huentitan_purchase_wrapper');
     const origenSelect = document.getElementById('huentitan_origen_compra');
     const ordenWrapper = document.getElementById('huentitan_orden_wrapper');
@@ -620,9 +744,9 @@ document.addEventListener('DOMContentLoaded', function () {
         salidaWrapper?.classList.toggle('hidden', !fromSalida);
         materialesWrapper?.classList.toggle('hidden', !(fromProduction || fromSalida));
 
-        if (!toWork && obraSelect) {
+        if (!toWork && obraSelect?.value) {
             obraSelect.value = '';
-            materialRequestWrapper?.classList.add('hidden');
+            obraSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
         if (fromProduction || fromSalida) {
@@ -657,11 +781,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const msgCargando = document.getElementById('material_requests_cargando');
     const msgSinDatos = document.getElementById('material_requests_sin_datos');
     const selectedCount = document.getElementById('material_request_selected_count');
-    const centroCostoSelect = document.getElementById('centro_costo_id');
 
     if (!obraSelect || !wrapper || !body) return;
 
     const urlBase = obraSelect.dataset.materialRequestsUrl;
+    let solicitudMateriales;
 
     function numberFmt(value) {
         return Number(value || 0).toLocaleString('es-MX', {
@@ -867,6 +991,7 @@ document.addEventListener('DOMContentLoaded', function () {
         syncIndexes();
     }
     async function cargarSolicitudes(obraId) {
+        solicitudMateriales?.abort();
         resetSolicitudes();
 
         if (!obraId || !urlBase) {
@@ -876,14 +1001,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
         wrapper.classList.remove('hidden');
         msgCargando?.classList.remove('hidden');
+        const solicitud = new AbortController();
+        solicitudMateriales = solicitud;
 
         try {
             const url = urlBase.replace('__ID__', obraId);
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: solicitud.signal });
 
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
             const payload = await res.json();
+            if (solicitud.signal.aborted) return;
             const items = Array.isArray(payload.data) ? payload.data : [];
 
             msgCargando?.classList.add('hidden');
@@ -896,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tableWrapper?.classList.remove('hidden');
             renderItems(items);
         } catch (error) {
+            if (solicitud.signal.aborted) return;
             msgCargando?.classList.add('hidden');
             msgSinDatos?.classList.remove('hidden');
             console.error('Error cargando materiales aprobados:', error);
@@ -903,11 +1032,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     obraSelect.addEventListener('change', () => cargarSolicitudes(obraSelect.value));
-    centroCostoSelect?.addEventListener('change', () => {
-        if (!centroCostoSelect.value) return;
-        resetSolicitudes();
-        wrapper.classList.add('hidden');
-    });
 
     if (obraSelect.value) {
         cargarSolicitudes(obraSelect.value);

@@ -98,6 +98,19 @@ class ObraPerforacionesPresupuestoTest extends TestCase
             $area = Area::firstOrCreate(['codigo' => 'PI'], ['nombre' => 'PILAS']);
             $usuario->givePermissionTo(Permission::findOrCreate('ordenes_compra.create.access', 'web'));
             $usuario->givePermissionTo(Permission::findOrCreate('ordenes_compra.authorize.access', 'web'));
+
+            $crearCompra = route('ordenes_compra.create', ['obra_id' => $obra->id]);
+            $this->get(route('obras.edit', ['obra' => $obra, 'tab' => 'ordenes-compra']))
+                ->assertOk()->assertSee($crearCompra);
+            $this->get($crearCompra)->assertOk()
+                ->assertSee('value="' . $obra->id . '" data-tipo-obra="PILAS" selected', false);
+
+            foreach ([$obra->nombre, $obra->clave_obra] as $termino) {
+                $this->getJson(route('ordenes_compra.obras.buscar', ['q' => $termino]))
+                    ->assertOk()->assertJsonFragment(['id' => $obra->id, 'nombre' => $obra->nombre, 'tipo_obra' => 'PILAS']);
+            }
+            $this->getJson(route('ordenes_compra.obras.buscar', ['q' => '%_']))->assertOk()->assertExactJson([]);
+
             Notification::fake();
             $datosOc = [
                 'area_id' => $area->id, 'obra_id' => $obra->id,
