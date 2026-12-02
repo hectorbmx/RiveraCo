@@ -873,13 +873,9 @@ $presupuestosDisponibles = Presupuesto::whereNull('version_aprobada_id')->whereD
     $gastosOC = collect();
     $gastosPorPartida = collect();
     $daysCount = 0;
-if ($tab === 'gastos') {
-    $gastosOC = OrdenCompra::where('obra_id', $obra->id)
-        ->whereNotNull('planeacion_gasto_id')
-        ->where('estado', 'AUTORIZADA')
-        // ->with(['partida', 'proveedor'])
-            ->with(['proveedor', 'planeacionGasto'])
-
+if (in_array($tab, ['gastos', 'planeacion'], true)) {
+    $gastosOC = OrdenCompra::query()->conCargoPlaneacion($obra->id)
+        ->with(['proveedor', 'planeacionGasto'])
         ->orderBy('fecha')
         ->get();
 }
@@ -889,8 +885,8 @@ $gastosPorPartida = $gastosOC
         $gastoBase = $ocs->first()->planeacionGasto;
 
         $tope = (float) ($gastoBase->monto_programado ?? 0);
-        $gastado = (float) $ocs->sum('total');
-        $disponible = $tope - $gastado;
+        $gastado = (float) $ocs->sum(fn (OrdenCompra $orden) => $orden->importePlaneacionMxn());
+        $disponible = round($tope - $gastado, 2);
 
         return [
             'gasto_base' => $gastoBase,

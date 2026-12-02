@@ -1508,6 +1508,8 @@
                         <th class="p-3 border text-right w-28">Tope (Presupuesto)</th>
                         <th class="p-3 border text-right w-28">Programado</th>
                         <th class="p-3 border text-right w-28">Diferencia</th>
+                        <th class="p-3 border text-right">Compras autorizadas</th>
+                        <th class="p-3 border text-right">Saldo tras compras</th>
                         
                         @for($i = 1; $i <= $semanas; $i++)
                             <th class="p-3 border text-center min-w-[120px] bg-blue-50/50">Semana {{ $i }}</th>
@@ -1516,10 +1518,10 @@
                 </thead>
                 <tbody>
                         @php
-                            $gastosPlaneacionVisibles = $gastosBase->filter(function ($gasto) {
+                            $gastosPlaneacionVisibles = $gastosBase->filter(function ($gasto) use ($gastosPorPartida) {
                                 $tope = (float) ($gasto->monto_programado ?? $gasto->importe ?? $gasto->total ?? 0);
 
-                                return $tope > 0;
+                                return $tope > 0 || $gastosPorPartida->has($gasto->id);
                             });
 
                             $gruposGastos = $gastosPlaneacionVisibles->groupBy('partida');
@@ -1527,7 +1529,7 @@
 
                         @forelse($gruposGastos as $partida => $items)
                             <tr class="bg-slate-100">
-                                <td colspan="{{ 4 + $semanas }}" class="p-2 font-bold text-slate-700 uppercase border">
+                                <td colspan="{{ 6 + $semanas }}" class="p-2 font-bold text-slate-700 uppercase border">
                                     {{ $partida ?: 'GENERAL' }}
                                 </td>
                             </tr>
@@ -1537,7 +1539,7 @@
                             @endforeach
                         @empty
                             <tr>
-                                <td colspan="{{ 4 + $semanas }}" class="p-8 text-center text-slate-400 text-sm">
+                                <td colspan="{{ 6 + $semanas }}" class="p-8 text-center text-slate-400 text-sm">
                                     No hay conceptos de planeación para esta obra.
                                 </td>
                             </tr>

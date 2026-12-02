@@ -379,6 +379,12 @@
         </div>
 
         <input form="formEncabezadoOc" type="hidden" name="planeacion_gasto_id" value="{{ old('planeacion_gasto_id', $oc->planeacion_gasto_id) }}">
+        @if ($oc->planeacionGasto)
+            <div>
+                <p class="mb-1 text-xs font-semibold text-slate-600">Cargo de Planeación</p>
+                <p class="text-sm text-slate-800">{{ $oc->planeacionGasto->partida ?: 'General' }} · {{ $oc->planeacionGasto->concepto }}</p>
+            </div>
+        @endif
     </div>
 
     <script>

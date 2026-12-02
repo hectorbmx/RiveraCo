@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\Area;
 use App\Models\CatalogoPila;
 use App\Models\Cliente;
 use App\Models\Obra;
+use App\Models\ObraPlaneacionGasto;
 use App\Models\ObraTipoConfiguracion;
+use App\Models\OrdenCompra;
 use App\Models\Presupuesto;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -82,6 +86,43 @@ class ObraPerforacionesPresupuestoTest extends TestCase
             $this->get($tabPilas)->assertOk()->assertSee('PI120')->assertDontSee('Cargar perforaciones del presupuesto aprobado');
             $this->get(route('obras.edit', $obra))->assertOk()
                 ->assertSee('0.00 / 4,395.10 m (0%)')->assertSee('0 / 259 pilas (0%)');
+
+            $concepto = ObraPlaneacionGasto::create([
+                'obra_id' => $obra->id, 'partida' => 'Traslados', 'concepto' => 'Flete de maquinaria',
+                'numero_semana' => 0, 'monto_programado' => 1500,
+            ]);
+            $conceptoSemanal = ObraPlaneacionGasto::create([
+                'obra_id' => $obra->id, 'partida' => 'Traslados', 'concepto' => 'Proyección de la semana',
+                'numero_semana' => 1, 'monto_programado' => 600,
+            ]);
+            $area = Area::firstOrCreate(['codigo' => 'PI'], ['nombre' => 'PILAS']);
+            $usuario->givePermissionTo(Permission::findOrCreate('ordenes_compra.create.access', 'web'));
+            $usuario->givePermissionTo(Permission::findOrCreate('ordenes_compra.authorize.access', 'web'));
+            Notification::fake();
+            $datosOc = [
+                'area_id' => $area->id, 'obra_id' => $obra->id,
+                'moneda' => 'MXN', 'fecha' => now()->toDateString(), 'gastos_sin_factura' => true,
+            ];
+            $this->postJson(route('ordenes_compra.store'), $datosOc + ['planeacion_gasto_id' => $conceptoSemanal->id])
+                ->assertUnprocessable()->assertJsonValidationErrors('planeacion_gasto_id');
+            $this->post(route('ordenes_compra.store'), $datosOc + ['planeacion_gasto_id' => $concepto->id])->assertRedirect();
+            OrdenCompra::where('obra_id', $obra->id)->where('planeacion_gasto_id', $concepto->id)
+                ->sole()->update(['estado' => 'AUTORIZADA', 'total' => 300]);
+            foreach ([['VERIFICADA', 10], ['BORRADOR', 900], ['CANCELADA', 900]] as [$estado, $total]) {
+                $oc = new OrdenCompra([
+                    'obra_id' => $obra->id, 'area_id' => $area->id, 'folio' => 'PRUEBA-'.$obra->id.'-'.$estado,
+                    'estado' => $estado, 'total' => $total, 'moneda' => 'USD', 'tipo_cambio' => 20,
+                    'fecha' => now()->toDateString(),
+                ]);
+                $oc->planeacion_gasto_id = $concepto->id;
+                $oc->save();
+            }
+            $this->getJson(route('ordenes_compra.partidas_obra', $obra->id))->assertOk()
+                ->assertJsonCount(1)->assertJsonPath('0.id', $concepto->id)
+                ->assertJsonPath('0.partida', 'Traslados')->assertJsonPath('0.concepto', 'Flete de maquinaria')
+                ->assertJsonPath('0.gastado', 500)->assertJsonPath('0.disponible', 1000);
+            $this->get(route('obras.edit', ['obra' => $obra, 'tab' => 'planeacion']))->assertOk()
+                ->assertSee('Compras autorizadas')->assertSee('$500.00')->assertSee('$1,000.00');
         } finally {
             DB::rollBack();
         }

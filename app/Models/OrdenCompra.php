@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\ObraPlaneacionGasto;
 
 class OrdenCompra extends Model
@@ -160,6 +161,20 @@ class OrdenCompra extends Model
     public function planeacionGasto()
     {
         return $this->belongsTo(ObraPlaneacionGasto::class, 'planeacion_gasto_id');
+    }
+
+    public function scopeConCargoPlaneacion(Builder $query, int $obraId): Builder
+    {
+        return $query->where('obra_id', $obraId)
+            ->whereIn('estado', ['AUTORIZADA', 'VERIFICADA'])
+            ->whereNotNull('planeacion_gasto_id');
+    }
+
+    public function importePlaneacionMxn(): float
+    {
+        $tipoCambio = in_array($this->moneda, ['USD', 'EUR'], true) ? (float) $this->tipo_cambio : 1;
+
+        return round((float) $this->total * ($tipoCambio > 0 ? $tipoCambio : 1), 2);
     }
  
     public function materialRequestLinks()

@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateOrdenCompraRequest;
 use App\Models\Area;
 use App\Models\Proveedor;
 use App\Models\Obra;
+use App\Models\ObraPlaneacionGasto;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilMaterialRequest;
 use App\Models\OrdenCompra;
@@ -30,6 +31,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use FDPF;
 
 class OrdenCompraController extends Controller
@@ -420,7 +422,7 @@ class OrdenCompraController extends Controller
                 ? (int) $request->mantenimiento_abastecimiento_id
                 : null;
             $oc->centro_costo_id = $request->centro_costo_id ? (int)$request->centro_costo_id : null;
-            $oc->planeacion_gasto_id = $oc->obra_id && $request->planeacion_gasto_id ? (int)$request->planeacion_gasto_id : null;
+            $oc->planeacion_gasto_id = $this->partidaPlaneacionSeleccionada($oc, $request);
 
             // nuevo
             $oc->area_id      = (int) $request->area_id;
@@ -711,7 +713,7 @@ public function edit($id)
             $oc->proveedor_id = $request->filled('proveedor_id') ? (int) $request->proveedor_id : null;
             $oc->obra_id      = $request->obra_id ? (int)$request->obra_id : null;
             $oc->centro_costo_id = $request->centro_costo_id ? (int)$request->centro_costo_id : null;
-            $oc->planeacion_gasto_id = $oc->obra_id && $request->planeacion_gasto_id ? (int)$request->planeacion_gasto_id : null;
+            $oc->planeacion_gasto_id = $this->partidaPlaneacionSeleccionada($oc, $request);
 
             $oc->area_id      = (int) $request->area_id;
             $oc->es_caja_chica = $esCajaChica;
@@ -862,15 +864,16 @@ public function autorizar(Request $request, $id, OrdenCompraNotificationService 
         $gasto = \App\Models\ObraPlaneacionGasto::find($oc->planeacion_gasto_id);
 
         if ($gasto) {
-            $tope = (float) $gasto->precio_unitario * (float) $gasto->cantidad;
+            $tope = (float) $gasto->monto_programado;
 
             // Suma de OCs ya autorizadas para esta partida (excluyendo la actual)
-            $gastadoPrevio = OrdenCompra::where('planeacion_gasto_id', $gasto->id)
-                ->where('estado', 'AUTORIZADA')
+            $gastadoPrevio = OrdenCompra::query()->conCargoPlaneacion((int) $oc->obra_id)
+                ->where('planeacion_gasto_id', $gasto->id)
                 ->where('id', '!=', $oc->id)
-                ->sum('total');
+                ->get(['total', 'moneda', 'tipo_cambio'])
+                ->sum(fn (OrdenCompra $orden) => $orden->importePlaneacionMxn());
 
-            $totalConEsta = (float) $gastadoPrevio + (float) $oc->total;
+            $totalConEsta = round($gastadoPrevio + $oc->importePlaneacionMxn(), 2);
 
             if ($totalConEsta > $tope) {
                 $exceso = number_format($totalConEsta - $tope, 2);
@@ -2554,6 +2557,27 @@ foreach ($oc->detalles as $detalle) {
     return response()->json($this->partidasPlaneacionPorObra($obra));
 }
 
+private function partidaPlaneacionSeleccionada(OrdenCompra $orden, Request $request): ?int
+{
+    if (!$request->filled('planeacion_gasto_id')) {
+        return null;
+    }
+
+    $conceptoId = $request->integer('planeacion_gasto_id');
+    if ($orden->exists && (int) $orden->getOriginal('planeacion_gasto_id') === $conceptoId) {
+        return $orden->isDirty('obra_id') ? null : $conceptoId;
+    }
+
+    $obra = $orden->obra;
+    if (!$obra || !ObraPlaneacionGasto::query()->paraObra($obra)->porSemana(0)->whereKey($conceptoId)->exists()) {
+        throw ValidationException::withMessages([
+            'planeacion_gasto_id' => 'Selecciona un concepto de Planeación de la obra elegida.',
+        ]);
+    }
+
+    return $conceptoId;
+}
+
 private function partidasPlaneacionPorObra(Obra $obra)
 {
     // Filas base (numero_semana = 0) de la planeacion de esta obra
@@ -2563,12 +2587,11 @@ private function partidasPlaneacionPorObra(Obra $obra)
         ->get();
 
     // Para cada partida calculamos el gastado autorizado sumando OCs autorizadas
-    $gastadoPorPartida = \App\Models\OrdenCompra::query()
+    $gastadoPorPartida = OrdenCompra::query()->conCargoPlaneacion($obra->id)
         ->whereIn('planeacion_gasto_id', $gastos->pluck('id'))
-        ->where('estado', 'AUTORIZADA')
-        ->selectRaw('planeacion_gasto_id, SUM(total) as total_gastado')
+        ->get(['planeacion_gasto_id', 'total', 'moneda', 'tipo_cambio'])
         ->groupBy('planeacion_gasto_id')
-        ->pluck('total_gastado', 'planeacion_gasto_id');
+        ->map(fn ($ordenes) => $ordenes->sum(fn (OrdenCompra $orden) => $orden->importePlaneacionMxn()));
 
     return $gastos->map(function ($g) use ($gastadoPorPartida) {
         $tope     = (float) $g->monto_programado;

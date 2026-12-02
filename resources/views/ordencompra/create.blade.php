@@ -69,13 +69,32 @@
                 >
                     <option value="">Compra general</option>
                     @foreach($obras as $o)
-                        <option value="{{ $o->id }}" {{ old('obra_id') == $o->id ? 'selected' : '' }}>
+                        <option value="{{ $o->id }}" data-tipo-obra="{{ strtoupper((string) $o->tipo_obra) }}" @selected(old('obra_id') == $o->id)>
                             {{ $o->nombre }}
                         </option>
                     @endforeach
                 </select>
                 @error('obra_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
+
+            <fieldset id="partidas_wrapper" class="hidden md:col-span-2 lg:col-span-4">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="partida_select" class="mb-1 block text-sm font-semibold text-slate-700">Partida presupuestal</label>
+                        <select id="partida_select" class="w-full rounded-md border-slate-300 text-sm" disabled>
+                            <option value="">Selecciona una partida</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="subpartida_select" class="mb-1 block text-sm font-semibold text-slate-700">Subpartida o concepto</label>
+                        <select id="subpartida_select" class="w-full rounded-md border-slate-300 text-sm" disabled>
+                            <option value="">Selecciona un concepto</option>
+                        </select>
+                        @error('planeacion_gasto_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+                <p id="partidas_estado" class="mt-2 text-sm text-slate-600" role="status"></p>
+            </fieldset>
 
             <div class="relative">
                 <label class="block text-sm font-semibold text-slate-700 mb-1">Proveedor</label>
@@ -214,18 +233,6 @@
                 @enderror
             </div>
 
-            <div id="partidas_wrapper" class="{{ old('obra_id') ? '' : 'hidden' }}">
-                <label class="block text-sm font-semibold text-slate-700 mb-1">Partida presupuestal</label>
-                <select
-                    name="_partida_display"
-                    id="partida_select"
-                    class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                >
-                    <option value="">-- Selecciona una partida --</option>
-                </select>
-                <p id="partidas_cargando" class="text-xs text-slate-400 mt-1 hidden">Cargando partidas...</p>
-                <p id="partidas_sin_datos" class="text-xs text-slate-400 mt-1 hidden">Esta obra no tiene partidas disponibles.</p>
-            </div>
 {{-- ─────────────────────────────────────────────────────────────────────────
      Script — agregar dentro del @push('scripts') existente,
      DESPUÉS del script del buscador de proveedores.
@@ -246,149 +253,94 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 (function () {
-    const obraSelect      = document.getElementById('obra_id');
-    const partidasWrapper = document.getElementById('partidas_wrapper');
-    const partidaSelect   = document.getElementById('partida_select');
-    const hiddenPartida   = document.getElementById('planeacion_gasto_id');
-    const hiddenCivilPartida = document.getElementById('civil_partida_id');
-    const centroCostoSelect = document.getElementById('centro_costo_id');
-    const msgCargando     = document.getElementById('partidas_cargando');
-    const msgSinDatos     = document.getElementById('partidas_sin_datos');
- 
-    if (!obraSelect) return;
- 
-    // URL base: reemplazamos el placeholder __ID__ con el id real
-    const urlBase = obraSelect.dataset.partidasUrl;
- 
-    function formatMonto(n) {
-        return new Intl.NumberFormat('es-MX', {
-            style: 'currency',
-            currency: 'MXN',
-            minimumFractionDigits: 2
-        }).format(n);
+    const obra = document.getElementById('obra_id');
+    const wrapper = document.getElementById('partidas_wrapper');
+    const partida = document.getElementById('partida_select');
+    const concepto = document.getElementById('subpartida_select');
+    const destino = document.getElementById('planeacion_gasto_id');
+    const centroCosto = document.getElementById('centro_costo_id');
+    const estado = document.getElementById('partidas_estado');
+    const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+    let carga;
+    let conceptosPorPartida = new Map();
+
+    function mostrarConceptos(seleccion = '') {
+        const opciones = conceptosPorPartida.get(partida.value) || [];
+        concepto.replaceChildren(new Option('Selecciona un concepto', ''));
+        for (const item of opciones) {
+            concepto.add(new Option(item.concepto || 'Concepto #' + item.id, item.id));
+        }
+        concepto.disabled = opciones.length === 0;
+        concepto.required = opciones.length > 0;
+        concepto.value = opciones.some(item => String(item.id) === seleccion) ? seleccion : '';
+        actualizarConcepto();
     }
- 
-    function limpiarPartidas() {
-        partidaSelect.innerHTML = '<option value="">— Selecciona una partida —</option>';
-        hiddenPartida.value = '';
-        if (hiddenCivilPartida) hiddenCivilPartida.value = '';
+
+    function actualizarConcepto() {
+        destino.value = concepto.value;
+        const item = (conceptosPorPartida.get(partida.value) || []).find(item => String(item.id) === concepto.value);
+        estado.textContent = item
+            ? 'Disponible ' + money.format(item.disponible) + ' de ' + money.format(item.tope) + '. La orden completa se cargará a este concepto.'
+            : '';
     }
- 
-    async function cargarPartidas(obraId) {
-        limpiarPartidas();
-        msgSinDatos.classList.add('hidden');
-        msgCargando.classList.remove('hidden');
-        partidasWrapper.classList.remove('hidden');
- 
+
+    async function cargarPartidas(seleccion = '') {
+        carga?.abort();
+        partida.replaceChildren(new Option('Selecciona una partida', ''));
+        partida.disabled = true;
+        conceptosPorPartida = new Map();
+        mostrarConceptos();
+
+        const obraId = obra.value;
+        const esPilas = obraId && obra.selectedOptions[0]?.dataset.tipoObra === 'PILAS';
+        wrapper.classList.toggle('hidden', !esPilas);
+        if (!esPilas) return;
+
+        const solicitud = new AbortController();
+        carga = solicitud;
+        estado.textContent = 'Cargando partidas…';
         try {
-            const url = urlBase.replace('__ID__', obraId);
-            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
- 
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
- 
-            const partidas = await res.json();
- 
-            msgCargando.classList.add('hidden');
- 
-            if (!partidas.length) {
-                msgSinDatos.classList.remove('hidden');
-                return;
+            const url = obra.dataset.partidasUrl.replace('__ID__', obraId);
+            const respuesta = await fetch(url, { headers: { Accept: 'application/json' }, signal: solicitud.signal });
+            if (!respuesta.ok) throw new Error('No se pudieron cargar las partidas.');
+            const items = await respuesta.json();
+            if (solicitud.signal.aborted || obra.value !== obraId) return;
+
+            for (const item of items) {
+                const grupo = item.partida || 'General';
+                if (!conceptosPorPartida.has(grupo)) conceptosPorPartida.set(grupo, []);
+                conceptosPorPartida.get(grupo).push(item);
             }
- 
-            // Agrupamos por partida para el optgroup
-            const grupos = {};
-            partidas.forEach(p => {
-                if (!grupos[p.partida]) grupos[p.partida] = [];
-                grupos[p.partida].push(p);
-            });
- 
-            Object.entries(grupos).forEach(([grupo, items]) => {
-                const og = document.createElement('optgroup');
-                og.label = grupo;
- 
-                items.forEach(p => {
-                    const opt = document.createElement('option');
-                    opt.value = p.id;
-                    opt.dataset.disponible = p.disponible;
-                    opt.dataset.source = p.source || 'planeacion';
- 
-                    const disponibleStr = formatMonto(p.disponible);
-                    const topeStr       = formatMonto(p.tope);
-                    const agotado       = p.disponible <= 0;
- 
-                    opt.textContent = `${p.concepto} | Disponible: ${disponibleStr} / Tope: ${topeStr}${agotado ? ' ⚠️ AGOTADO' : ''}`;
-                    opt.disabled    = false; // dejamos seleccionar aunque esté agotado, el bloqueo es al autorizar
- 
-                    og.appendChild(opt);
-                });
- 
-                partidaSelect.appendChild(og);
-            });
- 
-            // Si venía un valor previo (old input), restaurarlo
-            const oldPlaneacionVal = '{{ old('planeacion_gasto_id') }}';
-            const oldCivilVal = '{{ old('civil_partida_id') }}';
-            if (oldPlaneacionVal) {
-                partidaSelect.value = oldPlaneacionVal;
-                hiddenPartida.value = oldPlaneacionVal;
-            } else if (oldCivilVal) {
-                partidaSelect.value = oldCivilVal;
-                if (hiddenCivilPartida) hiddenCivilPartida.value = oldCivilVal;
+            for (const [grupo, conceptos] of conceptosPorPartida) {
+                partida.add(new Option(grupo, grupo));
+                if (seleccion && conceptos.some(item => String(item.id) === seleccion)) partida.value = grupo;
             }
- 
-        } catch (e) {
-            msgCargando.classList.add('hidden');
-            console.error('Error cargando partidas:', e);
+            partida.disabled = conceptosPorPartida.size === 0;
+            mostrarConceptos(seleccion);
+            if (partida.disabled) estado.textContent = 'Esta obra aún no tiene conceptos de Planeación.';
+        } catch {
+            if (!solicitud.signal.aborted) estado.textContent = 'No se pudieron cargar las partidas de esta obra.';
         }
     }
- 
-    // Partidas deshabilitadas temporalmente: el flujo de OC desde obra civil carga SCM aprobadas.
-    const cargarPartidasHabilitado = false;
 
-    // Al cambiar la obra
-    obraSelect.addEventListener('change', function () {
-        const obraId = this.value;
-        if (obraId && centroCostoSelect) {
-            centroCostoSelect.value = '';
-        }
-
-        if (!cargarPartidasHabilitado) {
-            partidasWrapper.classList.add('hidden');
-            limpiarPartidas();
-            return;
-        }
- 
-        if (!obraId) {
-            partidasWrapper.classList.add('hidden');
-            limpiarPartidas();
-            return;
-        }
- 
-        cargarPartidas(obraId);
+    obra.addEventListener('change', () => {
+        if (obra.value && centroCosto) centroCosto.value = '';
+        cargarPartidas();
     });
- 
-    // Al cambiar la partida seleccionada
-    partidaSelect.addEventListener('change', function () {
-        const selectedOption = this.selectedOptions?.[0];
-        const source = selectedOption?.dataset?.source || 'planeacion';
-
-        hiddenPartida.value = source === 'planeacion' ? (this.value || '') : '';
-        if (hiddenCivilPartida) {
-            hiddenCivilPartida.value = source === 'civil' ? (this.value || '') : '';
+    partida.addEventListener('change', () => mostrarConceptos());
+    concepto.addEventListener('change', actualizarConcepto);
+    centroCosto?.addEventListener('change', () => {
+        if (centroCosto.value) {
+            obra.value = '';
+            cargarPartidas();
         }
     });
-
-    centroCostoSelect?.addEventListener('change', function () {
-        if (!this.value) return;
-        obraSelect.value = '';
-        partidasWrapper.classList.add('hidden');
-        limpiarPartidas();
-    });
- 
-    // Si al cargar la página ya hay una obra seleccionada (old input / edit)
-    if (cargarPartidasHabilitado && obraSelect.value) {
-        cargarPartidas(obraSelect.value);
+    for (const id of ['area_id', 'modalidad_entrega', 'huentitan_origen_compra']) {
+        document.getElementById(id)?.addEventListener('change', () => {
+            queueMicrotask(() => { if (!obra.value) cargarPartidas(); });
+        });
     }
+    cargarPartidas(destino.value);
 })();
 </script>
 

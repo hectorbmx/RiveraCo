@@ -11,6 +11,9 @@
     $cantidad = $gasto->cantidad ?? 0;
     $tope     = (float) ($gasto->monto_programado ?? $gasto->importe ?? $gasto->total ?? 0);
     $gastadoReal = (float) ($gastadoReposicionPorPartida[$gasto->id] ?? 0);
+    $compras = $gastosPorPartida->get($gasto->id);
+    $comprasAutorizadas = $compras['gastado'] ?? 0;
+    $saldoTrasCompras = $compras['disponible'] ?? $tope;
     $totalProgramadoGuardado = 0;
 
     for ($semana = 1; $semana <= $semanas; $semana++) {
@@ -84,6 +87,22 @@
     <td class="p-3 border text-right font-bold text-green-600" id="diff_{{ $id_campo }}">
         $0.00
     </td>
+
+    <td class="p-3 border text-right whitespace-nowrap tabular-nums">
+        @if ($compras)
+            <details>
+                <summary class="cursor-pointer font-semibold text-[#0B265A]">${{ number_format($comprasAutorizadas, 2) }}</summary>
+                <ul class="mt-1 space-y-1 text-slate-600">
+                    @foreach ($compras['ordenes'] as $orden)
+                        <li>{{ $orden->folio }} · ${{ number_format($orden->importePlaneacionMxn(), 2) }}</li>
+                    @endforeach
+                </ul>
+            </details>
+        @else
+            $0.00
+        @endif
+    </td>
+    <td class="p-3 border text-right whitespace-nowrap tabular-nums">${{ number_format($saldoTrasCompras, 2) }}</td>
 
     {{-- Inputs por semana --}}
     @for($i = 1; $i <= $semanas; $i++)
