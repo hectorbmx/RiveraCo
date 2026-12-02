@@ -22,6 +22,7 @@ class ObraRequisicion extends Model
 
     protected $fillable = [
         'obra_id',
+        'planeacion_gasto_id',
         'empresa_requisicion_tipo_id',
         'obra_requisicion_folio_id',
         'folio',
@@ -61,6 +62,11 @@ class ObraRequisicion extends Model
     public function obra()
     {
         return $this->belongsTo(Obra::class);
+    }
+
+    public function partidaPresupuestal()
+    {
+        return $this->belongsTo(ObraPlaneacionGasto::class, 'planeacion_gasto_id');
     }
 
     public function tipo()

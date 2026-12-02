@@ -68,6 +68,7 @@
                     id="obra_id"
                     class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-400"
                     data-partidas-url="{{ route('ordenes_compra.partidas_obra', ['obra_id' => '__ID__']) }}"
+                    data-requisiciones-url="{{ route('ordenes_compra.requisiciones_obra', ['obra' => '__ID__']) }}"
                     data-material-requests-url="{{ route('ordenes_compra.solicitudes_material_obra', ['obra' => '__ID__']) }}"
                     data-search-url="{{ route('ordenes_compra.obras.buscar') }}"
                 >
@@ -95,6 +96,17 @@
                     <div id="obra_resultados" class="max-h-56 overflow-auto"></div>
                 </div>
                 @error('obra_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            </div>
+
+            <div id="requisicion_compra_wrapper" class="hidden md:col-span-2">
+                <label for="obra_requisicion_id" class="block text-sm font-semibold text-slate-700">Requisición autorizada</label>
+                <select id="obra_requisicion_id" name="obra_requisicion_id" data-old="{{ old('obra_requisicion_id') }}"
+                        class="w-full rounded-md border-slate-300 text-sm" disabled>
+                    <option value="">Selecciona una requisición</option>
+                </select>
+                <p id="requisicion_compra_estado" role="status" class="mt-1 text-sm text-slate-600"></p>
+                <p id="requisicion_compra_partida" class="mt-1 text-sm font-semibold text-slate-700"></p>
+                <ul id="requisicion_compra_materiales" class="mt-1 list-inside list-disc text-sm text-slate-700"></ul>
             </div>
 
             <fieldset id="partidas_wrapper" class="hidden md:col-span-2 lg:col-span-4">
@@ -393,6 +405,20 @@ document.addEventListener('DOMContentLoaded', function () {
     const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
     let carga;
     let conceptosPorPartida = new Map();
+    let partidaHeredadaId = '';
+
+    window.addEventListener('requisicion-compra-partida', (event) => {
+        const anterior = partidaHeredadaId;
+        partidaHeredadaId = String(event.detail || '');
+        if (partidaHeredadaId) {
+            carga?.abort();
+            wrapper.classList.add('hidden');
+            concepto.disabled = true;
+            destino.value = partidaHeredadaId;
+        } else if (anterior) {
+            cargarPartidas();
+        }
+    });
 
     function mostrarConceptos(seleccion = '') {
         const opciones = conceptosPorPartida.get(partida.value) || [];
@@ -415,6 +441,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function cargarPartidas(seleccion = '') {
+        if (partidaHeredadaId) return;
         carga?.abort();
         partida.replaceChildren(new Option('Selecciona una partida', ''));
         partida.disabled = true;
@@ -466,6 +493,81 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
     cargarPartidas(destino.value);
+})();
+</script>
+
+<script>
+(function () {
+    const obra = document.getElementById('obra_id');
+    const selector = document.getElementById('obra_requisicion_id');
+    const wrapper = document.getElementById('requisicion_compra_wrapper');
+    const estado = document.getElementById('requisicion_compra_estado');
+    const partida = document.getElementById('requisicion_compra_partida');
+    const materiales = document.getElementById('requisicion_compra_materiales');
+    const entrega = document.getElementById('modalidad_entrega');
+    const almacen = document.getElementById('almacen_destino_id');
+    const area = document.getElementById('area_id');
+    const numero = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
+    let solicitud;
+    let requisiciones = [];
+
+    function mostrarRequisicion() {
+        const requisicion = requisiciones.find(item => String(item.id) === selector.value);
+        window.dispatchEvent(new CustomEvent('requisicion-compra-partida', { detail: requisicion?.partida_id }));
+        partida.textContent = requisicion?.partida
+            ? 'Partida presupuestal: ' + requisicion.partida
+            : (requisicion ? 'La requisición no tiene una partida presupuestal registrada.' : '');
+        materiales.replaceChildren();
+        if (!requisicion) return;
+
+        entrega.value = 'obra_directa';
+        entrega.dispatchEvent(new Event('change'));
+        if (requisicion.almacen_id && [...almacen.options].some(option => option.value === String(requisicion.almacen_id))) {
+            almacen.value = requisicion.almacen_id;
+        }
+        for (const item of requisicion.materiales) {
+            const linea = document.createElement('li');
+            linea.textContent = numero.format(item.cantidad) + ' ' + (item.unidad || '') + ' · ' + item.descripcion;
+            materiales.append(linea);
+        }
+    }
+
+    async function cargar(seleccion = '') {
+        solicitud?.abort();
+        requisiciones = [];
+        selector.replaceChildren(new Option('Selecciona una requisición', ''));
+        selector.disabled = true;
+        mostrarRequisicion();
+        const obraId = obra.disabled ? '' : obra.value;
+        wrapper.classList.toggle('hidden', !obraId);
+        if (!obraId) return;
+
+        const consulta = new AbortController();
+        solicitud = consulta;
+        estado.textContent = 'Cargando requisiciones…';
+        try {
+            const respuesta = await fetch(obra.dataset.requisicionesUrl.replace('__ID__', obraId), {
+                headers: { Accept: 'application/json' },
+                signal: consulta.signal,
+            });
+            if (!respuesta.ok) throw new Error();
+            const items = await respuesta.json();
+            if (consulta.signal.aborted || obra.value !== obraId || obra.disabled) return;
+            requisiciones = items;
+            for (const item of items) selector.add(new Option(item.folio, item.id));
+            if (items.some(item => String(item.id) === seleccion)) selector.value = seleccion;
+            selector.disabled = items.length === 0;
+            estado.textContent = items.length ? '' : 'No hay requisiciones con saldo pendiente de compra.';
+            mostrarRequisicion();
+        } catch {
+            if (!consulta.signal.aborted) estado.textContent = 'No se pudieron cargar las requisiciones.';
+        }
+    }
+
+    selector.addEventListener('change', mostrarRequisicion);
+    obra.addEventListener('change', () => cargar());
+    area.addEventListener('change', () => cargar(selector.value));
+    cargar(selector.dataset.old);
 })();
 </script>
 

@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\CompraRecepcionDirecta;
 use App\Models\OrdenCompra;
+use App\Models\Obra;
 use App\Services\Compras\CompraRecepcionDirectaService;
 use App\Services\Compras\CompraRequisicionSaldoService;
+use App\Services\Compras\CompraDesdeRequisicionService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\BuildsCompraRecepcionDirectaDatabase;
@@ -106,6 +110,64 @@ class CompraRecepcionDirectaRequisicionTest extends TestCase
         DB::table('obra_requisicion_detalles')->where('id', 1)->update(['cantidad_autorizada' => 3]);
         $this->expectException(ValidationException::class);
         DB::transaction(fn () => app(CompraRequisicionSaldoService::class)->validarVinculo(OrdenCompra::findOrFail(1), OrdenCompra::findOrFail(1)->detalles()->first()));
+    }
+
+    public function test_approved_requisition_imports_only_uncommitted_material_and_exposes_budget(): void
+    {
+        Schema::create('obra_planeacion_gastos', function (Blueprint $table) {
+            $table->id();
+            $table->string('partida');
+            $table->string('concepto');
+        });
+        (require base_path('database/migrations/2026_12_02_000200_add_planeacion_gasto_to_obra_requisiciones.php'))->up();
+        Schema::table('obra_requisiciones', fn (Blueprint $table) => $table->unsignedBigInteger('empresa_requisicion_tipo_id')->nullable());
+        Schema::table('obra_requisicion_detalles', fn (Blueprint $table) => $table->string('descripcion')->nullable());
+        Schema::table('ordenes_compra', function (Blueprint $table) {
+            foreach (['subtotal', 'iva', 'otros_impuestos', 'total'] as $field) {
+                $table->decimal($field, 12, 2)->default(0);
+            }
+        });
+        Schema::table('orden_compra_detalles', function (Blueprint $table) {
+            $table->string('legacy_prod_id')->nullable();
+            $table->string('notas')->nullable();
+            foreach (['iva', 'iva_importe_manual', 'otros_impuestos', 'retenciones'] as $field) {
+                $table->decimal($field, 12, 2)->nullable();
+            }
+        });
+        Schema::create('producto_proveedor', function (Blueprint $table) {
+            $table->unsignedBigInteger('producto_id');
+            $table->unsignedBigInteger('proveedor_id');
+            $table->string('moneda');
+            $table->boolean('activo');
+            $table->decimal('precio_lista', 12, 4);
+        });
+
+        DB::table('obra_planeacion_gastos')->insert(['id' => 3, 'partida' => 'Acero', 'concepto' => 'Refuerzo']);
+        DB::table('obra_requisiciones')->where('id', 1)->update(['folio' => 'REQ-1', 'planeacion_gasto_id' => 3]);
+        DB::table('obra_requisicion_detalles')->where('id', 1)->update(['cantidad_surtida' => 2, 'descripcion' => 'Varilla']);
+        DB::table('orden_compra_detalles')->where('id', 1)->update(['cantidad' => 5, 'cantidad_recibida' => 2]);
+        DB::table('producto_proveedor')->insert(['producto_id' => 1, 'proveedor_id' => 2, 'moneda' => 'MXN', 'activo' => true, 'precio_lista' => 50]);
+
+        $service = app(CompraDesdeRequisicionService::class);
+        $obra = Obra::findOrFail(41);
+        $opcion = $service->opciones($obra)->sole();
+        $this->assertSame(3, $opcion['partida_id']);
+        $this->assertSame('Acero · Refuerzo', $opcion['partida']);
+        $this->assertSame(5.0, $opcion['materiales']->sole()['cantidad']);
+
+        $orden = OrdenCompra::findOrFail(1)->replicate();
+        $orden->folio = 'OC-IMPORTADA';
+        $orden->proveedor_id = 2;
+        $orden->estado = 'BORRADOR';
+        $orden->save();
+        DB::transaction(fn () => $service->cargar($orden, $service->bloquear(41, 1)));
+
+        $partida = $orden->detalles()->sole();
+        $this->assertSame(1, $partida->obra_requisicion_detalle_id);
+        $this->assertSame('5.000', $partida->cantidad);
+        $this->assertSame('50.0000', $partida->precio_unitario);
+        $this->assertEquals(250, $orden->fresh()->subtotal);
+        $this->assertTrue($service->opciones($obra)->isEmpty());
     }
 
     private function supplied(): float { return (float) DB::table('obra_requisicion_detalles')->where('id', 1)->value('cantidad_surtida'); }

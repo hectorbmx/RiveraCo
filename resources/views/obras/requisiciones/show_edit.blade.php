@@ -145,6 +145,7 @@
                     @endif
                 </div>
                 <div>
+                    @include('obras.requisiciones._partida_presupuestal')
                     <label for="observaciones" class="block text-sm font-semibold text-slate-700">Observaciones</label>
                     @if($editable)
                         <textarea id="observaciones"

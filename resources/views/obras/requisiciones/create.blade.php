@@ -76,6 +76,7 @@
             </div>
 
             <div>
+                @include('obras.requisiciones._partida_presupuestal', ['editable' => true])
                 <label for="fecha_requerida" class="block text-sm font-semibold text-slate-700">Fecha requerida</label>
                 <input id="fecha_requerida"
                        type="date"

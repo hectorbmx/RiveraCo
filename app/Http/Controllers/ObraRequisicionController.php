@@ -11,6 +11,7 @@ use App\Models\InventarioStock;
 use App\Models\Maquina;
 use App\Models\Obra;
 use App\Models\ObraRequisicion;
+use App\Models\ObraPlaneacionGasto;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\ObraRequisicionFolio;
 use App\Models\Vehiculo;
@@ -36,7 +37,10 @@ class ObraRequisicionController extends Controller
             ->get();
         [$maquinas, $vehiculos] = $this->catalogosEquipos();
 
-        return view('obras.requisiciones.create', compact('obra', 'tiposRequisicion', 'maquinas', 'vehiculos'));
+        return view('obras.requisiciones.create', [
+            'obra' => $obra, 'tiposRequisicion' => $tiposRequisicion, 'maquinas' => $maquinas, 'vehiculos' => $vehiculos,
+            'partidasPresupuestales' => $this->partidasPresupuestales($obra)->get(),
+        ]);
     }
 
     public function catalogo(Request $request, Obra $obra)
@@ -95,6 +99,11 @@ class ObraRequisicionController extends Controller
         $data = $request->validate([
             'tipo_requisicion_id' => ['required', 'integer', 'exists:empresa_requisicion_tipos,id'],
             'fecha_requerida' => ['nullable', 'date'],
+            'planeacion_gasto_id' => ['nullable', 'integer', function ($attribute, $value, $fail) use ($obra) {
+                if (!$this->partidasPresupuestales($obra)->whereKey($value)->exists()) {
+                    $fail('Selecciona una partida presupuestal de esta obra.');
+                }
+            }],
             'observaciones' => ['nullable', 'string', 'max:5000'],
             'selected_items' => ['nullable', 'array'],
             'selected_items.*' => ['integer'],
@@ -211,6 +220,7 @@ class ObraRequisicionController extends Controller
                 'estado' => ObraRequisicion::ESTADO_PENDIENTE_REVISION,
                 'fecha_solicitud' => now('America/Mexico_City')->toDateString(),
                 'fecha_requerida' => $data['fecha_requerida'] ?? null,
+                'planeacion_gasto_id' => $data['planeacion_gasto_id'] ?? null,
                 'solicitado_por' => auth()->id(),
                 'solicitado_at' => now(),
                 'observaciones' => $data['observaciones'] ?? null,
@@ -239,7 +249,9 @@ class ObraRequisicionController extends Controller
         $catalogoItems = collect();
         [$maquinas, $vehiculos] = $this->catalogosEquipos();
 
-        return view('obras.requisiciones.show_edit', compact('obra', 'requisicion', 'modo', 'editable', 'catalogoItems', 'maquinas', 'vehiculos'));
+        return view('obras.requisiciones.show_edit', compact('obra', 'requisicion', 'modo', 'editable', 'catalogoItems', 'maquinas', 'vehiculos') + [
+            'partidasPresupuestales' => $partidasPresupuestales ?? collect(),
+        ]);
     }
 
     public function edit(Obra $obra, ObraRequisicion $requisicion)
@@ -248,9 +260,12 @@ class ObraRequisicionController extends Controller
         $modo = 'edit';
         $editable = $requisicion->estado === ObraRequisicion::ESTADO_PENDIENTE_REVISION;
         $catalogoItems = $this->catalogoDisponibleParaEditar($requisicion, $obra, $editable);
+        $partidasPresupuestales = $editable ? $this->partidasPresupuestales($obra)->get() : collect();
         [$maquinas, $vehiculos] = $this->catalogosEquipos();
 
-        return view('obras.requisiciones.show_edit', compact('obra', 'requisicion', 'modo', 'editable', 'catalogoItems', 'maquinas', 'vehiculos'));
+        return view('obras.requisiciones.show_edit', compact('obra', 'requisicion', 'modo', 'editable', 'catalogoItems', 'maquinas', 'vehiculos') + [
+            'partidasPresupuestales' => $partidasPresupuestales ?? collect(),
+        ]);
     }
 
     public function imprimir(Obra $obra, ObraRequisicion $requisicion)
@@ -303,6 +318,11 @@ class ObraRequisicionController extends Controller
 
         $data = $request->validate([
             'fecha_requerida' => ['nullable', 'date'],
+            'planeacion_gasto_id' => ['nullable', 'integer', function ($attribute, $value, $fail) use ($obra) {
+                if (!$this->partidasPresupuestales($obra)->whereKey($value)->exists()) {
+                    $fail('Selecciona una partida presupuestal de esta obra.');
+                }
+            }],
             'observaciones' => ['nullable', 'string', 'max:5000'],
             'detalles' => ['nullable', 'array'],
             'detalles.*.cantidad_solicitada' => ['required', 'numeric', 'min:0.001', 'max:999999.999'],
@@ -318,6 +338,7 @@ class ObraRequisicionController extends Controller
         DB::transaction(function () use ($data, $requisicion) {
             $requisicion->update([
                 'fecha_requerida' => $data['fecha_requerida'] ?? null,
+                'planeacion_gasto_id' => array_key_exists('planeacion_gasto_id', $data) ? $data['planeacion_gasto_id'] : $requisicion->planeacion_gasto_id,
                 'observaciones' => $data['observaciones'] ?? null,
             ]);
 
@@ -916,6 +937,11 @@ class ObraRequisicionController extends Controller
             ->where('obra_id', $obra->id)
             ->latest('id')
             ->get();
+    }
+
+    private function partidasPresupuestales(Obra $obra)
+    {
+        return ObraPlaneacionGasto::query()->paraObra($obra)->porSemana(0)->orderBy('partida')->orderBy('concepto');
     }
 
     private function requisicionDeObra(Obra $obra, ObraRequisicion $requisicion): ObraRequisicion

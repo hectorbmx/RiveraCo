@@ -1,5 +1,5 @@
 <div class="flex items-center justify-end gap-2">
-    <a href="{{ route('obras.requisiciones.imprimir', [$obra, $requisicion]) }}"
+    <a href="{{ route('obras.requisiciones.imprimir', [$obra, $requisicion]) }}" target="_blank" rel="noopener"
        title="Imprimir requisición" aria-label="Imprimir requisición {{ $requisicion->folio }}"
        class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-[#0B265A] transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

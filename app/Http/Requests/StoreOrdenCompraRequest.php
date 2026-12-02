@@ -25,6 +25,7 @@ class StoreOrdenCompraRequest extends FormRequest
         'centro_costo_id'      => ['nullable', 'integer', 'exists:centros_costo,id'],
         'planeacion_gasto_id'  => ['nullable', 'integer', 'exists:obra_planeacion_gastos,id'],
         'civil_partida_id'     => ['nullable', 'integer', 'exists:civil_partidas,id'],
+        'obra_requisicion_id'  => ['nullable', 'integer', 'exists:obra_requisiciones,id'],
         'obra_civil_material_request_id' => ['nullable', 'integer', 'exists:obra_civil_material_requests,id'],
         'obra_civil_material_request_items' => ['nullable', 'array'],
         'obra_civil_material_request_items.*.id' => ['required_with:obra_civil_material_request_items', 'integer', 'exists:obra_civil_material_request_items,id'],

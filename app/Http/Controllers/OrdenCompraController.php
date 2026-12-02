@@ -446,7 +446,18 @@ class OrdenCompraController extends Controller
                 ? (int) $request->mantenimiento_abastecimiento_id
                 : null;
             $oc->centro_costo_id = $request->centro_costo_id ? (int)$request->centro_costo_id : null;
-            $oc->planeacion_gasto_id = $this->partidaPlaneacionSeleccionada($oc, $request);
+            $requisicionCompra = null;
+            if ($request->filled('obra_requisicion_id')) {
+                foreach (['mantenimiento_abastecimiento_id', 'obra_civil_material_request_id', 'obra_civil_material_request_items', 'huentitan_orden_fabricacion_materiales', 'huentitan_salida_materiales'] as $otroOrigen) {
+                    if ($request->filled($otroOrigen)) {
+                        throw ValidationException::withMessages(['obra_requisicion_id' => 'Selecciona un solo origen para las partidas de la orden.']);
+                    }
+                }
+                $requisicionCompra = app(\App\Services\Compras\CompraDesdeRequisicionService::class)
+                    ->bloquear((int) $oc->obra_id, $request->integer('obra_requisicion_id'));
+            }
+            $oc->planeacion_gasto_id = $requisicionCompra?->planeacion_gasto_id
+                ?? $this->partidaPlaneacionSeleccionada($oc, $request);
 
             // nuevo
             $oc->area_id      = (int) $request->area_id;
@@ -480,10 +491,20 @@ class OrdenCompraController extends Controller
             $oc->otros_impuestos = 0;
             $oc->total = 0;
 
-            app(\App\Services\Compras\OrdenCompraEntregaService::class)->asignar($oc, $request->all());
-
+            $entrega = $request->all();
+            if ($requisicionCompra) {
+                $entrega['modalidad_entrega'] = OrdenCompra::ENTREGA_OBRA_DIRECTA;
+                $entrega['almacen_destino_id'] = $request->filled('almacen_destino_id')
+                    ? $request->integer('almacen_destino_id')
+                    : $requisicionCompra->tipo?->almacen_id;
+            }
+            app(\App\Services\Compras\OrdenCompraEntregaService::class)->asignar($oc, $entrega);
 
             $oc->save();
+
+            if ($requisicionCompra) {
+                app(\App\Services\Compras\CompraDesdeRequisicionService::class)->cargar($oc, $requisicionCompra);
+            }
 
             if ($oc->mantenimiento_abastecimiento_id) {
                 $solicitud = MantenimientoAbastecimiento::query()
@@ -737,7 +758,13 @@ public function edit($id)
             $oc->proveedor_id = $request->filled('proveedor_id') ? (int) $request->proveedor_id : null;
             $oc->obra_id      = $request->obra_id ? (int)$request->obra_id : null;
             $oc->centro_costo_id = $request->centro_costo_id ? (int)$request->centro_costo_id : null;
-            $oc->planeacion_gasto_id = $this->partidaPlaneacionSeleccionada($oc, $request);
+            $partidaHeredada = $oc->detalles()->whereHas('requisicionDetalle.requisicion', fn ($q) => $q->whereNotNull('planeacion_gasto_id'))->exists();
+            if ($partidaHeredada && $oc->isDirty('obra_id')) {
+                throw ValidationException::withMessages(['obra_id' => 'La obra debe coincidir con la requisición vinculada.']);
+            }
+            $oc->planeacion_gasto_id = $partidaHeredada
+                ? $oc->getOriginal('planeacion_gasto_id')
+                : $this->partidaPlaneacionSeleccionada($oc, $request);
 
             $oc->area_id      = (int) $request->area_id;
             $oc->es_caja_chica = $esCajaChica;
@@ -868,6 +895,10 @@ public function autorizar(Request $request, $id, OrdenCompraNotificationService 
 
     if ($oc->detalles()->count() === 0) {
         return back()->with('error', 'No puedes autorizar una orden sin detalles.');
+    }
+
+    if ($oc->detalles()->whereNotNull('obra_requisicion_detalle_id')->where('precio_unitario', '<=', 0)->exists()) {
+        return back()->with('error', 'Captura el precio de las partidas de requisición antes de autorizar la orden.');
     }
 
     $partidasSinVinculo = $oc->detalles()
@@ -2948,6 +2979,13 @@ private function attachHuentitanSalidaMaterialesToOrder(array $selectedItems, Or
 
     OrdenCompraTotalesService::recalcular($orden);
 }
+public function requisicionesAutorizadasPorObra(Obra $obra, \App\Services\Compras\CompraDesdeRequisicionService $service)
+{
+    $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
+
+    return response()->json($service->opciones($obra));
+}
+
 public function solicitudesMaterialAprobadasPorObra(Obra $obra, ObraCivilMaterialRequestOrderService $materialRequestOrderService)
 {
     $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
