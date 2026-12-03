@@ -725,7 +725,8 @@ public function edit($id)
     );
 
     $almacenesEntrega = \App\Models\Almacen::where('activo', true)->orderBy('nombre')->get();
-    $partidasRequisicion = \App\Models\ObraRequisicionDetalle::with('requisicion')
+    $requisicionOrigen = $oc->solicitudCompraRequisicion?->requisicion;
+    $partidasRequisicion = $requisicionOrigen ? collect() : \App\Models\ObraRequisicionDetalle::with('requisicion')
         ->where('item_type', 'producto')->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida')
         ->whereHas('requisicion', fn ($q) => $q->where('obra_id', $oc->obra_id)
             ->whereIn('estado', \App\Services\Compras\CompraRequisicionSaldoService::ESTADOS_SURTIBLES)
@@ -750,6 +751,7 @@ public function edit($id)
         'tiposRetencion',
         'almacenesEntrega',
         'partidasRequisicion',
+        'requisicionOrigen',
         'recepcionesDirectas',
         'entregaBloqueada'
     ));

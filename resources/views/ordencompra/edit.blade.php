@@ -430,7 +430,21 @@
     <form method="POST" action="{{ route('ordenes_compra.detalles.store',$oc->id) }}"
           class="grid grid-cols-1 md:grid-cols-12 gap-2 mb-4" data-loading-form data-loading-message="Agregando producto a la orden...">
         @csrf
-        @if($oc->modalidad_entrega === \App\Models\OrdenCompra::ENTREGA_OBRA_DIRECTA)
+        @if($errors->hasAny(['fuente_material', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas']))
+            <ul role="alert" class="md:col-span-12 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                @foreach($errors->getMessages() as $campo => $mensajes)
+                    @if(in_array($campo, ['fuente_material', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas'], true))
+                        @foreach($mensajes as $mensaje)<li>{{ $mensaje }}</li>@endforeach
+                    @endif
+                @endforeach
+            </ul>
+        @endif
+        @if($requisicionOrigen)
+            <div class="md:col-span-12">
+                <span class="text-sm text-slate-500">Requisición de origen</span>
+                <div class="font-semibold text-[#0B265A]">{{ $requisicionOrigen->folio }}</div>
+            </div>
+        @elseif($oc->modalidad_entrega === \App\Models\OrdenCompra::ENTREGA_OBRA_DIRECTA && $partidasRequisicion->isNotEmpty())
         <div class="md:col-span-12">
             <label for="requisicion_partida" class="block text-sm">Partida de requisición (opcional)</label>
             <select id="requisicion_partida" name="obra_requisicion_detalle_id" class="w-full border p-2 rounded">
@@ -445,13 +459,24 @@
         </div>
         @endif
         
+        @if($esObraCivil)
+            <div class="md:col-span-12">
+                <label for="fuente_material" class="block text-sm font-semibold text-[#0B265A]">Origen del material</label>
+                <select id="fuente_material" name="fuente_material" class="w-full rounded border p-2 md:w-auto">
+                    <option value="explosion" @selected(old('fuente_material', 'explosion') === 'explosion')>Explosión de insumos de esta obra</option>
+                    <option value="catalogo" @selected(old('fuente_material') === 'catalogo')>Catálogo de inventario</option>
+                </select>
+                <p id="fuente_material_error" role="alert" class="mt-1 hidden text-sm text-red-700"></p>
+            </div>
+        @endif
+
   <!-- <input id="descProducto" name="descripcion"class="border p-2 col-span-2" placeholder="Descripción / buscar producto..."  autocomplete="off"> -->
    <div class="col-span-2">
         <div class="relative">
         <input id="descProducto" name="descripcion" class="w-full border p-2 rounded" placeholder="{{ $esObraCivil ? 'Descripcion / buscar insumo de la explosion...' : 'Descripcion / buscar producto...' }}" autocomplete="off">
         <div id="sugerenciasProductos" class="absolute left-0 top-full z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow hidden max-h-60 overflow-auto"></div>
         </div>
-        <span class="text-[10px] text-slate-400 block mt-1 ml-1 uppercase font-bold">{{ $esObraCivil ? 'Insumo de explosion' : 'Descripcion del producto' }}</span>
+        <label for="descProducto" class="text-[10px] text-slate-400 block mt-1 ml-1 uppercase font-bold">Material</label>
         
         <div id="producto_meta" class="text-[11px] text-slate-400 mt-1 ml-1 leading-tight"></div>
     </div>
@@ -526,13 +551,13 @@
 </div>
 
     <div class="md:col-span-2">
-        <input name="notas" type="text" maxlength="255" placeholder="Notas del detalle" class="w-full border p-2 rounded">
-        <span class="text-[10px] text-slate-400 block mt-1 ml-1 uppercase font-bold">Notas</span>
+        <input name="notas" type="text" maxlength="255" value="{{ old('notas') }}" placeholder="{{ $requisicionOrigen ? 'Motivo del adicional' : 'Notas del detalle' }}" class="w-full border p-2 rounded" @required($requisicionOrigen !== null)>
+        <span class="text-[10px] text-slate-400 block mt-1 ml-1 uppercase font-bold">{{ $requisicionOrigen ? 'Motivo' : 'Notas' }}</span>
     </div>
 
         <div class="flex flex-col">
         <button class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition-colors">
-            Agregar
+            {{ $requisicionOrigen ? 'Agregar adicional' : 'Agregar' }}
         </button>
         <span class="text-[10px] text-transparent mt-1 ml-1 select-none">-</span> <!-- Espaciador para alinear -->
     </div>
@@ -594,6 +619,9 @@
     <tr>
         <td class="p-2 text-center">
             <div>{{ $d->descripcion }}</div>
+            @if($requisicionOrigen && !$d->obra_requisicion_detalle_id && ($d->obra_civil_insumo_id || $d->producto_id))
+                <div class="text-xs text-slate-500">Adicional de Compras · {{ $d->obra_civil_insumo_id ? 'Explosión de insumos' : 'Catálogo de inventario' }}</div>
+            @endif
 
             @if($d->producto)
                 <div class="mt-1 text-[11px] text-slate-400">
@@ -1092,6 +1120,7 @@
 
     document.querySelectorAll('form[data-loading-form]').forEach((form) => {
         form.addEventListener('submit', (e) => {
+            if (e.defaultPrevented) return;
             if (monedaSelect && tcInput && monedaSelect.value !== 'MXN' && form.id === 'formEncabezadoOc') {
                 const val = parseFloat(tcInput.value);
                 if (isNaN(val) || val <= 0) {
@@ -1116,7 +1145,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const input = document.getElementById('descProducto');
     const box   = document.getElementById('sugerenciasProductos');
 
-    const esObraCivil = @json($esObraCivil);
+    const fuenteMaterial = document.getElementById('fuente_material');
+    const fuenteError = document.getElementById('fuente_material_error');
     const urlProductos = "{{ route('productos.buscar') }}";
     const urlInsumosObra = "{{ route('ordenes_compra.insumos_obra.buscar', $oc->id) }}";
 
@@ -1138,6 +1168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let timer = null;
+    let versionBusqueda = 0;
 
     function limpiarSeleccion() {
         if (productoId) productoId.value = '';
@@ -1145,6 +1176,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (obraCivilInsumoId) obraCivilInsumoId.value = '';
         if (legacyId) legacyId.value = '';
         if (meta) meta.innerText = '';
+        if (fuenteError) fuenteError.classList.add('hidden');
+        unidad?.querySelector('[data-unidad-material]')?.remove();
         if (precioInput) precioInput.value = '';
         if (cantidadInput) cantidadInput.classList.remove('border-amber-500', 'bg-amber-50');
         if (cantidadDisponible) {
@@ -1178,7 +1211,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     function actualizarCantidadCivilDisponible() {
-        if (!esObraCivil || !cantidadDisponible || !obraCivilInsumoId?.value) {
+        if (!cantidadDisponible || !obraCivilInsumoId?.value) {
             return;
         }
 
@@ -1191,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function validarCantidadCivilDisponible() {
-        if (!esObraCivil || !cantidadInput || !cantidadAlerta || !obraCivilInsumoId?.value) {
+        if (!cantidadInput || !cantidadAlerta || !obraCivilInsumoId?.value) {
             return;
         }
 
@@ -1211,24 +1244,53 @@ document.addEventListener('DOMContentLoaded', () => {
         cantidadAlerta.innerText = '';
     }
 
+    function actualizarFuente() {
+        const explosion = fuenteMaterial?.value === 'explosion';
+        input.placeholder = explosion ? 'Buscar insumo por nombre o código' : 'Buscar producto por nombre o SKU';
+    }
+
+    if (fuenteMaterial) {
+        actualizarFuente();
+        fuenteMaterial.addEventListener('change', () => {
+            clearTimeout(timer);
+            versionBusqueda++;
+            limpiarSeleccion();
+            input.value = '';
+            if (unidad) unidad.value = '';
+            if (cantidadInput) cantidadInput.value = '';
+            box.classList.add('hidden');
+            box.replaceChildren();
+            actualizarFuente();
+            input.focus();
+        });
+        fuenteMaterial.form.addEventListener('submit', (event) => {
+            const seleccionado = fuenteMaterial.value === 'explosion' ? obraCivilInsumoId?.value : productoId?.value;
+            if (seleccionado) return;
+            event.preventDefault();
+            fuenteError.textContent = 'Elige un material de los resultados para agregarlo.';
+            fuenteError.classList.remove('hidden');
+            input.focus();
+        }, true);
+    }
+
     input.addEventListener('input', () => {
         clearTimeout(timer);
+        const version = ++versionBusqueda;
+        const explosion = fuenteMaterial?.value === 'explosion';
+        limpiarSeleccion();
+        box.classList.add('hidden');
+        box.replaceChildren();
 
         const q = input.value.trim();
 
-        if (q.length < 2) {
-            box.classList.add('hidden');
-            box.innerHTML = '';
-            limpiarSeleccion();
-            return;
-        }
+        if (q.length < 2) return;
 
         timer = setTimeout(async () => {
             try {
-                const urlBusqueda = esObraCivil ? urlInsumosObra : urlProductos;
+                const urlBusqueda = explosion ? urlInsumosObra : urlProductos;
                 const params = new URLSearchParams({ q });
 
-                if (!esObraCivil && proveedor?.value) {
+                if (!explosion && proveedor?.value) {
                     params.set('proveedor_id', proveedor.value);
                 }
 
@@ -1242,6 +1304,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!res.ok) throw new Error('Error en la respuesta del servidor');
 
                 const data = await res.json();
+                if (version !== versionBusqueda) return;
 
                 if (!data.length) {
                     box.classList.add('hidden');
@@ -1253,13 +1316,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     const precio = p.ultimo_precio !== null && p.ultimo_precio !== undefined && p.ultimo_precio !== ''
                         ? Number(p.ultimo_precio).toFixed(4)
                         : '';
-                    const metaLinea = esObraCivil
+                    const metaLinea = explosion
                         ? `Codigo: ${escapeHtml(p.sku ?? '-')} - Unidad: ${escapeHtml(p.unidad ?? '-')} - P.U.: ${precio ? Number(precio).toFixed(2) : '-'}`
                         : `SKU: ${escapeHtml(p.sku ?? '-')} - Unidad: ${escapeHtml(p.unidad ?? '-')}${precio ? ` - Ultimo precio: ${Number(precio).toFixed(2)} ${escapeHtml(p.moneda_precio ?? '')}` : ''}`;
 
-                    const extra = esObraCivil && p.descripcion
-                        ? `<div class="text-xs text-slate-400">${escapeHtml(p.descripcion)}</div>`
-                        : (p.descripcion ? `<div class="text-xs text-slate-400">${escapeHtml(p.descripcion)}</div>` : '');
+                    const extra = p.descripcion && p.descripcion !== p.nombre
+                        ? `<div class="text-xs text-slate-400">${escapeHtml(p.descripcion)}</div>` : '';
 
                     return `
                     <div class="px-3 py-2 hover:bg-slate-100 cursor-pointer border-b border-slate-50 last:border-0"
@@ -1287,7 +1349,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 box.querySelectorAll('[data-id]').forEach(item => {
                     item.addEventListener('click', () => {
-                        if (esObraCivil) {
+                        if (explosion) {
                             if (obraCivilInsumoId) obraCivilInsumoId.value = item.dataset.insumoId || item.dataset.id || '';
                             if (civilConceptId) civilConceptId.value = '';
                             if (productoId) productoId.value = '';
@@ -1299,7 +1361,16 @@ document.addEventListener('DOMContentLoaded', () => {
                             if (legacyId) legacyId.value = item.dataset.legacy || '';
                         }
 
-                        if (unidad) unidad.value = item.dataset.unidad || '';
+                        if (unidad) {
+                            const codigoUnidad = (item.dataset.unidad || '').trim().toUpperCase();
+                            unidad.querySelector('[data-unidad-material]')?.remove();
+                            if (codigoUnidad && !Array.from(unidad.options).some(option => option.value === codigoUnidad)) {
+                                const opcion = new Option(codigoUnidad, codigoUnidad);
+                                opcion.dataset.unidadMaterial = '';
+                                unidad.add(opcion);
+                            }
+                            unidad.value = codigoUnidad;
+                        }
                         if (precioInput) precioInput.value = item.dataset.precio !== '' ? Number(item.dataset.precio).toFixed(4) : '';
                         if (cantidadInput) {
                             cantidadInput.dataset.cantidadDisponible = item.dataset.cantidadDisponible || '0';
@@ -1314,7 +1385,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             const clave = item.dataset.sku || '-';
                             const descripcion = item.dataset.descripcion || '';
                             const precio = item.dataset.precio !== '' ? ` - P.U.: ${Number(item.dataset.precio).toFixed(2)} ${item.dataset.moneda || ''}` : '';
-                            meta.innerText = esObraCivil
+                            meta.innerText = explosion
                                 ? `Codigo: ${clave}${descripcion ? ' - ' + descripcion : ''}${precio}`
                                 : (descripcion ? `SKU: ${clave} - ${descripcion}${precio}` : `SKU: ${clave}${precio}`);
                         }
@@ -1325,7 +1396,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
             } catch (error) {
-                console.error(esObraCivil ? 'Error en el fetch de insumos de obra:' : 'Error en el fetch de productos:', error);
+                console.error(explosion ? 'Error en el fetch de insumos de obra:' : 'Error en el fetch de productos:', error);
             }
         }, 300);
     });

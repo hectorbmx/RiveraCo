@@ -36,6 +36,17 @@ class OrdenCompraDetalleController extends Controller
         if (in_array($oc->estado_normalizado, ['autorizada', 'verificada', 'cancelada'], true)) {
             return back()->with('error', 'No puedes modificar una orden autorizada, verificada o cancelada.');
         }
+        $fuente = $request->input('fuente_material');
+        if ($fuente) {
+            $request->validate(match ($fuente) {
+                'explosion' => ['obra_civil_insumo_id' => ['required'], 'producto_id' => ['prohibited']],
+                'catalogo' => ['producto_id' => ['required'], 'obra_civil_insumo_id' => ['prohibited']],
+            } + ['civil_concept_id' => ['prohibited'], 'unidad' => ['required']], [], ['obra_civil_insumo_id' => 'insumo de la explosión', 'producto_id' => 'producto del catálogo']);
+        }
+        if ($oc->solicitud_compra_requisicion_id && !$request->filled('obra_requisicion_detalle_id')) {
+            $request->validate(['notas' => ['required']], [], ['notas' => 'motivo del material adicional']);
+        }
+
         $cantidad = (float) $request->cantidad;
         $precio = (float) $request->precio_unitario;
         $importes = $this->calcularImportesPartida($request, $cantidad, $precio);
@@ -87,7 +98,13 @@ class OrdenCompraDetalleController extends Controller
         $detalle->obra_civil_insumo_id = $obraCivilInsumo?->id;
         $detalle->legacy_prod_id = ($civilConcept || $obraCivilInsumo) ? null : $request->legacy_prod_id;
         $detalle->descripcion = $request->descripcion;
-        $detalle->unidad = $request->unidad;
+        $unidadInsumo = $fuente === 'explosion' ? UnidadMedidaCatalogo::normalizar($obraCivilInsumo->unidad) : null;
+        if ($unidadInsumo && UnidadMedidaCatalogo::equivalente($unidadInsumo) !== UnidadMedidaCatalogo::equivalente($request->unidad)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'unidad' => 'Captura el insumo en la unidad de la explosión: '.$unidadInsumo.'.',
+            ]);
+        }
+        $detalle->unidad = $unidadInsumo ?: $request->unidad;
         $detalle->cantidad = $cantidad;
         $detalle->precio_unitario = $precio;
         $detalle->descuento_porcentaje = $descuentoPorcentaje;

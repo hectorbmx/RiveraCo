@@ -6,6 +6,7 @@ use App\Http\Controllers\ObraCivilController;
 use App\Http\Controllers\ObraRequisicionController;
 use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\OrdenCompraDetalleController;
+use App\Http\Requests\StoreOrdenCompraDetalleRequest;
 use App\Http\Requests\UpdateOrdenCompraDetalleRequest;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
@@ -44,6 +45,12 @@ class ObraCivilRequisicionTest extends TestCase
                 $table->string($field)->nullable();
             }
         });
+        Schema::create('areas', function (Blueprint $table) {
+            $table->id();
+            $table->string('nombre');
+            $table->string('codigo');
+        });
+        DB::table('areas')->insert(['id' => 1, 'nombre' => 'Pilas', 'codigo' => 'PILAS']);
         Schema::create('empresa_requisicion_tipos', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('almacen_id');
@@ -86,6 +93,7 @@ class ObraCivilRequisicionTest extends TestCase
         });
         Schema::table('orden_compra_detalles', function (Blueprint $table) {
             $table->unsignedBigInteger('civil_concept_id')->nullable();
+            $table->json('civil_concept_snapshot')->nullable();
             $table->foreignId('obra_civil_insumo_id')->nullable()->constrained('obra_civil_insumos');
             $table->json('obra_civil_insumo_snapshot')->nullable();
             $table->string('legacy_prod_id')->nullable();
@@ -155,6 +163,24 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame('BORRADOR', $orden->fresh()->estado);
         $this->assertStringContainsString('Captura el precio', session('error'));
 
+        $capturaCompra = app(OrdenCompraDetalleController::class);
+        $capturaCompra->store(StoreOrdenCompraDetalleRequest::create('/', 'POST', [
+            'fuente_material' => 'explosion', 'obra_civil_insumo_id' => $insumo->id,
+            'descripcion' => $insumo->concepto, 'unidad' => 'PZA', 'cantidad' => 3,
+            'precio_unitario' => 50, 'notas' => 'Merma de obra',
+        ]), $orden->id);
+        $capturaCompra->store(StoreOrdenCompraDetalleRequest::create('/', 'POST', [
+            'fuente_material' => 'catalogo', 'producto_id' => 1,
+            'descripcion' => 'Producto del almacen', 'unidad' => 'PZA', 'cantidad' => 4,
+            'precio_unitario' => 80, 'notas' => 'Material complementario',
+        ]), $orden->id);
+        $adicionalCivil = $orden->detalles()->whereNull('obra_requisicion_detalle_id')->where('obra_civil_insumo_id', $insumo->id)->sole();
+        $adicionalCatalogo = $orden->detalles()->where('notas', 'Material complementario')->sole();
+        $this->assertNull($adicionalCivil->producto_id);
+        $this->assertNull($adicionalCatalogo->obra_requisicion_detalle_id);
+        $this->assertSame(1, $adicionalCatalogo->producto_id);
+        $this->assertSame('2.000', $detalle->fresh()->cantidad);
+
         $detalle->update(['precio_unitario' => 50, 'importe' => 100]);
         $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, $notificaciones);
         $this->assertSame('AUTORIZADA', $orden->fresh()->estado, (string) session('error'));
@@ -173,12 +199,16 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertDatabaseCount('inventario_movimientos', 0);
 
         $reciboMixto = $this->receiptInput(1);
+        $reciboMixto['partidas'][0]['orden_compra_detalle_id'] = $adicionalCatalogo->id;
         $reciboMixto['partidas'][] = $recibo['partidas'][0];
+        $reciboMixto['partidas'][] = ['orden_compra_detalle_id' => $adicionalCivil->id, 'cantidad_recibida' => 3];
         $recepcionMixta = $recepciones->confirmar($orden, $reciboMixto, $buyer);
         $this->assertSame('2.000', $partida->fresh()->cantidad_surtida);
         $this->assertSame('2.000', $detalle->fresh()->cantidad_recibida);
         $this->assertSame('surtida', $partida->fresh()->estado);
-        $this->assertSame(2, $recepcionMixta->detalles()->count());
+        $this->assertSame(3, $recepcionMixta->detalles()->count());
+        $this->assertSame('3.000', $adicionalCivil->fresh()->cantidad_recibida);
+        $this->assertSame('1.000', $adicionalCatalogo->fresh()->cantidad_recibida);
         $this->assertDatabaseCount('inventario_movimientos', 2);
 
         $reversion = app(CompraRecepcionDirectaReversionService::class);
@@ -188,6 +218,8 @@ class ObraCivilRequisicionTest extends TestCase
         $reversion->revertir($recepcionMixta, $buyer, 'Correccion de recepcion mixta');
         $this->assertSame('0.000', $partida->fresh()->cantidad_surtida);
         $this->assertSame('0.000', $detalle->fresh()->cantidad_recibida);
+        $this->assertSame('0.000', $adicionalCivil->fresh()->cantidad_recibida);
+        $this->assertSame('0.000', $adicionalCatalogo->fresh()->cantidad_recibida);
         $this->assertDatabaseCount('inventario_movimientos', 4);
     }
 

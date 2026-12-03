@@ -49,10 +49,10 @@ class CompraRecepcionDirectaValidacionService
                 $this->error($campo.'.cantidad_recibida', 'La cantidad recibida excede el saldo pendiente de la OC.');
             }
 
-            if ($detalle->esInsumoCivilRequisitado()) {
+            if ($detalle->esInsumoCivil()) {
                 $unidad = UnidadMedidaCatalogo::normalizar($detalle->unidad);
                 if (!$unidad) {
-                    $this->error($campo, 'La partida de obra civil requiere la unidad de la requisición.');
+                    $this->error($campo, 'La partida de obra civil requiere una unidad de medida.');
                 }
 
                 return [

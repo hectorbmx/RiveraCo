@@ -18,7 +18,7 @@ class CompraRecepcionDirectaPartidasService
             return [
                 'id' => (int) $detalle->id,
                 'producto_id' => $detalle->producto_id,
-                'es_insumo_civil' => $detalle->esInsumoCivilRequisitado(),
+                'es_insumo_civil' => $detalle->esInsumoCivil(),
                 'descripcion' => $detalle->descripcion ?: $detalle->producto?->nombre,
                 'unidad' => $detalle->unidad,
                 'ordenado' => $ordenado,
