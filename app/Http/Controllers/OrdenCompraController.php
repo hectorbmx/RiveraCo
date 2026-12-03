@@ -673,37 +673,7 @@ public function edit($id)
     $retencionesGeneral = 0;
 
     foreach ($oc->detalles as $detalle) {
-        $detalle->subtotal_bruto = round(
-            (float) $detalle->precio_unitario * (float) $detalle->cantidad,
-            2
-        );
-
-        $detalle->descuento_calculado = round(
-            (float) ($detalle->descuento_importe ?? 0),
-            2
-        );
-
-        $detalle->subtotal = round(
-            (float) ($detalle->importe ?? ($detalle->subtotal_bruto - $detalle->descuento_calculado)),
-            2
-        );
-
-        $detalle->iva_calculado = round(
-            ($detalle->subtotal * (float) $detalle->iva) / 100,
-            2
-        );
-
-        $detalle->iva_efectivo = ! is_null($detalle->iva_importe_manual)
-            ? round((float) $detalle->iva_importe_manual, 2)
-            : $detalle->iva_calculado;
-
-        $detalle->total = round(
-            $detalle->subtotal
-            + $detalle->iva_efectivo
-            + (float) $detalle->otros_impuestos
-            - (float) $detalle->retenciones,
-            2
-        );
+        $detalle->forceFill(OrdenCompraTotalesService::importesDetalle($detalle));
 
         $subtotalGeneral += $detalle->subtotal;
         $ivaMontoGeneral += $detalle->iva_efectivo;
@@ -716,13 +686,13 @@ public function edit($id)
     $oc->otros_monto_calc = round($otrosGeneral, 2);
     $oc->retenciones_monto_calc = round($retencionesGeneral, 2);
 
-    $oc->total_calc = round(
+    $oc->total_calc = max(0, round(
         $subtotalGeneral
         + $ivaMontoGeneral
         + $otrosGeneral
         - $retencionesGeneral,
         2
-    );
+    ));
 
     $almacenesEntrega = \App\Models\Almacen::where('activo', true)->orderBy('nombre')->get();
     $requisicionOrigen = $oc->solicitudCompraRequisicion?->requisicion;
@@ -1583,7 +1553,6 @@ foreach ($oc->detalles as $detalle) {
     $cant = (float) ($detalle->cantidad ?? 0);
     $uni  = (string) ($detalle->unidad ?? '');
     $desc = (string) ($detalle->descripcion ?? '');
-    $notaDetalle = trim((string) ($detalle->notas ?? ''));
     $pu   = (float) ($detalle->precio_unitario ?? 0);
     $brutoLinea = round($cant * $pu, 2);
     $descuentoPctLinea = (float) ($detalle->descuento_porcentaje ?? 0);
@@ -1609,12 +1578,6 @@ foreach ($oc->detalles as $detalle) {
         $displayPu = $cotizacion['precio'];
         if ($desc !== $cotizacion['descripcion']) {
             $desc .= "\n" . $cotizacion['descripcion'];
-        }
-        if ($displayUni === 'KG') {
-            $piezas = rtrim(rtrim(number_format($cotizacion['piezas'], 4), '0'), '.');
-            $desc .= $detalle->cantidad_antes_ajuste !== null
-                ? "\nPiezas de referencia de la requisición: {$piezas}"
-                : "\nEquivalente a {$piezas} piezas";
         }
         $articuloProveedor = $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['articulo'] ?? null;
         if ($articuloProveedor) {
@@ -1671,11 +1634,7 @@ foreach ($oc->detalles as $detalle) {
      * Todas las celdas usarán exactamente esta misma altura.
      */
     $lineHeight = 6;
-    $descripcionImpresion = $notaDetalle !== ''
-        ? $desc . "\nNota: " . $notaDetalle
-        : $desc;
-
-    $lineasDescripcion = collect(explode("\n", $descripcionImpresion))
+    $lineasDescripcion = collect(explode("\n", $desc))
         ->sum(fn ($linea) => $calcularLineas(
             $pdf,
             $utf8($linea),
@@ -1762,7 +1721,7 @@ foreach ($oc->detalles as $detalle) {
     );
 
     /*
-     * Descripción y nota del detalle. El borde ya fue dibujado con Rect(),
+     * Descripción del detalle. El borde ya fue dibujado con Rect(),
      * por eso MultiCell no lleva borde.
      */
     $pdf->SetXY(
@@ -1773,7 +1732,7 @@ foreach ($oc->detalles as $detalle) {
     $pdf->MultiCell(
         $wDesc - 2,
         $lineHeight,
-        $utf8($descripcionImpresion),
+        $utf8($desc),
         0,
         'L'
     );
@@ -1895,13 +1854,7 @@ foreach ($oc->detalles as $detalle) {
     $retencionesMonto = round($retCalc, 2);
     $otrosMonto = round($otrosCalc, 2);
 
-    $total = round(
-        $subtotal
-        + $ivaMonto
-        + $otrosMonto
-        - $retencionesMonto,
-        2
-    );
+    $total = max(0, round($subtotal + $ivaMonto + $otrosMonto - $retencionesMonto, 2));
 
     $ivaPctMostrado = (float) ($oc->iva ?? 0);
 
@@ -1911,7 +1864,11 @@ foreach ($oc->detalles as $detalle) {
      * totales. Si el comentario es muy largo, se corta con elipsis; el texto
      * completo queda persistido en ordenes_compra.comentarios.
      */
-    $totW = 54;
+    $totW = 76;
+    $totPadding = 3;
+    $totGap = 3;
+    $totLabelW = 30;
+    $totMontoW = $totW - $totLabelW - $totGap - 2 * $totPadding;
     $totX = $X0 + $W - $totW;
     $notasLabelW = 25;
     $notasGap = 4;
@@ -2073,7 +2030,7 @@ foreach ($oc->detalles as $detalle) {
     foreach ($filasTotales as $fila) {
         $esTotal = $fila['total'];
 
-        $pdf->SetX($totX);
+        $pdf->SetX($totX + $totPadding);
         $pdf->SetFont(
             'Arial',
             'B',
@@ -2081,12 +2038,12 @@ foreach ($oc->detalles as $detalle) {
         );
 
         $pdf->Cell(
-            30,
+            $totLabelW,
             $altoFilaTotal,
             $utf8($fila['label']),
             0,
             0,
-            'R'
+            'L'
         );
 
         /*
@@ -2103,8 +2060,9 @@ foreach ($oc->detalles as $detalle) {
             $esTotal ? 9 : 8
         );
 
+        $pdf->SetX($totX + $totPadding + $totLabelW + $totGap);
         $pdf->Cell(
-            20,
+            $totMontoW,
             $altoFilaTotal,
             $montoTexto,
             0,
@@ -2361,7 +2319,8 @@ foreach ($oc->detalles as $detalle) {
         'C'
     );
 
-    // Pie de página
+    // El pie de página se dibuja dentro del margen reservado a la impresión.
+    $pdf->SetAutoPageBreak(false);
     $pdf->SetTextColor(120, 120, 120);
     $pdf->SetFont('Arial', 'I', 8);
     $pdf->SetXY($X0, 270);
@@ -2369,7 +2328,7 @@ foreach ($oc->detalles as $detalle) {
     $pdf->Cell(
         0,
         5,
-        $utf8('Page 1/1'),
+        $utf8('Página ' . $pdf->PageNo() . '/' . $pdf->PageNo()),
         0,
         0,
         'C'

@@ -606,9 +606,6 @@
             $detailDisplayUnit = $cotizacion['unidad'];
         }
         $detailIvaEffective = (float) ($d->iva_efectivo ?? $d->iva_calculado);
-        $detailIvaInputValue = ! is_null($d->iva_importe_manual)
-            ? (float) $d->iva_importe_manual
-            : $detailIvaEffective;
         $detailPrecioTope = ! is_null($d->precio_tope)
             ? (float) $d->precio_tope
             : (float) ($d->obra_civil_insumo_snapshot['precio_unitario'] ?? 0);
@@ -787,13 +784,13 @@
         <td class="p-2 text-center">
             <div id="detalleSubtotal-{{ $d->id }}">${{ number_format((float) $d->subtotal_bruto, 2) }}</div>
             @if((float) $d->descuento_calculado > 0)
-                <div class="text-[11px] text-slate-500">Neto: ${{ number_format((float) $d->subtotal, 2) }}</div>
+                <div class="text-[11px] text-slate-500">Neto: <span data-subtotal-neto>${{ number_format((float) $d->subtotal, 2) }}</span></div>
             @endif
         </td>
 
         <td class="p-2 text-center">
             @if((float) $d->descuento_calculado > 0)
-                <div class="text-red-600">-${{ number_format((float) $d->descuento_calculado, 2) }}</div>
+                <div data-descuento-linea class="text-red-600">-${{ number_format((float) $d->descuento_calculado, 2) }}</div>
                 <div class="text-xs text-slate-500">{{ number_format((float) $d->descuento_porcentaje, 2) }}%</div>
             @else
                 <span class="text-slate-400">-</span>
@@ -809,8 +806,12 @@
                        step="0.01"
                        min="0"
                        class="js-detalle-auto-save js-iva-real-input w-28 rounded border p-1.5 text-right"
-                       value="{{ number_format($detailIvaInputValue, 2, '.', '') }}"
-                       data-original-value="{{ number_format($detailIvaInputValue, 2, '.', '') }}"
+                       value="{{ $d->iva_importe_manual === null ? '' : number_format((float) $d->iva_importe_manual, 2, '.', '') }}"
+                       placeholder="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}"
+                       aria-label="Importe de IVA de {{ $d->descripcion }}. Deja el campo vacío para calcularlo por porcentaje."
+                       data-original-value="{{ $d->iva_importe_manual === null ? '' : number_format((float) $d->iva_importe_manual, 2, '.', '') }}"
+                       data-descuento="{{ $d->descuento_calculado }}"
+                       data-retencion-porcentaje="{{ $d->retencion_porcentaje }}"
                        data-update-url="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
                        data-producto-id="{{ $d->producto_id }}"
                        data-civil-concept-id="{{ $d->civil_concept_id }}"
@@ -832,14 +833,7 @@
                        data-retenciones="{{ number_format((float) $d->retenciones, 2, '.', '') }}"
                        data-importe-target="detalleImporte-{{ $d->id }}"
                        data-subtotal-target="detalleSubtotal-{{ $d->id }}">
-                <input form="formEncabezadoOc"
-                       type="hidden"
-                       name="detalles[{{ $d->id }}][iva_importe_manual_original]"
-                       value="{{ is_null($d->iva_importe_manual) ? '' : number_format((float) $d->iva_importe_manual, 2, '.', '') }}">
-                <input form="formEncabezadoOc"
-                       type="hidden"
-                       name="detalles[{{ $d->id }}][iva_calculado]"
-                       value="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}">
+                <div data-modo-iva class="mt-1 text-xs text-slate-500">{{ $d->iva_importe_manual === null ? 'Automático' : 'Manual' }}</div>
                 <div class="js-detalle-auto-save-status js-iva-real-status mt-1 text-[11px] text-slate-400"></div>
             @else
                 ${{ number_format($detailIvaEffective, 2) }}
@@ -857,7 +851,7 @@
                     {{ number_format((float) $d->retencion_porcentaje, 2) }}%
                 </div>
 
-                <div class="text-sm text-red-600">
+                <div data-retencion-linea class="text-sm text-red-600">
                     -${{ number_format((float) $d->retenciones, 2) }}
                 </div>
             @else
@@ -931,17 +925,30 @@
         status.textContent = text;
     }
 
-    function lineSubtotal(input) {
-        const row = input.closest('tr');
-        const priceInput = row?.querySelector('.js-precio-oc-input');
-        const cantidadInput = row?.querySelector('.js-cantidad-oc-input');
-        const price = numberFrom(priceInput?.value ?? input.dataset.precioUnitario);
-        const cantidad = numberFrom(cantidadInput?.value ?? input.dataset.cantidad);
-        const descuentoPorcentaje = numberFrom(input.dataset.descuentoPorcentaje);
-        const bruto = cantidad * price;
-        const descuento = bruto * (Math.min(Math.max(descuentoPorcentaje, 0), 100) / 100);
+    function roundMoney(value) {
+        return Math.round((value + Number.EPSILON * Math.abs(value)) * 100) / 100;
+    }
 
-        return Math.max(0, bruto - descuento);
+    function lineAmounts(input) {
+        const row = input.closest('tr');
+        const priceInput = row.querySelector('.js-precio-oc-input');
+        const cantidadInput = row.querySelector('.js-cantidad-oc-input');
+        const baseModificada = [priceInput, cantidadInput].some(field => field && normalizedValue(field) !== field.dataset.originalValue);
+        const precio = numberFrom(priceInput?.value ?? input.dataset.precioUnitario);
+        const cantidad = numberFrom(cantidadInput?.value ?? input.dataset.cantidad);
+        const bruto = roundMoney(precio * cantidad);
+        const descuento = baseModificada
+            ? roundMoney(bruto * (numberFrom(input.dataset.descuentoPorcentaje) / 100))
+            : numberFrom(input.dataset.descuento);
+        const subtotal = baseModificada ? roundMoney(bruto - descuento) : numberFrom(input.dataset.subtotal);
+        const ivaCalculado = roundMoney(subtotal * (numberFrom(input.dataset.iva) / 100));
+        const iva = input.value.trim() === '' ? ivaCalculado : numberFrom(input.value, ivaCalculado);
+        const otros = numberFrom(input.dataset.otros);
+        const retenciones = baseModificada
+            ? roundMoney(subtotal * (numberFrom(input.dataset.retencionPorcentaje) / 100))
+            : numberFrom(input.dataset.retenciones);
+
+        return { bruto, descuento, subtotal, ivaCalculado, iva, otros, retenciones, total: roundMoney(subtotal + iva + otros - retenciones) };
     }
 
     function syncPriceStatus(input) {
@@ -976,7 +983,7 @@
         const ivaInput = row?.querySelector('.js-iva-real-input');
         const cantidad = cantidadInput ? normalizedValue(cantidadInput) : (input.dataset.cantidad || '0');
         const precioUnitario = priceInput ? normalizedValue(priceInput) : (input.dataset.precioUnitario || '0');
-        const subtotal = lineSubtotal(input).toFixed(2);
+        const subtotal = lineAmounts(ivaInput).subtotal.toFixed(2);
 
         payload.append('cantidad', cantidad || '0');
         payload.append('precio_unitario', precioUnitario || '0');
@@ -991,41 +998,36 @@
     }
 
     function recalcTotals() {
-        let subtotalGeneral = 0;
+        let subtotal = 0;
         let iva = 0;
+        let otros = 0;
+        let retenciones = 0;
 
         ivaInputs.forEach((input) => {
-            const subtotal = lineSubtotal(input);
-            const ivaPct = numberFrom(input.dataset.iva);
-            const autoIva = subtotal * (ivaPct / 100);
-            const otros = numberFrom(input.dataset.otros);
-            const retenciones = numberFrom(input.dataset.retenciones);
-            const ivaPartida = input.value.trim() === '' ? autoIva : numberFrom(input.value, autoIva);
-            const importe = subtotal + ivaPartida + otros - retenciones;
-            const target = document.getElementById(input.dataset.importeTarget);
-            const subtotalTarget = document.getElementById(input.dataset.subtotalTarget);
+            const amounts = lineAmounts(input);
+            const row = input.closest('tr');
+            const modoIva = row.querySelector('[data-modo-iva]');
+            const neto = row.querySelector('[data-subtotal-neto]');
+            const descuento = row.querySelector('[data-descuento-linea]');
+            const retencion = row.querySelector('[data-retencion-linea]');
 
-            input.dataset.subtotal = subtotal.toFixed(2);
-            input.dataset.autoIva = autoIva.toFixed(2);
-            subtotalGeneral += subtotal;
-            iva += ivaPartida;
+            input.placeholder = amounts.ivaCalculado.toFixed(2);
+            if (modoIva) modoIva.textContent = input.value.trim() === '' ? 'Automático' : 'Manual';
+            document.getElementById(input.dataset.subtotalTarget).textContent = money.format(amounts.bruto);
+            document.getElementById(input.dataset.importeTarget).textContent = money.format(amounts.total);
+            if (neto) neto.textContent = money.format(amounts.subtotal);
+            if (descuento) descuento.textContent = money.format(-amounts.descuento);
+            if (retencion) retencion.textContent = money.format(-amounts.retenciones);
 
-            if (subtotalTarget) {
-                subtotalTarget.textContent = money.format(subtotal);
-            }
-
-            if (target) {
-                target.textContent = money.format(importe);
-            }
+            subtotal += amounts.subtotal;
+            iva += amounts.iva;
+            otros += amounts.otros;
+            retenciones += amounts.retenciones;
         });
 
-        const otrosGeneral = numberFrom(resumen.dataset.otros);
-        const retencionesGeneral = numberFrom(resumen.dataset.retenciones);
-        const total = subtotalGeneral + iva + otrosGeneral - retencionesGeneral;
-
-        if (subtotalTotal) subtotalTotal.textContent = money.format(subtotalGeneral);
-        if (ivaTotal) ivaTotal.textContent = money.format(iva);
-        if (totalGeneral) totalGeneral.textContent = money.format(total);
+        if (subtotalTotal) subtotalTotal.textContent = money.format(roundMoney(subtotal));
+        if (ivaTotal) ivaTotal.textContent = money.format(roundMoney(iva));
+        if (totalGeneral) totalGeneral.textContent = money.format(Math.max(0, roundMoney(subtotal + iva + otros - retenciones)));
     }
 
     function rowInputs(input) {
@@ -1050,22 +1052,31 @@
                 body: buildDetailPayload(input),
             });
 
-            if (!res.ok) throw new Error('No se pudo guardar el detalle.');
+            const resultado = await res.json().catch(() => null);
+            if (!res.ok || !resultado?.ok) throw new Error(resultado?.message || 'No se pudo guardar el detalle.');
 
-            input.dataset.originalValue = value;
-            input.value = value;
-            if (input.classList.contains('js-cantidad-oc-input')) {
-                rowInputs(input).forEach((rowInput) => {
-                    rowInput.dataset.cantidad = value;
-                    rowInput.dataset.importe = lineSubtotal(rowInput).toFixed(2);
-                });
-            }
+            const detalle = resultado.detalle;
+            let valorGuardado;
             if (input.classList.contains('js-precio-oc-input')) {
-                input.dataset.precioUnitario = value;
-                rowInputs(input).forEach((rowInput) => {
-                    rowInput.dataset.precioUnitario = value;
-                    rowInput.dataset.importe = lineSubtotal(rowInput).toFixed(2);
-                });
+                valorGuardado = numberFrom(detalle.precio_unitario).toFixed(4);
+            } else if (input.classList.contains('js-cantidad-oc-input')) {
+                valorGuardado = numberFrom(detalle.cantidad).toFixed(4);
+            } else {
+                valorGuardado = detalle.iva_importe_manual === null ? '' : numberFrom(detalle.iva_importe_manual).toFixed(2);
+            }
+
+            input.dataset.originalValue = valorGuardado;
+            input.value = valorGuardado;
+            rowInputs(input).forEach((rowInput) => {
+                rowInput.dataset.cantidad = detalle.cantidad;
+                rowInput.dataset.precioUnitario = detalle.precio_unitario;
+                rowInput.dataset.subtotal = detalle.subtotal;
+                rowInput.dataset.descuento = detalle.descuento_calculado;
+                rowInput.dataset.retenciones = detalle.retenciones;
+            });
+            recalcTotals();
+            if (totalGeneral && Array.from(inputs).every(field => normalizedValue(field) === field.dataset.originalValue)) {
+                totalGeneral.textContent = money.format(resultado.total_orden);
             }
             setStatus(input, 'Guardado', 'text-emerald-600');
             window.setTimeout(() => setStatus(input, ''), 1800);
@@ -1076,6 +1087,11 @@
         }
     }
 
+    let guardadoPendiente = Promise.resolve();
+    function programarGuardado(input) {
+        guardadoPendiente = guardadoPendiente.then(() => saveInput(input));
+    }
+
     inputs.forEach((input) => {
         input.addEventListener('input', () => {
             syncPriceStatus(input);
@@ -1083,8 +1099,8 @@
             recalcTotals();
             setStatus(input, normalizedValue(input) === (input.dataset.originalValue || '') ? '' : 'Sin guardar');
         });
-        input.addEventListener('blur', () => saveInput(input));
-        input.addEventListener('change', () => saveInput(input));
+        input.addEventListener('blur', () => programarGuardado(input));
+        input.addEventListener('change', () => programarGuardado(input));
     });
 
     inputs.forEach(syncPriceStatus);

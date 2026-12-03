@@ -615,7 +615,16 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             OrdenCompraTotalesService::recalcular($oc);
 
             if ($request->expectsJson()) {
-                return response()->json(['ok' => true]);
+                return response()->json([
+                    'ok' => true,
+                    'detalle' => OrdenCompraTotalesService::importesDetalle($detalle) + [
+                        'retenciones' => (float) $detalle->retenciones,
+                        'iva_importe_manual' => $detalle->iva_importe_manual,
+                        'cantidad' => $detalle->cantidad,
+                        'precio_unitario' => $detalle->precio_unitario,
+                    ],
+                    'total_orden' => (float) $oc->total,
+                ]);
             }
 
             return back()->with('success', 'Detalle actualizado y totales recalculados.');

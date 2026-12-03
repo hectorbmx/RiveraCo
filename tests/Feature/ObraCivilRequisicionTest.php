@@ -351,6 +351,43 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame('0.000', $partidas[0]->fresh()->cantidad_surtida);
     }
 
+    public function test_editing_price_updates_line_and_order_totals_with_automatic_or_manual_tax(): void
+    {
+        $orden = OrdenCompra::findOrFail(1);
+        $orden->update(['estado' => 'BORRADOR', 'iva' => 16]);
+        $detalle = $orden->detalles()->sole();
+        $detalle->update(['cantidad' => 7846, 'unidad' => 'KG', 'precio_unitario' => 15500, 'iva' => 16, 'importe' => 121613000]);
+        foreach ([[5333, 15.5, 82661.50], [2, 2026.76, 4053.52], [20, 112, 2240]] as [$cantidad, $precio, $subtotal]) {
+            $orden->detalles()->create([
+                'producto_id' => 1, 'descripcion' => 'Material', 'unidad' => 'PZA',
+                'cantidad' => $cantidad, 'precio_unitario' => $precio, 'iva' => 16, 'importe' => $subtotal,
+            ]);
+        }
+
+        $datos = [
+            'producto_id' => 1, 'descripcion' => 'Varilla', 'cantidad' => 7846, 'unidad' => 'KG',
+            'iva' => 16, 'precio_unitario' => '15.50', 'iva_importe_manual' => '',
+        ];
+        $controller = app(OrdenCompraDetalleController::class);
+        $editar = fn (array $campos) => $controller->update(UpdateOrdenCompraDetalleRequest::create(
+            '/', 'PUT', $campos + $datos, [], [], ['HTTP_ACCEPT' => 'application/json']
+        ), $orden->id, $detalle->id)->getData(true);
+
+        $resultado = $editar([]);
+        $this->assertNull($detalle->fresh()->iva_importe_manual);
+        $this->assertEquals(121613.00, $resultado['detalle']['subtotal']);
+        $this->assertEquals(19458.08, $resultado['detalle']['iva_efectivo']);
+        $this->assertEquals(141071.08, $resultado['detalle']['total']);
+        $this->assertEquals(244258.90, $resultado['total_orden']);
+        $this->assertEquals(244258.90, $orden->fresh()->total);
+        $this->assertEquals(16, $orden->fresh()->iva);
+
+        $manual = $editar(['iva_importe_manual' => '0.00']);
+        $this->assertSame('0.00', $detalle->fresh()->iva_importe_manual);
+        $this->assertEquals(121613.00, $manual['detalle']['total']);
+        $this->assertEquals(244258.90, $editar([])['total_orden']);
+    }
+
     private function varilla(int $grupo, string $sku, string $descripcion, float $peso): int
     {
         return DB::table('obra_civil_commercial_materials')->insertGetId([
