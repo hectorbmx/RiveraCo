@@ -6,7 +6,6 @@ use App\Http\Controllers\ObraCivilController;
 use App\Http\Controllers\ObraRequisicionController;
 use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\OrdenCompraDetalleController;
-use App\Http\Controllers\ProductoController;
 use App\Http\Requests\UpdateOrdenCompraDetalleRequest;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
@@ -18,12 +17,14 @@ use App\Services\OrdenCompraNotificationService;
 use App\Services\ObraCivilInsumoBalanceService;
 use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\Compras\CompraRecepcionDirectaService;
+use App\Services\Compras\CompraRecepcionDirectaPartidasService;
+use App\Services\Compras\CompraRecepcionDirectaReversionService;
+use App\Services\Mantenimiento\MantenimientoCompraEstadoService;
 use App\Services\Requisiciones\AutorizarRequisicionService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Validation\ValidationException;
 use Tests\Concerns\BuildsCompraRecepcionDirectaDatabase;
 use Tests\TestCase;
 
@@ -76,15 +77,20 @@ class ObraCivilRequisicionTest extends TestCase
             (require database_path('migrations/' . $migration))->up();
         }
         Schema::table('ordenes_compra', function (Blueprint $table) {
+            $table->date('fecha_autorizacion')->nullable();
+            $table->string('usuario_autoriza')->nullable();
+            $table->unsignedBigInteger('autorizado_por')->nullable();
             foreach (['subtotal', 'iva', 'otros_impuestos', 'total'] as $field) {
                 $table->decimal($field, 12, 2)->default(0);
             }
         });
         Schema::table('orden_compra_detalles', function (Blueprint $table) {
+            $table->unsignedBigInteger('civil_concept_id')->nullable();
             $table->foreignId('obra_civil_insumo_id')->nullable()->constrained('obra_civil_insumos');
             $table->json('obra_civil_insumo_snapshot')->nullable();
             $table->string('legacy_prod_id')->nullable();
             $table->string('notas')->nullable();
+            $table->unsignedBigInteger('tipo_retencion_id')->nullable();
             $table->unsignedBigInteger('sobreprecio_autorizado_por')->nullable();
             $table->timestamp('sobreprecio_autorizado_at')->nullable();
             foreach (['iva', 'iva_importe_manual', 'otros_impuestos', 'retenciones', 'retencion_porcentaje'] as $field) {
@@ -142,31 +148,47 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertTrue($compras->solicitudesPendientes()->isEmpty());
 
         $ordenes = app(OrdenCompraController::class);
-        $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, app(OrdenCompraNotificationService::class));
+        $notificaciones = $this->mock(OrdenCompraNotificationService::class);
+        $notificaciones->shouldReceive('autorizada')->once();
+        $this->mock(MantenimientoCompraEstadoService::class)->shouldReceive('sincronizar')->once();
+        $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, $notificaciones);
         $this->assertSame('BORRADOR', $orden->fresh()->estado);
-        $this->assertStringContainsString('Vincula un producto activo', session('error'));
+        $this->assertStringContainsString('Captura el precio', session('error'));
 
-        DB::table('productos')->insert(['id' => 2, 'nombre' => 'Producto incompatible', 'sku' => 'GL-2', 'unidad' => 'KG', 'activo' => true]);
-        try {
-            $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => 2]), $orden, $detalle->id);
-            $this->fail('Debe rechazar un producto de unidad incompatible.');
-        } catch (ValidationException $exception) {
-            $this->assertNotEmpty($exception->errors());
-        }
-        $this->assertNull($detalle->fresh()->producto_id);
+        $detalle->update(['precio_unitario' => 50, 'importe' => 100]);
+        $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, $notificaciones);
+        $this->assertSame('AUTORIZADA', $orden->fresh()->estado, (string) session('error'));
+        $pendientes = app(CompraRecepcionDirectaPartidasService::class)->pendientes($orden->fresh());
+        $this->assertTrue($pendientes->firstWhere('id', $detalle->id)['es_insumo_civil']);
 
-        $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => 1]), $orden, $detalle->id);
-        $this->assertSame(1, $detalle->fresh()->producto_id);
-        $registro = Request::create('/', 'POST', ['nombre' => 'Material civil de inventario', 'unidad' => 'PZA', 'sku' => 'GL-CIVIL'], [], [], ['HTTP_ACCEPT' => 'application/json']);
-        $productoNuevo = app(ProductoController::class)->store($registro)->getData(true)['producto']['id'];
-        $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => $productoNuevo]), $orden, $detalle->id);
-        $this->assertSame($productoNuevo, $detalle->fresh()->producto_id);
-        DB::table('orden_compra_detalles')->where('id', $detalle->id)->update(['precio_unitario' => 50, 'importe' => 100]);
-        DB::table('ordenes_compra')->where('id', $orden->id)->update(['estado' => 'AUTORIZADA']);
-        $recibo = $this->receiptInput(2);
+        $recepciones = app(CompraRecepcionDirectaService::class);
+        $recibo = $this->receiptInput(1);
         $recibo['partidas'][0]['orden_compra_detalle_id'] = $detalle->id;
-        app(CompraRecepcionDirectaService::class)->confirmar($orden, $recibo, $this->buyer());
+        $recepcionCivil = $recepciones->confirmar($orden, $recibo, $buyer);
+        $this->assertSame('1.000', $partida->fresh()->cantidad_surtida);
+        $this->assertSame('surtida_parcial', $partida->fresh()->estado);
+        $this->assertNull($recepcionCivil->detalles()->sole()->producto_id);
+        $this->assertNull($recepcionCivil->salida_documento_id);
+        $this->assertDatabaseCount('inventario_documentos', 0);
+        $this->assertDatabaseCount('inventario_movimientos', 0);
+
+        $reciboMixto = $this->receiptInput(1);
+        $reciboMixto['partidas'][] = $recibo['partidas'][0];
+        $recepcionMixta = $recepciones->confirmar($orden, $reciboMixto, $buyer);
         $this->assertSame('2.000', $partida->fresh()->cantidad_surtida);
+        $this->assertSame('2.000', $detalle->fresh()->cantidad_recibida);
+        $this->assertSame('surtida', $partida->fresh()->estado);
+        $this->assertSame(2, $recepcionMixta->detalles()->count());
+        $this->assertDatabaseCount('inventario_movimientos', 2);
+
+        $reversion = app(CompraRecepcionDirectaReversionService::class);
+        $reversion->revertir($recepcionCivil, $buyer, 'Correccion de recepcion civil');
+        $this->assertSame('1.000', $partida->fresh()->cantidad_surtida);
+        $this->assertDatabaseCount('inventario_movimientos', 2);
+        $reversion->revertir($recepcionMixta, $buyer, 'Correccion de recepcion mixta');
+        $this->assertSame('0.000', $partida->fresh()->cantidad_surtida);
+        $this->assertSame('0.000', $detalle->fresh()->cantidad_recibida);
+        $this->assertDatabaseCount('inventario_movimientos', 4);
     }
 
     public function test_a_civil_requisition_accepts_materials_without_a_catalog_product_and_rejects_other_works(): void
@@ -240,6 +262,15 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertEqualsWithDelta(0.24, $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['diferencia_kg'], 0.0001);
         $this->assertSame('179194', $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['articulo']);
         $this->assertSame('KG', $detalle->presentacionCotizacion()['unidad']);
+
+        $precioOc = UpdateOrdenCompraDetalleRequest::create('/', 'PUT', [
+            'descripcion' => $detalle->descripcion, 'cantidad' => $detalle->cantidad,
+            'unidad' => 'KG', 'precio_unitario' => '16.25',
+        ], [], [], ['HTTP_ACCEPT' => 'application/json']);
+        app(OrdenCompraDetalleController::class)->update($precioOc, $orden->id, $detalle->id);
+        $this->assertSame('16.2500', $detalle->fresh()->precio_unitario);
+        $this->assertSame('53.760', $detalle->fresh()->cantidad);
+        $this->assertEqualsWithDelta(873.60, (float) $detalle->fresh()->importe, 0.0001);
 
         $orden->update(['estado' => 'AUTORIZADA']);
         $this->assertEqualsWithDelta(0.11316, app(ObraCivilInsumoBalanceService::class)->summary($insumo)['used_quantity'], 0.00001);

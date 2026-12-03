@@ -513,6 +513,10 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             $detalle->unidad          = $request->unidad;
 
             $detalle->cantidad        = $cantidad;
+            if ($vinculadoAInsumoRequisitado && (float) $detalle->precio_unitario !== $precio) {
+                $detalle->sobreprecio_autorizado_por = null;
+                $detalle->sobreprecio_autorizado_at = null;
+            }
             $detalle->precio_unitario = $precio;
             $detalle->descuento_porcentaje = $descuentoPorcentaje;
             $detalle->descuento_importe = $descuentoImporte;
@@ -547,7 +551,9 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             app(\App\Services\Compras\CompraRequisicionSaldoService::class)->validarVinculo($oc, $detalle);
             $detalle->save();
 
-            $this->syncProductoProveedorDesdeDetalle($oc, $detalle);
+            if (!$vinculadoAInsumoRequisitado) {
+                $this->syncProductoProveedorDesdeDetalle($oc, $detalle);
+            }
 
             OrdenCompraTotalesService::recalcular($oc);
 

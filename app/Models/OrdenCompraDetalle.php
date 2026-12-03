@@ -96,6 +96,12 @@ class OrdenCompraDetalle extends Model
         return $this->belongsTo(Producto::class, 'producto_id');
     }
 
+    public function esInsumoCivilRequisitado(): bool
+    {
+        return $this->obra_civil_insumo_id && $this->obra_requisicion_detalle_id
+            && $this->requisicionDetalle?->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+    }
+
     public function requisicionDetalle()
     {
         return $this->belongsTo(ObraRequisicionDetalle::class, 'obra_requisicion_detalle_id');

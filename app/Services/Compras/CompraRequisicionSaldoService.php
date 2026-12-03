@@ -56,8 +56,8 @@ class CompraRequisicionSaldoService
             $this->error('No puedes modificar una partida vinculada que ya tiene recepciones.');
         }
         $partida = $this->bloquear(collect([$compra->obra_requisicion_detalle_id]))->get($compra->obra_requisicion_detalle_id);
-        $producto = $compra->producto()->first();
         $esCivil = $partida?->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+        $producto = $esCivil ? null : $compra->producto()->first();
         if (!$producto && !$esCivil) $this->error('La requisición requiere un producto de catálogo.');
         $base = UnidadMedidaCatalogo::normalizar($producto ? ($producto->unidad_base ?: $producto->unidad) : $partida->unidad);
         $unidad = UnidadMedidaCatalogo::normalizar($compra->unidad) ?: $base;

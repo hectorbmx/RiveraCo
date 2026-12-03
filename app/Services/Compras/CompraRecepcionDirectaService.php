@@ -38,7 +38,7 @@ class CompraRecepcionDirectaService
                 if ($existente) {
                     return $this->recuperarOperacion($existente, $orden, $solicitudHash);
                 }
-                $orden->setRelation('detalles', $orden->detalles()->with('producto')->orderBy('id')->lockForUpdate()->get());
+                $orden->setRelation('detalles', $orden->detalles()->with(['producto', 'requisicionDetalle'])->orderBy('id')->lockForUpdate()->get());
                 $lineas = $this->validacion->validar($orden, $datos['partidas']);
                 app(CompraRequisicionSaldoService::class)->aplicarEntrega($orden, $lineas);
                 $moneda = strtoupper((string) ($orden->moneda ?: 'MXN'));
@@ -69,7 +69,8 @@ class CompraRecepcionDirectaService
                 }
 
                 $documentos = [];
-                foreach (['entrada', 'salida'] as $tipo) {
+                $tiposDocumento = $lineas->contains('usa_inventario', true) ? ['entrada', 'salida'] : [];
+                foreach ($tiposDocumento as $tipo) {
                     $doc = $recepcion->documentos()->create([
                         'tipo' => $tipo, 'almacen_id' => $recepcion->almacen_id, 'obra_id' => $recepcion->obra_id,
                         'orden_compra_id' => $orden->id, 'proveedor_id' => $orden->proveedor_id,
@@ -107,40 +108,43 @@ class CompraRecepcionDirectaService
                         'importe_mxn' => $anteriores->sum('importe_mxn'),
                     ]);
 
-                    DB::table('inventario_stock')->insertOrIgnore([
-                        'almacen_id' => $recepcion->almacen_id, 'producto_id' => $detalle->producto_id,
-                        'stock_actual' => 0, 'stock_reservado' => 0, 'valor_total' => 0, 'costo_promedio' => 0,
-                        'created_at' => now(), 'updated_at' => now(),
-                    ]);
-                    $stock = DB::table('inventario_stock')->where('almacen_id', $recepcion->almacen_id)
-                        ->where('producto_id', $detalle->producto_id)->lockForUpdate()->first();
-                    if (! $stock) throw new RuntimeException('No se pudo bloquear el saldo de inventario.');
-
                     $detalleRecepcion = $recepcion->detalles()->create([
                         'obra_requisicion_detalle_id' => $detalle->obra_requisicion_detalle_id,
-                        'orden_compra_detalle_id' => $detalle->id, 'producto_id' => $detalle->producto_id,
-                        'descripcion' => $detalle->descripcion ?: $detalle->producto->nombre, 'unidad' => $detalle->unidad,
+                        'orden_compra_detalle_id' => $detalle->id,
+                        'producto_id' => $linea['usa_inventario'] ? $detalle->producto_id : null,
+                        'descripcion' => $detalle->descripcion ?: $detalle->producto?->nombre ?: 'Insumo de obra', 'unidad' => $detalle->unidad,
                         'cantidad_ordenada' => $detalle->cantidad, 'cantidad_recibida' => $linea['cantidad'],
                         'factor_inventario' => $linea['factor_inventario'], 'cantidad_inventario' => $cantidad,
                         'unidad_inventario' => $linea['unidad_inventario'], ...$costo,
                     ]);
-                    foreach ($documentos as $tipo => $doc) {
-                        $doc->detalles()->create([
-                            'compra_recepcion_directa_detalle_id' => $detalleRecepcion->id,
-                            'producto_id' => $detalle->producto_id, 'orden_compra_id' => $orden->id,
-                            'orden_compra_detalle_id' => $detalle->id, 'cantidad' => $cantidad,
-                            'costo_unitario' => round($costo['costo_unitario_mxn'], 4),
-                            'notas' => $recepcion->folio.' · '.$linea['unidad_inventario'],
-                        ]);
-                        $recepcion->movimientos()->create([
-                            'compra_recepcion_directa_detalle_id' => $detalleRecepcion->id,
+                    if ($linea['usa_inventario']) {
+                        DB::table('inventario_stock')->insertOrIgnore([
                             'almacen_id' => $recepcion->almacen_id, 'producto_id' => $detalle->producto_id,
-                            'documento_id' => $doc->id, 'fecha' => $recepcion->fecha_recepcion,
-                            'tipo_movimiento' => $tipo === 'entrada' ? 'in' : 'out', 'cantidad' => $cantidad,
-                            'costo_unitario' => round($costo['costo_unitario_mxn'], 4), 'importe_costo' => $costo['importe_mxn'],
-                            'saldo_cantidad' => (float) $stock->stock_actual + ($tipo === 'entrada' ? $cantidad : 0),
-                            'obra_id' => $recepcion->obra_id, 'creado_por' => $compras->id,
+                            'stock_actual' => 0, 'stock_reservado' => 0, 'valor_total' => 0, 'costo_promedio' => 0,
+                            'created_at' => now(), 'updated_at' => now(),
                         ]);
+                        $stock = DB::table('inventario_stock')->where('almacen_id', $recepcion->almacen_id)
+                            ->where('producto_id', $detalle->producto_id)->lockForUpdate()->first();
+                        if (! $stock) throw new RuntimeException('No se pudo bloquear el saldo de inventario.');
+
+                        foreach ($documentos as $tipo => $doc) {
+                            $doc->detalles()->create([
+                                'compra_recepcion_directa_detalle_id' => $detalleRecepcion->id,
+                                'producto_id' => $detalle->producto_id, 'orden_compra_id' => $orden->id,
+                                'orden_compra_detalle_id' => $detalle->id, 'cantidad' => $cantidad,
+                                'costo_unitario' => round($costo['costo_unitario_mxn'], 4),
+                                'notas' => $recepcion->folio.' · '.$linea['unidad_inventario'],
+                            ]);
+                            $recepcion->movimientos()->create([
+                                'compra_recepcion_directa_detalle_id' => $detalleRecepcion->id,
+                                'almacen_id' => $recepcion->almacen_id, 'producto_id' => $detalle->producto_id,
+                                'documento_id' => $doc->id, 'fecha' => $recepcion->fecha_recepcion,
+                                'tipo_movimiento' => $tipo === 'entrada' ? 'in' : 'out', 'cantidad' => $cantidad,
+                                'costo_unitario' => round($costo['costo_unitario_mxn'], 4), 'importe_costo' => $costo['importe_mxn'],
+                                'saldo_cantidad' => (float) $stock->stock_actual + ($tipo === 'entrada' ? $cantidad : 0),
+                                'obra_id' => $recepcion->obra_id, 'creado_por' => $compras->id,
+                            ]);
+                        }
                     }
                     $detalle->cantidad_recibida = (float) $detalle->cantidad_recibida + $linea['cantidad'];
                     $detalle->save();
@@ -150,7 +154,8 @@ class CompraRecepcionDirectaService
 
                 app(OrdenCompraRecepcionEstadoService::class)->sincronizar($orden);
                 $recepcion->update([
-                    'entrada_documento_id' => $documentos['entrada']->id, 'salida_documento_id' => $documentos['salida']->id,
+                    'entrada_documento_id' => ($documentos['entrada'] ?? null)?->id,
+                    'salida_documento_id' => ($documentos['salida'] ?? null)?->id,
                     'total_oc' => round($totalOc, 2), 'total_mxn' => round($totalMxn, 2),
                     'estado' => CompraRecepcionDirecta::ESTADO_APLICADA, 'confirmado_at' => now(),
                 ]);

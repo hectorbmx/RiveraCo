@@ -38,16 +38,21 @@ class CompraRecepcionDirectaReversionService
             $idsCabecera = ObraRequisicionDetalle::whereIn('id', $idsReq)->pluck('obra_requisicion_id');
             ObraRequisicion::whereIn('id', $idsCabecera)->orderBy('id')->lockForUpdate()->get();
             $reqs = ObraRequisicionDetalle::whereIn('id', $idsReq)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $docs = InventarioDocumento::whereIn('id', [$recepcion->entrada_documento_id, $recepcion->salida_documento_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $entrada = $docs->get($recepcion->entrada_documento_id); $salida = $docs->get($recepcion->salida_documento_id);
-            if (! $entrada || ! $salida || $entrada->estado !== 'aplicado' || $salida->estado !== 'aplicado'
-                || $entrada->tipo !== 'entrada' || $salida->tipo !== 'salida'
-                || (int) $entrada->compra_recepcion_directa_id !== (int) $recepcion->id || (int) $salida->compra_recepcion_directa_id !== (int) $recepcion->id) $this->error('Los documentos originales no están disponibles para reversión.');
-            if (DB::table('inventario_documentos')->where('documento_origen_id', $salida->id)->whereNull('deleted_at')->exists()) $this->error('La salida tiene documentos posteriores; revisa sus movimientos antes de revertir.');
+            $lineasInventario = $detalles->whereNotNull('producto_id');
+            $entrada = $salida = null;
+            if ($lineasInventario->isNotEmpty() || $recepcion->entrada_documento_id || $recepcion->salida_documento_id) {
+                $docs = InventarioDocumento::whereIn('id', [$recepcion->entrada_documento_id, $recepcion->salida_documento_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $entrada = $docs->get($recepcion->entrada_documento_id); $salida = $docs->get($recepcion->salida_documento_id);
+                if (! $entrada || ! $salida || $entrada->estado !== 'aplicado' || $salida->estado !== 'aplicado'
+                    || $entrada->tipo !== 'entrada' || $salida->tipo !== 'salida'
+                    || (int) $entrada->compra_recepcion_directa_id !== (int) $recepcion->id || (int) $salida->compra_recepcion_directa_id !== (int) $recepcion->id) $this->error('Los documentos originales no están disponibles para reversión.');
+                if (DB::table('inventario_documentos')->where('documento_origen_id', $salida->id)->whereNull('deleted_at')->exists()) $this->error('La salida tiene documentos posteriores; revisa sus movimientos antes de revertir.');
+            }
 
             foreach ($detalles as $linea) {
                 $oc = $detallesOc->get($linea->orden_compra_detalle_id);
                 if (! $oc || (float) $oc->cantidad_recibida + 0.000001 < (float) $linea->cantidad_recibida) $this->error('El saldo recibido de la OC no permite esta reversión.');
+                if ($linea->producto_id === null) continue;
                 $movs = DB::table('inventario_movimientos')->where('compra_recepcion_directa_detalle_id', $linea->id)->orderBy('id')->get();
                 if ($movs->count() !== 2 || ! $movs->contains(fn ($m) => (int) $m->documento_id === (int) $entrada->id && $m->tipo_movimiento === 'in' && abs((float) $m->cantidad - (float) $linea->cantidad_inventario) < 0.000001)
                     || ! $movs->contains(fn ($m) => (int) $m->documento_id === (int) $salida->id && $m->tipo_movimiento === 'out' && abs((float) $m->cantidad - (float) $linea->cantidad_inventario) < 0.000001)) $this->error('Los movimientos originales no coinciden con la recepción.');
@@ -60,7 +65,7 @@ class CompraRecepcionDirectaReversionService
                 $req->save();
             }
             $cancelaciones = [];
-            foreach ([$salida, $entrada] as $original) {
+            foreach (array_filter([$salida, $entrada]) as $original) {
                 $doc = InventarioDocumento::create(['tipo' => 'cancelacion', 'almacen_id' => $recepcion->almacen_id,
                     'obra_id' => $recepcion->obra_id, 'orden_compra_id' => $orden->id, 'compra_recepcion_directa_id' => $recepcion->id,
                     'estado' => 'aplicado', 'fecha' => now(), 'motivo' => 'Reversión '.$recepcion->folio,
@@ -68,7 +73,7 @@ class CompraRecepcionDirectaReversionService
                 $doc->update(['folio' => 'REVD-'.str_pad((string) $doc->id, 8, '0', STR_PAD_LEFT)]);
                 $cancelaciones[$original->tipo] = $doc;
             }
-            foreach ($detalles->sortBy('producto_id') as $linea) {
+            foreach ($lineasInventario->sortBy('producto_id') as $linea) {
                 $stock = DB::table('inventario_stock')->where('almacen_id', $recepcion->almacen_id)->where('producto_id', $linea->producto_id)->lockForUpdate()->first();
                 if (! $stock) $this->error('No existe el saldo de inventario relacionado.');
                 foreach (['salida' => 'in', 'entrada' => 'out'] as $originalTipo => $tipo) {
@@ -82,10 +87,13 @@ class CompraRecepcionDirectaReversionService
                         'importe_costo' => $linea->importe_mxn, 'saldo_cantidad' => (float) $stock->stock_actual + ($tipo === 'in' ? (float) $linea->cantidad_inventario : 0),
                         'obra_id' => $recepcion->obra_id, 'creado_por' => $usuario->id]);
                 }
+            }
+            foreach ($detalles as $linea) {
                 $oc = $detallesOc->get($linea->orden_compra_detalle_id);
                 $oc->cantidad_recibida = round((float) $oc->cantidad_recibida - (float) $linea->cantidad_recibida, 3); $oc->save();
             }
-            $entrada->update(['estado' => 'cancelado']); $salida->update(['estado' => 'cancelado']);
+            $entrada?->update(['estado' => 'cancelado']);
+            $salida?->update(['estado' => 'cancelado']);
             $recepcion->update(['estado' => CompraRecepcionDirecta::ESTADO_REVERTIDA, 'revertido_por' => $usuario->id, 'revertido_at' => now(), 'motivo_reversion' => $motivo]);
             app(OrdenCompraRecepcionEstadoService::class)->sincronizar($orden);
         });

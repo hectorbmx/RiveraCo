@@ -7,7 +7,12 @@
 <tr><th>Obra</th><td>{{ $recepcion->obra?->nombre }}</td><th>Orden de compra</th><td>{{ $recepcion->ordenCompra?->folio }}</td></tr>
 <tr><th>Recibió en obra</th><td>{{ $recepcion->receptor_nombre }}</td><th>Confirmó Compras</th><td>{{ $recepcion->confirmadoPor?->name }}</td></tr>
 <tr><th>Remisión</th><td>{{ $recepcion->remision ?: 'Sin número' }}</td><th>Almacén responsable</th><td>{{ $recepcion->almacen?->nombre }}</td></tr>
-<tr><th>Entrada documental</th><td>{{ $recepcion->entrada?->folio ?? 'No disponible' }}</td><th>Salida a obra</th><td>{{ $recepcion->salida?->folio ?? 'No disponible' }}</td></tr></table>
+@if($recepcion->entrada_documento_id || $recepcion->salida_documento_id)
+<tr><th>Entrada documental</th><td>{{ $recepcion->entrada?->folio ?? 'No disponible' }}</td><th>Salida a obra</th><td>{{ $recepcion->salida?->folio ?? 'No disponible' }}</td></tr>
+@else
+<tr><th>Registro de entrega</th><td colspan="3">Insumos de obra civil</td></tr>
+@endif
+</table>
 <table><thead><tr><th>Material / requisición</th><th>Cantidad OC</th><th>Cantidad obra</th><th>Costo unitario MXN</th><th>Importe MXN</th></tr></thead><tbody>
 @foreach($recepcion->detalles as $partida)<tr><td>{{ $partida->descripcion }}<br>{{ $partida->requisicionDetalle?->requisicion?->folio ?? 'Sin requisición vinculada' }}</td><td>{{ number_format((float)$partida->cantidad_recibida, 3) }} {{ $partida->unidad }}</td><td>{{ number_format((float)$partida->cantidad_inventario, 3) }} {{ $partida->unidad_inventario }}</td><td>${{ number_format((float)$partida->costo_unitario_mxn, 8) }}</td><td>${{ number_format((float)$partida->importe_mxn, 2) }}</td></tr>@endforeach
 </tbody></table><p><strong>Total registrado: ${{ number_format((float)$recepcion->total_mxn, 2) }} MXN</strong> · Compra: {{ number_format((float)$recepcion->total_oc, 2) }} {{ $recepcion->moneda }} · Tipo de cambio: {{ $recepcion->tipo_cambio }}</p>

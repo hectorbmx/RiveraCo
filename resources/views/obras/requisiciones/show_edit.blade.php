@@ -41,8 +41,8 @@
     );
     $tienePermisoAutorizacion = $mostrarAutorizacion && auth()->user()?->can('requisiciones.autorizar.access');
     $esSolicitante = $requisicion->solicitado_por && (int) auth()->id() === (int) $requisicion->solicitado_por;
-    $puedeAutorizar = $tienePermisoAutorizacion && $requisicion->solicitado_por && ! $esSolicitante
-        && in_array($requisicion->estado, $estadosAutorizables, true) && $pendientesAutorizacion;
+    $requiereAutorizacion = in_array($requisicion->estado, $estadosAutorizables, true) && $pendientesAutorizacion;
+    $puedeAutorizar = $requiereAutorizacion && $tienePermisoAutorizacion && $requisicion->solicitado_por && ! $esSolicitante;
     $columnasPartidas = 6 + (int) ($tipoItem === 'producto') + (int) $editable
         + (int) $mostrarAutorizacion + (int) $puedeAutorizar;
     $esMaquina = $tipoItem === 'maquina';
@@ -249,11 +249,15 @@
             @if($puedeAutorizar)
                 <p class="text-sm text-slate-600">Ajusta el total a autorizar si la cantidad aprobada es menor que la solicitada. El saldo queda pendiente.</p>
             @endif
-            @if(in_array($requisicion->estado, $estadosAutorizables, true) && $requisicion->estado !== 'pendiente_revision' && $pendientesAutorizacion)
+            @if($requiereAutorizacion && $requisicion->estado !== 'pendiente_revision')
                 <p class="text-sm font-semibold text-amber-700">Autorización parcial. Hay cantidades pendientes de revisión.</p>
             @endif
-            @if($tienePermisoAutorizacion && $esSolicitante)
+            @if($requiereAutorizacion && $esSolicitante)
                 <p class="text-sm text-amber-700">La persona solicitante no puede autorizar su propia requisición.</p>
+            @elseif($requiereAutorizacion && !$requisicion->solicitado_por)
+                <p class="text-sm text-amber-700">La requisición requiere un solicitante identificado para poder autorizarse.</p>
+            @elseif($requiereAutorizacion && !$tienePermisoAutorizacion)
+                <p class="text-sm text-amber-700">Tu cuenta no tiene permiso para autorizar requisiciones.</p>
             @endif
         @endif
 

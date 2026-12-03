@@ -41,7 +41,7 @@ return new class extends Migration
             $table->foreignId('recepcion_id')->constrained('compra_recepciones_directas')->restrictOnDelete();
             $table->foreignId('orden_compra_detalle_id');
             $table->foreign('orden_compra_detalle_id', 'crdd_oc_detalle_fk')->references('id')->on('orden_compra_detalles')->restrictOnDelete();
-            $table->foreignId('producto_id')->constrained('productos')->restrictOnDelete();
+            $table->foreignId('producto_id')->nullable()->constrained('productos')->restrictOnDelete();
             $table->unsignedBigInteger('obra_requisicion_detalle_id')->nullable();
             $table->foreign('obra_requisicion_detalle_id', 'crdd_requisicion_fk')->references('id')->on('obra_requisicion_detalles')->restrictOnDelete();
             $table->string('descripcion', 500);

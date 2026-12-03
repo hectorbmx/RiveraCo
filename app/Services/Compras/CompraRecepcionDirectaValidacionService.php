@@ -24,7 +24,7 @@ class CompraRecepcionDirectaValidacionService
             $this->error('orden_compra', 'La recepción directa requiere una OC autorizada con entrega directa a obra.');
         }
 
-        $orden->loadMissing(['obra', 'almacenDestino', 'detalles.producto']);
+        $orden->loadMissing(['obra', 'almacenDestino', 'detalles.producto', 'detalles.requisicionDetalle']);
         if (! $orden->obra || ! in_array((int) $orden->obra->estatus_nuevo,
             [Obra::ESTATUS_PLANEACION, Obra::ESTATUS_EJECUCION], true)) {
             $this->error('obra', 'La obra fijada en la OC ya no está disponible para recibir material.');
@@ -43,17 +43,31 @@ class CompraRecepcionDirectaValidacionService
             if (! $detalle || (int) $detalle->orden_compra_id !== (int) $orden->id) {
                 $this->error($campo, 'La partida no pertenece a esta orden de compra.');
             }
+            $cantidad = (float) $partida['cantidad_recibida'];
+            $saldo = round(max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida), 3);
+            if (! is_finite($cantidad) || $cantidad > $saldo + 0.000001) {
+                $this->error($campo.'.cantidad_recibida', 'La cantidad recibida excede el saldo pendiente de la OC.');
+            }
+
+            if ($detalle->esInsumoCivilRequisitado()) {
+                $unidad = UnidadMedidaCatalogo::normalizar($detalle->unidad);
+                if (!$unidad) {
+                    $this->error($campo, 'La partida de obra civil requiere la unidad de la requisición.');
+                }
+
+                return [
+                    'detalle' => $detalle, 'cantidad' => $cantidad, 'usa_inventario' => false,
+                    'factor_inventario' => 1.0, 'cantidad_inventario' => $cantidad,
+                    'unidad_inventario' => $unidad,
+                ];
+            }
+
             $producto = $detalle->producto;
             if (! $producto || ! $producto->activo) {
                 $this->error($campo, 'La partida requiere un producto de catálogo activo.');
             }
             if (str_starts_with(strtoupper((string) $producto->sku), 'HUE-') !== $esHuentitan) {
                 $this->error($campo, 'El producto no corresponde al catálogo del almacén responsable.');
-            }
-            $cantidad = (float) $partida['cantidad_recibida'];
-            $saldo = round(max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida), 3);
-            if (! is_finite($cantidad) || $cantidad > $saldo + 0.000001) {
-                $this->error($campo.'.cantidad_recibida', 'La cantidad recibida excede el saldo pendiente de la OC.');
             }
 
             $unidadBase = UnidadMedidaCatalogo::normalizar($producto->unidad_base ?: $producto->unidad);
@@ -73,7 +87,7 @@ class CompraRecepcionDirectaValidacionService
             }
 
             return [
-                'detalle' => $detalle, 'cantidad' => $cantidad,
+                'detalle' => $detalle, 'cantidad' => $cantidad, 'usa_inventario' => true,
                 'factor_inventario' => $factor, 'cantidad_inventario' => round($cantidadInventario, 3),
                 'unidad_inventario' => $unidadBase ?: $unidadOc,
             ];

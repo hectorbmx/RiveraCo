@@ -90,15 +90,16 @@ class MaterialEntregadoConsultaTest extends TestCase
         $this->assertEquals(1030.0, $items->sum('importe_mxn'));
     }
 
-    public function test_direct_delivery_matches_civil_insumo_even_when_the_inventory_product_has_another_id(): void
+    public function test_historical_inventory_delivery_matches_civil_insumo_even_when_the_product_has_another_id(): void
     {
+        $recepcion = app(CompraRecepcionDirectaService::class)->confirmar(OrdenCompra::findOrFail(1), $this->receiptInput(4), $this->buyer());
         DB::table('obra_requisiciones')->insert(['id' => 1, 'obra_id' => 41, 'folio' => 'REQ-CIVIL', 'estado' => 'autorizada', 'solicitado_por' => 1, 'autorizado_por' => 2, 'autorizado_at' => now()]);
         DB::table('obra_requisicion_detalles')->insert([
             'id' => 1, 'obra_requisicion_id' => 1, 'item_type' => ObraRequisicionDetalle::TIPO_INSUMO_CIVIL,
             'item_id' => 55, 'obra_civil_insumo_id' => 55, 'unidad' => 'PZA', 'cantidad_autorizada' => 4,
         ]);
         DB::table('orden_compra_detalles')->where('id', 1)->update(['obra_requisicion_detalle_id' => 1, 'obra_civil_insumo_id' => 55]);
-        app(CompraRecepcionDirectaService::class)->confirmar(OrdenCompra::findOrFail(1), $this->receiptInput(4), $this->buyer());
+        $recepcion->detalles()->update(['obra_requisicion_detalle_id' => 1]);
 
         $entrega = app(MaterialEntregadoConsultaService::class)->porObra(41)->sole();
         $this->assertSame('REQ-CIVIL', $entrega->requisiciones[0]['folio']);

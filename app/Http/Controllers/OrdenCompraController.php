@@ -13,7 +13,6 @@ use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilMaterialRequest;
 use App\Models\OrdenCompra;
 use App\Models\OrdenCompraDetalle;
-use App\Models\ObraRequisicionDetalle;
 use App\Models\Producto;
 use App\Models\SolicitudCompraRequisicion;
 use App\Models\CentroCosto;
@@ -911,38 +910,6 @@ public function edit($id)
 //     return back()->with('success', 'Orden autorizada.');
 // }
 //nueva funcion autorizar con la parte de las partidas
-public function vincularProductoInsumo(Request $request, OrdenCompra $ordenCompra, int $detalle)
-{
-    $this->authorizeAny(['ordenes_compra.edit.access', 'ordenes de compra.access']);
-    $data = $request->validate(['producto_id' => ['required', 'integer']]);
-
-    DB::transaction(function () use ($ordenCompra, $detalle, $data) {
-        $orden = OrdenCompra::whereKey($ordenCompra->id)->lockForUpdate()->firstOrFail();
-        $partida = $orden->detalles()->with('requisicionDetalle')->whereKey($detalle)->lockForUpdate()->firstOrFail();
-        if ($orden->estado_normalizado !== 'programada'
-            || $partida->requisicionDetalle?->item_type !== ObraRequisicionDetalle::TIPO_INSUMO_CIVIL) {
-            throw ValidationException::withMessages(['producto_id' => 'Solo puedes vincular productos a insumos requisitados de un borrador.']);
-        }
-
-        $producto = Producto::query()->where('activo', true)->find($data['producto_id']);
-        if (!$producto) {
-            throw ValidationException::withMessages(['producto_id' => 'Selecciona un producto activo de inventario.']);
-        }
-        $esHuentitan = strtoupper((string) $orden->almacenDestino?->codigo) === 'AL-HUENTITAN';
-        if (str_starts_with(strtoupper((string) $producto->sku), 'HUE-') !== $esHuentitan) {
-            throw ValidationException::withMessages(['producto_id' => 'Selecciona un producto del catálogo del almacén de entrega.']);
-        }
-
-        $partida->producto()->associate($producto);
-        $partida->legacy_prod_id = $producto->legacy_prod_id;
-        app(\App\Services\Compras\CompraRequisicionSaldoService::class)->validarVinculo($orden, $partida);
-        $partida->save();
-    }, 3);
-
-    return $request->expectsJson() ? response()->json(['ok' => true])
-        : redirect()->route('ordenes_compra.edit', $ordenCompra)->with('success', 'Producto vinculado al insumo.');
-}
-
 public function autorizar(Request $request, $id, OrdenCompraNotificationService $notifications)
 {
     $this->authorizeAny(['ordenes_compra.authorize.access', 'ordenes_compra.autorizar'], 'No tienes permiso para autorizar ordenes de compra.');
@@ -959,11 +926,6 @@ public function autorizar(Request $request, $id, OrdenCompraNotificationService 
 
     if ($oc->detalles()->count() === 0) {
         return back()->with('error', 'No puedes autorizar una orden sin detalles.');
-    }
-
-    if ($oc->detalles()->whereNotNull('obra_requisicion_detalle_id')->whereNotNull('obra_civil_insumo_id')
-        ->whereDoesntHave('producto', fn ($query) => $query->where('activo', true))->exists()) {
-        return back()->with('error', 'Vincula un producto activo a cada insumo requisitado antes de autorizar la orden.');
     }
 
     if ($oc->detalles()->whereNotNull('obra_requisicion_detalle_id')->where('precio_unitario', '<=', 0)->exists()) {

@@ -58,12 +58,13 @@
                     @forelse($partidas as $partida)
                         @php
                             $capturaAnterior = collect(old('partidas', []))->firstWhere('orden_compra_detalle_id', $partida['id']);
-                            $seleccionada = $capturaAnterior !== null && $partida['producto_id'];
+                            $recepcionable = $partida['es_insumo_civil'] || $partida['producto_id'];
+                            $seleccionada = $capturaAnterior !== null && $recepcionable;
                         @endphp
                         <tr class="border-t border-slate-200" data-partida-recepcion>
-                            <td class="px-3 py-3"><input type="checkbox" data-seleccionar-partida aria-label="Recibir {{ $partida['descripcion'] }}" @checked($seleccionada) @disabled(! $partida['producto_id'])></td>
+                            <td class="px-3 py-3"><input type="checkbox" data-seleccionar-partida aria-label="Recibir {{ $partida['descripcion'] }}" @checked($seleccionada) @disabled(! $recepcionable)></td>
                             <td class="px-3 py-3">{{ $partida['descripcion'] }}
-                                @unless($partida['producto_id'])<p class="mt-1 text-xs text-amber-700">Vincula esta partida al catálogo de productos antes de recibirla.</p>@endunless
+                                @unless($recepcionable)<p class="mt-1 text-xs text-amber-700">Vincula esta partida al catálogo de productos antes de recibirla.</p>@endunless
                                 <input type="hidden" data-campo-partida name="partidas[{{ $loop->index }}][orden_compra_detalle_id]" value="{{ $partida['id'] }}" @disabled(! $seleccionada)>
                             </td>
                             <td class="px-3 py-3">{{ $partida['unidad'] }}</td>

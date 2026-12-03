@@ -17,9 +17,13 @@
                     Nueva requisición
                 </a>
             @endif
+            <a href="#requisiciones-obra-civil"
+               class="rounded-lg border border-[#0B265A] px-4 py-2 text-sm font-semibold text-[#0B265A] hover:bg-slate-50">
+                Requisiciones de la obra
+            </a>
             <a href="{{ route('obra_civil.material-requests.index', [$obra, 'scope' => 'no_atendidas']) }}"
                class="rounded-lg border border-amber-700 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">
-                Solicitudes no atendidas
+                Solicitudes del residente no atendidas
             </a>
             <a href="{{ route('obra_civil.details', $obra) }}"
                class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -45,6 +49,60 @@
             {{ $errors->first() }}
         </div>
     @endif
+
+    <section id="requisiciones-obra-civil" class="scroll-mt-24 rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 class="text-lg font-semibold text-slate-900">Requisiciones de Obra Civil</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
+                    <tr>
+                        <th scope="col" class="px-5 py-3 text-left">Folio</th>
+                        <th scope="col" class="px-5 py-3 text-left">Solicitante</th>
+                        <th scope="col" class="px-5 py-3 text-left">Fecha</th>
+                        <th scope="col" class="px-5 py-3 text-right">Partidas</th>
+                        <th scope="col" class="px-5 py-3 text-left">Estado</th>
+                        <th scope="col" class="px-5 py-3 text-right">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($requisicionesCiviles as $requisicion)
+                        @php
+                            $pendiente = $requisicion->estado === \App\Models\ObraRequisicion::ESTADO_PENDIENTE_REVISION;
+                            $puedeRevisar = $pendiente && $requisicion->solicitado_por
+                                && (int) $requisicion->solicitado_por !== (int) auth()->id()
+                                && auth()->user()?->can('requisiciones.autorizar.access');
+                            $detalleUrl = route('obras.requisiciones.show', [$obra, $requisicion]);
+                        @endphp
+                        <tr class="hover:bg-slate-50">
+                            <td class="whitespace-nowrap px-5 py-3 font-semibold text-[#0B265A]">
+                                <a href="{{ $detalleUrl }}" class="hover:underline">{{ $requisicion->folio }}</a>
+                            </td>
+                            <td class="px-5 py-3 text-slate-700">{{ $requisicion->solicitadoPor?->name ?? '—' }}</td>
+                            <td class="whitespace-nowrap px-5 py-3 text-slate-700">{{ $requisicion->fecha_solicitud?->format('d/m/Y') ?? '—' }}</td>
+                            <td class="px-5 py-3 text-right text-slate-700">{{ $requisicion->detalles_count }}</td>
+                            <td class="px-5 py-3 text-slate-700">
+                                {{ $pendiente ? 'Pendiente de revisión' : ucfirst(str_replace('_', ' ', $requisicion->estado)) }}
+                            </td>
+                            <td class="whitespace-nowrap px-5 py-3 text-right">
+                                <a href="{{ $detalleUrl }}" class="font-semibold text-[#0B265A] hover:underline">
+                                    {{ $puedeRevisar ? 'Revisar y autorizar' : 'Ver requisición' }}
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-5 py-6 text-center text-slate-500">Todavía no hay requisiciones de insumos para esta obra.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($requisicionesCiviles->hasPages())
+            <div class="border-t border-slate-200 px-5 py-3">{{ $requisicionesCiviles->links() }}</div>
+        @endif
+    </section>
 
     <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
         <div class="flex flex-col gap-4 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">

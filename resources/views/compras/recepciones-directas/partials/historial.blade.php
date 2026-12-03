@@ -29,7 +29,14 @@
                     <td class="px-4 py-3"><a class="text-blue-800 hover:underline" href="{{ route('ordenes_compra.edit', $entregaDirecta->orden_compra_id) }}">{{ $entregaDirecta->ordenCompra?->folio ?? 'OC #'.$entregaDirecta->orden_compra_id }}</a><div class="text-xs text-slate-500">{{ $entregaDirecta->obra?->nombre ?? 'Obra #'.$entregaDirecta->obra_id }}</div></td>
                     <td class="px-4 py-3"><span class="rounded px-2 py-1 text-xs font-semibold {{ $entregaDirecta->estado === 'aplicada' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800' }}">{{ ucfirst($entregaDirecta->estado) }}</span></td>
                     <td class="px-4 py-3">{{ $entregaDirecta->receptor_nombre }}<div class="text-xs text-slate-500">Compras: {{ $entregaDirecta->confirmadoPor?->name ?? 'Sin registro' }}</div></td>
-                    <td class="px-4 py-3 text-xs"><div>Entrada: {{ $entregaDirecta->entrada?->folio ?? 'No disponible' }}</div><div>Salida: {{ $entregaDirecta->salida?->folio ?? 'No disponible' }}</div></td>
+                    <td class="px-4 py-3 text-xs">
+                        @if($entregaDirecta->entrada_documento_id || $entregaDirecta->salida_documento_id)
+                            <div>Entrada: {{ $entregaDirecta->entrada?->folio ?? 'No disponible' }}</div>
+                            <div>Salida: {{ $entregaDirecta->salida?->folio ?? 'No disponible' }}</div>
+                        @else
+                            Insumos de obra civil
+                        @endif
+                    </td>
                     <td class="px-4 py-3 text-right">${{ number_format((float) $entregaDirecta->total_mxn, 2) }}</td>
                 </tr>
                 @if($mostrarMateriales ?? false)

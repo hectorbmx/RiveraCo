@@ -24,8 +24,12 @@
         <div><div class="text-xs text-slate-500">Receptor físico</div><div>{{ $recepcion->receptor_nombre }}</div></div>
         <div><div class="text-xs text-slate-500">Confirmó Compras</div><div>{{ $recepcion->confirmadoPor?->name ?? 'Sin registro' }}</div><div class="text-xs text-slate-500">{{ $recepcion->confirmado_at?->format('d/m/Y H:i') }}</div></div>
         <div><div class="text-xs text-slate-500">Remisión</div><div>{{ $recepcion->remision ?: 'Sin número de remisión' }}</div></div>
-        <div><div class="text-xs text-slate-500">Entrada documental</div><div>{{ $recepcion->entrada?->folio ?? 'No disponible' }} · {{ $recepcion->entrada?->estado ?? 'Sin documento' }}</div></div>
-        <div><div class="text-xs text-slate-500">Salida a obra</div><div>{{ $recepcion->salida?->folio ?? 'No disponible' }} · {{ $recepcion->salida?->estado ?? 'Sin documento' }}</div></div>
+        @if($recepcion->entrada_documento_id || $recepcion->salida_documento_id)
+            <div><div class="text-xs text-slate-500">Entrada documental</div><div>{{ $recepcion->entrada?->folio ?? 'No disponible' }} · {{ $recepcion->entrada?->estado ?? 'Sin documento' }}</div></div>
+            <div><div class="text-xs text-slate-500">Salida a obra</div><div>{{ $recepcion->salida?->folio ?? 'No disponible' }} · {{ $recepcion->salida?->estado ?? 'Sin documento' }}</div></div>
+        @else
+            <div><div class="text-xs text-slate-500">Registro de entrega</div><div>Insumos de obra civil</div></div>
+        @endif
         <div><div class="text-xs text-slate-500">Importe registrado de esta entrega</div><div class="font-semibold">${{ number_format((float) $recepcion->total_mxn, 2) }} MXN</div><div class="text-xs text-slate-500">Compra: {{ number_format((float) $recepcion->total_oc, 2) }} {{ $recepcion->moneda }} · TC {{ number_format((float) $recepcion->tipo_cambio, 8) }}</div></div>
         <div class="md:col-span-3"><div class="text-xs text-slate-500">Observaciones</div><p class="whitespace-pre-line">{{ $recepcion->observaciones ?: 'Sin observaciones' }}</p></div>
     </div>
@@ -35,7 +39,7 @@
     @endif
     @if(auth()->user()?->can(\App\Models\CompraRecepcionDirecta::PERMISO_REVERTIR))
         @if($recepcion->estado === 'aplicada')
-        <form method="POST" action="{{ route('ordenes_compra.recepciones_directas.revertir', [$recepcion->orden_compra_id, $recepcion]) }}" class="rounded-xl border border-red-200 bg-white p-4" onsubmit="return confirm('¿Revertir toda la recepción? Esta acción registra movimientos compensatorios.');">
+        <form method="POST" action="{{ route('ordenes_compra.recepciones_directas.revertir', [$recepcion->orden_compra_id, $recepcion]) }}" class="rounded-xl border border-red-200 bg-white p-4" onsubmit="return confirm('¿Revertir toda la recepción? Se restablecerán los saldos de la orden y las requisiciones vinculadas.');">
             @csrf <label for="motivo" class="block font-semibold text-red-800">Motivo de reversión</label>
             <textarea id="motivo" name="motivo" required maxlength="2000" class="mt-2 w-full rounded border-slate-300">{{ old('motivo') }}</textarea>
             <button class="mt-2 rounded bg-red-700 px-4 py-2 text-white">Revertir recepción completa</button>

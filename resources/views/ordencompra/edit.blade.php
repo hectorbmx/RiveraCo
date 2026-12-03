@@ -178,10 +178,6 @@
     const inputDetalleLegacyId   = document.getElementById('detalle_legacy_prod_id');
     const inputDetalleDesc       = document.getElementById('detalle_descripcion');
     const inputDetalleUnidad     = document.getElementById('detalle_unidad');
-    let urlVinculoInsumo = '';
-    let unidadVinculoInsumo = '';
-    let productoRegistrado = null;
-
     function openModal() {
         errorBox.classList.add('hidden');
         errorBox.innerText = '';
@@ -199,55 +195,7 @@
         modal.classList.add('hidden');
     }
 
-    btnOpen?.addEventListener('click', function () {
-        urlVinculoInsumo = '';
-        unidadVinculoInsumo = '';
-        productoRegistrado = null;
-        openModal();
-    });
-    document.addEventListener('click', function (event) {
-        const button = event.target.closest('[data-registrar-producto-insumo]');
-        if (!button) return;
-        urlVinculoInsumo = button.form.action;
-        unidadVinculoInsumo = button.dataset.unidad;
-        productoRegistrado = null;
-        form.reset();
-        document.getElementById('mp_nombre').value = button.dataset.nombre.slice(0, 255);
-        document.getElementById('mp_unidad').value = button.dataset.unidad;
-        openModal();
-    });
-    document.addEventListener('click', async function (event) {
-        const button = event.target.closest('[data-consultar-productos]');
-        if (!button) return;
-
-        const searchForm = button.form;
-        const query = searchForm.querySelector('input[type="search"]').value.trim();
-        const status = searchForm.querySelector('[role="status"]');
-        const select = searchForm.elements.producto_id;
-        select.replaceChildren(new Option('Selecciona un producto', ''));
-        if (query.length < 2) {
-            status.textContent = 'Escribe al menos dos caracteres.';
-            return;
-        }
-
-        button.disabled = true;
-        status.textContent = 'Buscando…';
-        try {
-            const url = new URL(searchForm.dataset.buscarProductoInsumo, window.location.origin);
-            url.searchParams.set('q', query);
-            const response = await fetch(url, { headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error();
-            const products = await response.json();
-            for (const product of products) {
-                select.add(new Option([product.nombre, product.sku, product.unidad].filter(Boolean).join(' · '), product.id));
-            }
-            status.textContent = products.length ? '' : 'No se encontraron productos activos.';
-        } catch {
-            status.textContent = 'No se pudieron buscar los productos.';
-        } finally {
-            button.disabled = false;
-        }
-    });
+    btnOpen?.addEventListener('click', openModal);
     btnClose?.addEventListener('click', closeModal);
     btnCancel?.addEventListener('click', closeModal);
     backdrop?.addEventListener('click', closeModal);
@@ -263,57 +211,32 @@
         window.mostrarCargaOc?.('Creando producto...');
 
         try {
-            if (!productoRegistrado) {
-                const payload = {
-                    nombre: document.getElementById('mp_nombre').value.trim(),
-                    sku: document.getElementById('mp_sku').value.trim(),
-                    unidad: document.getElementById('mp_unidad').value.trim(),
-                    tipo: 'PRODUCTO',
-                    activo: 1,
-                    descripcion: document.getElementById('mp_descripcion').value.trim(),
-                };
-                if (urlVinculoInsumo && (!payload.unidad || payload.unidad !== unidadVinculoInsumo)) {
-                    throw new Error(`Selecciona la unidad ${unidadVinculoInsumo} para registrar el producto de este insumo.`);
-                }
+            const payload = {
+                nombre: document.getElementById('mp_nombre').value.trim(),
+                sku: document.getElementById('mp_sku').value.trim(),
+                unidad: document.getElementById('mp_unidad').value.trim(),
+                tipo: 'PRODUCTO',
+                activo: 1,
+                descripcion: document.getElementById('mp_descripcion').value.trim(),
+            };
+            const res = await fetch("{{ route('productos.store') }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify(payload)
+            });
 
-                const res = await fetch("{{ route('productos.store') }}", {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrf,
-                    },
-                    body: JSON.stringify(payload)
-                });
+            const data = await res.json();
 
-                const data = await res.json();
-
-                if (!res.ok || !data.ok) {
-                    const message = data.errors ? Object.values(data.errors).flat().join(' ') : data.message;
-                    throw new Error(message || 'No se pudo crear el producto.');
-                }
-
-                productoRegistrado = data.producto;
+            if (!res.ok || !data.ok) {
+                const message = data.errors ? Object.values(data.errors).flat().join(' ') : data.message;
+                throw new Error(message || 'No se pudo crear el producto.');
             }
 
-            const p = productoRegistrado;
-            if (urlVinculoInsumo) {
-                const vinculo = await fetch(urlVinculoInsumo, {
-                    method: 'PATCH',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrf,
-                    },
-                    body: JSON.stringify({ producto_id: p.id }),
-                });
-                const resultado = await vinculo.json();
-                if (!vinculo.ok) {
-                    throw new Error(resultado.errors ? Object.values(resultado.errors).flat().join(' ') : resultado.message);
-                }
-                window.location.reload();
-                return;
-            }
+            const p = data.producto;
 
             // ✅ autollenar el detalle
             if (inputDetalleProductoId) inputDetalleProductoId.value = p.id;
@@ -653,7 +576,6 @@
             : (float) $d->precio_unitario;
         $cotizacion = $d->presentacionCotizacion();
         $compraEnKg = (bool) ($d->obra_civil_insumo_snapshot['presentacion_por_piezas'] ?? false);
-        $datosProveedor = $d->obra_civil_insumo_snapshot['cotizacion_proveedor'] ?? null;
         if ($cotizacion) {
             $detailDisplayQuantity = $cotizacion['cantidad'];
             $detailDisplayUnit = $cotizacion['unidad'];
@@ -681,34 +603,6 @@
                         · {{ $d->producto->descripcion }}
                     @endif
                 </div>
-            @endif
-
-            @if(!$bloqueado && $d->requisicionDetalle?->item_type === \App\Models\ObraRequisicionDetalle::TIPO_INSUMO_CIVIL)
-                <details class="mt-2 text-left text-xs">
-                    <summary class="cursor-pointer font-semibold text-[#0B265A]">
-                        {{ $d->producto_id ? 'Cambiar producto vinculado' : 'Vincular producto de inventario' }}
-                    </summary>
-                    <form method="POST" action="{{ route('ordenes_compra.detalles.vincular_producto_insumo', [$oc, $d]) }}"
-                          data-buscar-producto-insumo="{{ route('productos.buscar') }}"
-                          class="mt-2 space-y-2 rounded-lg border border-slate-200 p-2">
-                        @csrf
-                        @method('PATCH')
-                        <div class="flex flex-wrap gap-2">
-                            <input type="search" aria-label="Nombre o SKU del producto" placeholder="Nombre o SKU" maxlength="100"
-                                   class="max-w-full rounded-lg border-slate-300 text-xs">
-                            <button type="button" data-consultar-productos class="rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700">Buscar</button>
-                        </div>
-                        <select name="producto_id" required aria-label="Producto encontrado" class="w-full rounded-lg border-slate-300 text-xs">
-                            <option value="">Selecciona un producto</option>
-                        </select>
-                        <p role="status" class="text-slate-500"></p>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="submit" class="rounded-lg bg-[#0B265A] px-2 py-1 font-semibold text-white">Vincular</button>
-                            <button type="button" data-registrar-producto-insumo data-nombre="{{ $d->descripcion }}" data-unidad="{{ $d->unidad }}"
-                                    class="rounded-lg border border-slate-300 px-2 py-1 font-semibold text-slate-700">Registrar producto</button>
-                        </div>
-                    </form>
-                </details>
             @endif
 
             @if($d->notas)
@@ -753,7 +647,9 @@
                 <div class="js-detalle-auto-save-status mt-1 text-[11px] text-slate-400"></div>
             @else
                 <div>{{ number_format($detailDisplayQuantity, 4) }} {{ $detailDisplayUnit }}</div>
-                @if($cotizacion)
+                @if($cotizacion && $compraEnKg)
+                    <div class="text-xs text-slate-500">{{ number_format($cotizacion['piezas']) }} PZA</div>
+                @elseif($cotizacion)
                     <div class="text-xs text-slate-500">{{ $cotizacion['descripcion'] }}</div>
                     <div class="text-xs text-slate-500">
                         {{ number_format($cotizacion['piezas'], 4) }} PZA / {{ number_format($cotizacion['kg'], 4) }} KG
@@ -763,53 +659,27 @@
         </td>
 
         <td class="p-2 text-center">
-            @if($cotizacion)
+            @if($cotizacion && !$compraEnKg)
                 @if(!$bloqueado && (float) $d->cantidad_recibida <= 0)
-                    @if($compraEnKg)
-                        <div class="font-semibold">${{ number_format((float) $d->precio_unitario, 4) }} / KG</div>
-                    @endif
                     <form method="POST" action="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
                           class="space-y-1" data-loading-form>
                         @csrf
                         @method('PUT')
-                        <label class="block text-xs" for="unidad-cotizacion-{{ $d->id }}">Unidad del proveedor</label>
-                        <select id="unidad-cotizacion-{{ $d->id }}" name="unidad_cotizacion"
-                                class="js-unidad-cotizacion rounded border p-1">
-                            @foreach($compraEnKg ? ['KG', 'TON'] : ['KG', 'PZA'] as $unidadCotizada)
-                                <option value="{{ $unidadCotizada }}"
-                                        data-factor="{{ $d->presentacionCotizacion($unidadCotizada)['factor'] }}"
-                                        @selected(($datosProveedor['unidad'] ?? $detailDisplayUnit) === $unidadCotizada)>{{ $unidadCotizada }}</option>
-                            @endforeach
-                        </select>
-                        @if($compraEnKg)
-                            <label class="block text-xs" for="cantidad-cotizada-{{ $d->id }}">Cantidad cotizada</label>
-                            <input id="cantidad-cotizada-{{ $d->id }}" name="cantidad_cotizada" type="number"
-                                   required min="0.000001" step="0.000001" class="w-28 rounded border p-1.5 text-right"
-                                   value="{{ $datosProveedor['cantidad'] ?? $d->cantidad }}"
-                                   data-peso-orden="{{ $d->cantidad }}">
-                            <p data-diferencia-cotizacion class="text-xs font-semibold text-amber-700" aria-live="polite"></p>
-                            <label class="block text-xs" for="articulo-proveedor-{{ $d->id }}">Artículo del proveedor</label>
-                            <input id="articulo-proveedor-{{ $d->id }}" name="articulo_proveedor" type="text" maxlength="100"
-                                   class="w-28 rounded border p-1.5" value="{{ $datosProveedor['articulo'] ?? '' }}">
-                        @endif
-                        <label class="block text-xs" for="precio-cotizacion-{{ $d->id }}">Precio por unidad del proveedor</label>
+                        <input type="hidden" name="unidad_cotizacion" value="{{ $cotizacion['unidad'] }}">
                         <input id="precio-cotizacion-{{ $d->id }}" name="precio_unitario" type="number"
+                               aria-label="Precio OC de {{ $d->descripcion }} por {{ $cotizacion['unidad'] }}"
                                required min="0" step="0.0001" class="w-28 rounded border p-1.5 text-right"
-                               value="{{ number_format($datosProveedor['precio_unitario'] ?? $cotizacion['precio'], 4, '.', '') }}">
-                        <button class="block mx-auto text-xs font-semibold text-blue-700">Guardar cotización</button>
+                               value="{{ number_format($cotizacion['precio'], 4, '.', '') }}">
+                        <span class="text-xs text-slate-500">/ {{ $cotizacion['unidad'] }}</span>
+                        <button class="block mx-auto text-xs font-semibold text-blue-700">Guardar precio</button>
                     </form>
                 @else
                     ${{ number_format($cotizacion['precio'], 4) }} / {{ $cotizacion['unidad'] }}
-                    @if(!empty($datosProveedor['articulo']))
-                        <div class="text-xs text-slate-600">Artículo {{ $datosProveedor['articulo'] }}</div>
-                    @endif
-                    @if($datosProveedor && (float) $datosProveedor['diferencia_kg'] !== 0.0)
-                        <div class="text-xs text-amber-700">Diferencia cotizada {{ number_format($datosProveedor['diferencia_kg'], 3) }} kg</div>
-                    @endif
                 @endif
-            @elseif(!$bloqueado)
+            @elseif(!$bloqueado && (!$compraEnKg || (float) $d->cantidad_recibida <= 0))
                 <input form="formEncabezadoOc"
                        name="detalles[{{ $d->id }}][precio_unitario]"
+                       aria-label="Precio OC de {{ $d->descripcion }} por {{ $d->unidad }}"
                        type="number"
                        step="0.0001"
                        min="0"
@@ -839,9 +709,10 @@
                        data-importe-target="detalleImporte-{{ $d->id }}"
                        data-subtotal-target="detalleSubtotal-{{ $d->id }}">
                 <div class="js-precio-oc-alert mt-1 text-[11px] font-semibold text-amber-600">{{ $detailTieneSobreprecio ? 'Requiere autorizacion por sobreprecio' : '' }}</div>
+                @if($compraEnKg)<span class="text-xs text-slate-500">/ {{ $d->unidad }}</span>@endif
                 <div class="js-detalle-auto-save-status mt-1 text-[11px] text-slate-400"></div>
             @else
-                ${{ number_format((float) $d->precio_unitario, 2) }}
+                ${{ number_format((float) $d->precio_unitario, $compraEnKg ? 4 : 2) }} @if($compraEnKg) / {{ $d->unidad }} @endif
             @endif
         </td>
 
@@ -970,34 +841,6 @@
     const subtotalTotal = document.getElementById('ocSubtotalTotal');
     const ivaTotal = document.getElementById('ocIvaTotal');
     const totalGeneral = document.getElementById('ocTotalGeneral');
-    document.querySelectorAll('.js-unidad-cotizacion').forEach((select) => {
-        const price = select.form.elements.precio_unitario;
-        const quantity = select.form.elements.cantidad_cotizada;
-        const difference = select.form.querySelector('[data-diferencia-cotizacion]');
-        let factor = Number(select.selectedOptions[0].dataset.factor);
-        function mostrarDiferencia() {
-            if (!quantity || !difference) return;
-            const kg = Number(quantity.value) * (select.value === 'TON' ? 1000 : 1);
-            const delta = kg - Number(quantity.dataset.pesoOrden);
-            difference.textContent = quantity.value && Math.abs(delta) >= 0.0005
-                ? `Diferencia cotizada: ${delta.toFixed(3)} kg`
-                : '';
-        }
-        select.addEventListener('change', () => {
-            const newFactor = Number(select.selectedOptions[0].dataset.factor);
-            if (price.value !== '') {
-                price.value = (Number(price.value) * factor / newFactor).toFixed(4);
-            }
-            if (quantity?.value) {
-                quantity.value = (Number(quantity.value) / factor * newFactor).toFixed(6);
-            }
-            factor = newFactor;
-            mostrarDiferencia();
-        });
-        quantity?.addEventListener('input', mostrarDiferencia);
-        mostrarDiferencia();
-    });
-
     const inputs = document.querySelectorAll('.js-detalle-auto-save');
     const ivaInputs = document.querySelectorAll('.js-iva-real-input');
     const csrf = document.querySelector('input[name="_token"]')?.value;

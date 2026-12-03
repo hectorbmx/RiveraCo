@@ -8,6 +8,7 @@ use App\Models\CivilEstimation;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilInsumoImport;
+use App\Models\ObraRequisicion;
 use App\Services\CivilCatalogExcelParser;
 use App\Services\CivilConceptBalanceService;
 use App\Services\ObraCivilInsumoExcelParser;
@@ -314,6 +315,16 @@ class ObraCivilController extends Controller
         $insumoBalances = $allInsumoBalances->only($insumos->pluck('id')->all());
         $requestedPendingQuantities = app(ObraCivilMaterialRequestIndexService::class)
             ->pendingQuantitiesByInsumo($obra, $insumos->pluck('id'));
+        $requisicionesCiviles = ObraRequisicion::query()
+            ->where('obra_id', $obra->id)
+            ->where('origen', ObraRequisicion::ORIGEN_INSUMOS_CIVILES)
+            ->with('solicitadoPor:id,name')
+            ->withCount('detalles')
+            ->orderByRaw('CASE WHEN estado = ? THEN 0 ELSE 1 END', [ObraRequisicion::ESTADO_PENDIENTE_REVISION])
+            ->latest('id')
+            ->paginate(10, ['*'], 'requisiciones_pagina')
+            ->withQueryString()
+            ->fragment('requisiciones-obra-civil');
 
         $insumoStats = [
             'total' => $allActiveInsumos->count(),
@@ -325,7 +336,7 @@ class ObraCivilController extends Controller
             'usado_total' => $allInsumoBalances->sum(fn ($balance) => (float) ($balance['used_amount'] ?? 0)),
         ];
 
-        return view('obra_civil.insumos.index', compact('obra', 'insumoImports', 'activeInsumoImport', 'insumos', 'insumoStats', 'insumoBalances', 'requestedPendingQuantities', 'search'));
+        return view('obra_civil.insumos.index', compact('obra', 'insumoImports', 'activeInsumoImport', 'insumos', 'insumoStats', 'insumoBalances', 'requestedPendingQuantities', 'requisicionesCiviles', 'search'));
     }
 
     public function destroyInsumoImport(Obra $obra, ObraCivilInsumoImport $import)
