@@ -80,6 +80,11 @@ class OrdenCompra extends Model
         return $this->belongsTo(Almacen::class, 'almacen_destino_id');
     }
 
+    public function solicitudCompraRequisicion()
+    {
+        return $this->belongsTo(SolicitudCompraRequisicion::class, 'solicitud_compra_requisicion_id');
+    }
+
     // Mapeo de estado legacy -> "nuevo"
     public function getEstadoNormalizadoAttribute(): string
     {

@@ -5,19 +5,23 @@ namespace App\Services\Compras;
 use App\Models\Obra;
 use App\Models\ObraRequisicion;
 use App\Models\OrdenCompra;
-use App\Models\OrdenCompraDetalle;
 use App\Models\Producto;
 use App\Services\OrdenCompraTotalesService;
 use App\Support\Inventario\UnidadMedidaCatalogo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class CompraDesdeRequisicionService
 {
+    public function __construct(private CompraRequisicionSaldoService $saldos)
+    {
+    }
+
     public function opciones(Obra $obra): Collection
     {
-        return $this->autorizadas($obra->id)
+        return $this->autorizadas()->where('obra_id', $obra->id)
             ->with(['tipo', 'partidaPresupuestal', 'detalles' => fn ($q) => $q->where('item_type', 'producto')->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida')])
             ->orderByDesc('id')->get()
             ->map(function (ObraRequisicion $requisicion) {
@@ -39,9 +43,40 @@ class CompraDesdeRequisicionService
             })->filter(fn (array $item) => $item['materiales']->isNotEmpty())->values();
     }
 
+    public function solicitudesPendientes(): Collection
+    {
+        $solicitudes = collect();
+
+        $this->autorizadas()
+            ->whereHas('solicitudCompra')
+            ->whereHas('obra')
+            ->with([
+                'obra:id,nombre,clave_obra',
+                'solicitudCompra',
+                'detalles' => fn ($q) => $q->where('item_type', 'producto')
+                    ->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida'),
+            ])
+            ->chunkByIdDesc(100, function (Collection $requisiciones) use ($solicitudes) {
+                $materiales = $this->pendientes($requisiciones->flatMap->detalles)
+                    ->groupBy('partida.obra_requisicion_id');
+
+                foreach ($requisiciones as $requisicion) {
+                    if ($lineas = $materiales->get($requisicion->id)) {
+                        $solicitudes->push([
+                            'solicitud' => $requisicion->solicitudCompra,
+                            'requisicion' => $requisicion,
+                            'materiales' => $lineas,
+                        ]);
+                    }
+                }
+            });
+
+        return $solicitudes;
+    }
+
     public function bloquear(int $obraId, int $requisicionId): ObraRequisicion
     {
-        $requisicion = $this->autorizadas($obraId)->whereKey($requisicionId)->lockForUpdate()->first();
+        $requisicion = $this->autorizadas()->where('obra_id', $obraId)->whereKey($requisicionId)->lockForUpdate()->first();
         if (!$requisicion) {
             $this->error('Selecciona una requisición autorizada de la obra.');
         }
@@ -84,12 +119,15 @@ class CompraDesdeRequisicionService
             ]);
         }
 
+        if ($requisicion->solicitudCompra) {
+            $orden->solicitudCompraRequisicion()->associate($requisicion->solicitudCompra);
+        }
         OrdenCompraTotalesService::recalcular($orden);
     }
 
-    private function autorizadas(int $obraId)
+    private function autorizadas(): Builder
     {
-        return ObraRequisicion::query()->where('obra_id', $obraId)
+        return ObraRequisicion::query()
             ->whereIn('estado', CompraRequisicionSaldoService::ESTADOS_SURTIBLES)
             ->whereNotNull('autorizado_at')->whereColumn('autorizado_por', '<>', 'solicitado_por');
     }
@@ -101,10 +139,7 @@ class CompraDesdeRequisicionService
         }
 
         $productos = Producto::query()->whereIn('id', $partidas->pluck('item_id'))->get()->keyBy('id');
-        $compras = OrdenCompraDetalle::query()->whereIn('obra_requisicion_detalle_id', $partidas->pluck('id'))
-            ->whereHas('orden', fn ($q) => $q->whereRaw("UPPER(estado) <> 'CANCELADA'"))
-            ->when($bloquear, fn ($q) => $q->lockForUpdate())->get()
-            ->groupBy('obra_requisicion_detalle_id');
+        $compras = $this->saldos->comprasActivas($partidas->pluck('id'), $bloquear);
 
         return $partidas->map(function ($partida) use ($productos, $compras) {
             $producto = $productos->get($partida->item_id);
@@ -114,17 +149,10 @@ class CompraDesdeRequisicionService
                 return null;
             }
 
-            $comprometido = ($compras->get($partida->id) ?? collect())->sum(function ($detalle) use ($producto, $unidad) {
-                $mismaUnidad = !$detalle->unidad || UnidadMedidaCatalogo::equivalente($detalle->unidad) === $unidad;
-                $factor = $mismaUnidad ? 1 : (float) $producto->cantidad_por_unidad_compra;
-
-                return max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida) * $factor;
-            });
-
             return [
                 'partida' => $partida,
                 'producto' => $producto,
-                'cantidad' => round((float) $partida->cantidad_autorizada - (float) $partida->cantidad_surtida - $comprometido, 3),
+                'cantidad' => $this->saldos->saldoPendienteCompra($partida, $producto, $compras->get($partida->id, collect())),
             ];
         })->filter(fn (?array $linea) => $linea && $linea['cantidad'] > 0);
     }

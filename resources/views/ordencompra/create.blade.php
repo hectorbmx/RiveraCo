@@ -4,9 +4,9 @@
 <div class="w-full px-5 py-5">
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 class="text-xl font-semibold text-slate-900">Nueva orden de compra</h1>
-        <a href="{{ route('ordenes_compra.index', request('area_codigo') ? ['area_codigo' => request('area_codigo')] : []) }}"
+        <a href="{{ $solicitudCompra ? route('ordenes_compra.solicitudes_requisicion') : route('ordenes_compra.index', request('area_codigo') ? ['area_codigo' => request('area_codigo')] : []) }}"
            class="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
-            Regresar a ordenes
+            {{ $solicitudCompra ? 'Volver a solicitudes' : 'Regresar a órdenes' }}
         </a>
     </div>
 
@@ -21,6 +21,13 @@
 
     <form method="POST" action="{{ route('ordenes_compra.store') }}" class="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-loading-form data-loading-message="Creando orden de compra...">
         @csrf
+
+        @if($solicitudCompra)
+            <input type="hidden" name="solicitud_compra_requisicion_id" value="{{ $solicitudCompra->id }}">
+            <p class="text-sm font-semibold text-[#0B265A]">
+                Solicitud {{ $solicitudCompra->folio }} · Requisición {{ $solicitudCompra->requisicion->folio }}
+            </p>
+        @endif
 
         <div class="flex flex-wrap items-center gap-2">
             <label class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800">
@@ -100,7 +107,8 @@
 
             <div id="requisicion_compra_wrapper" class="hidden md:col-span-2">
                 <label for="obra_requisicion_id" class="block text-sm font-semibold text-slate-700">Requisición autorizada</label>
-                <select id="obra_requisicion_id" name="obra_requisicion_id" data-old="{{ old('obra_requisicion_id') }}"
+                <select id="obra_requisicion_id" name="obra_requisicion_id"
+                        data-old="{{ $solicitudCompra?->obra_requisicion_id ?? old('obra_requisicion_id') }}"
                         class="w-full rounded-md border-slate-300 text-sm" disabled>
                     <option value="">Selecciona una requisición</option>
                 </select>
@@ -507,6 +515,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const entrega = document.getElementById('modalidad_entrega');
     const almacen = document.getElementById('almacen_destino_id');
     const area = document.getElementById('area_id');
+    const requisicionSolicitud = selector.form.elements.namedItem('solicitud_compra_requisicion_id') ? selector.dataset.old : '';
     const numero = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
     let solicitud;
     let requisiciones = [];
@@ -551,11 +560,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 signal: consulta.signal,
             });
             if (!respuesta.ok) throw new Error();
-            const items = await respuesta.json();
+            const respuestaItems = await respuesta.json();
             if (consulta.signal.aborted || obra.value !== obraId || obra.disabled) return;
+            const items = requisicionSolicitud
+                ? respuestaItems.filter(item => String(item.id) === requisicionSolicitud)
+                : respuestaItems;
             requisiciones = items;
             for (const item of items) selector.add(new Option(item.folio, item.id));
-            if (items.some(item => String(item.id) === seleccion)) selector.value = seleccion;
+            const idSeleccionado = requisicionSolicitud || seleccion;
+            if (items.some(item => String(item.id) === idSeleccionado)) selector.value = idSeleccionado;
             selector.disabled = items.length === 0;
             estado.textContent = items.length ? '' : 'No hay requisiciones con saldo pendiente de compra.';
             mostrarRequisicion();

@@ -243,7 +243,7 @@ class ObraRequisicionController extends Controller
 
     public function show(Obra $obra, ObraRequisicion $requisicion)
     {
-        $requisicion = $this->requisicionDeObra($obra, $requisicion);
+        $requisicion = $this->requisicionDeObra($obra, $requisicion)->load('solicitudCompra');
         $editable = false;
         $modo = 'show';
         $catalogoItems = collect();

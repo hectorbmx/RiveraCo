@@ -136,7 +136,7 @@
 
         <div class="overflow-x-auto">
             <table class="w-full min-w-[1350px] text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                     <tr>
                         <th class="px-4 py-3 text-left">Tipo</th>
                         <th class="px-4 py-3 text-left">Codigo</th>
@@ -208,7 +208,7 @@
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                     <tr>
                         <th class="px-5 py-3 text-left">Archivo</th>
                         <th class="px-5 py-3 text-left">Estado</th>

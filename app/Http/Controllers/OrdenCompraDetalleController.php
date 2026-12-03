@@ -167,7 +167,7 @@ class OrdenCompraDetalleController extends Controller
             'success',
             'Detalle agregado y totales recalculados.'
         );
-    });
+    }, 3);
 }
 
 
@@ -547,7 +547,7 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             }
 
             return back()->with('success', 'Detalle actualizado y totales recalculados.');
-        });
+        }, 3);
     }
 
     private function guardarCotizacion(UpdateOrdenCompraDetalleRequest $request, OrdenCompra $orden, OrdenCompraDetalle $detalle)

@@ -6,6 +6,7 @@ use App\Models\ObraRequisicion;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
 use App\Models\OrdenCompraDetalle;
+use App\Models\Producto;
 use App\Support\Inventario\UnidadMedidaCatalogo;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -29,6 +30,8 @@ class CompraRequisicionSaldoService
         $requisicion = $partida?->requisicion;
         if ($orden->modalidad_entrega !== OrdenCompra::ENTREGA_OBRA_DIRECTA
             || ! $requisicion || (int) $requisicion->obra_id !== (int) $orden->obra_id
+            || ($orden->solicitud_compra_requisicion_id
+                && (int) $orden->solicitudCompraRequisicion->obra_requisicion_id !== (int) $requisicion->id)
             || $partida->item_type !== 'producto' || (int) $partida->item_id !== (int) $compra->producto_id
             || ! in_array($requisicion->estado, self::ESTADOS_SURTIBLES, true)
             || ! $requisicion->autorizado_por || ! $requisicion->autorizado_at
@@ -57,7 +60,35 @@ class CompraRequisicionSaldoService
             $this->error('Configura la conversión de compra a la unidad base del producto.');
         }
         $this->comprobar($orden, $compra, $partida, $base);
-        $this->comprobarSaldo($partida, (float) $compra->cantidad * $factor);
+        $cantidad = (float) $compra->cantidad * $factor;
+        $this->comprobarSaldo($partida, $cantidad);
+        $compras = $this->comprasActivas(collect([$partida->id]), true, $compra->id);
+        if ($cantidad > $this->saldoPendienteCompra($partida, $producto, $compras->get($partida->id, collect())) + 0.000001) {
+            $this->error('La cantidad excede el saldo pendiente de compra. Revisa las demás órdenes vinculadas.');
+        }
+    }
+
+    public function comprasActivas(Collection $partidas, bool $bloquear = false, ?int $excluirDetalle = null): Collection
+    {
+        return OrdenCompraDetalle::query()
+            ->whereIn('obra_requisicion_detalle_id', $partidas)
+            ->whereHas('orden', fn ($q) => $q->whereRaw("UPPER(estado) <> 'CANCELADA'"))
+            ->when($excluirDetalle !== null, fn ($q) => $q->whereKeyNot($excluirDetalle))
+            ->when($bloquear, fn ($q) => $q->lockForUpdate())
+            ->get()->groupBy('obra_requisicion_detalle_id');
+    }
+
+    public function saldoPendienteCompra(ObraRequisicionDetalle $partida, Producto $producto, Collection $compras): float
+    {
+        $unidad = UnidadMedidaCatalogo::equivalente($partida->unidad);
+        $comprometido = $compras->sum(function (OrdenCompraDetalle $detalle) use ($producto, $unidad) {
+            $mismaUnidad = !$detalle->unidad || UnidadMedidaCatalogo::equivalente($detalle->unidad) === $unidad;
+            $factor = $mismaUnidad ? 1 : (float) $producto->cantidad_por_unidad_compra;
+
+            return max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida) * $factor;
+        });
+
+        return round((float) $partida->cantidad_autorizada - (float) $partida->cantidad_surtida - $comprometido, 3);
     }
 
     public function aplicarEntrega(OrdenCompra $orden, Collection $lineas): void

@@ -13,6 +13,7 @@ use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilMaterialRequest;
 use App\Models\OrdenCompra;
 use App\Models\OrdenCompraDetalle;
+use App\Models\SolicitudCompraRequisicion;
 use App\Models\CentroCosto;
 use App\Models\HuentitanOrdenFabricacion;
 use App\Models\HuentitanOrdenFabricacionMaterial;
@@ -23,6 +24,7 @@ use App\Models\TipoIva;
 use App\Models\TipoRetencion;
 use App\Models\DocumentoFirmante;
 use App\Services\CivilConceptBalanceService;
+use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\ObraCivilInsumoBalanceService;
 use App\Services\ObraCivil\ObraCivilMaterialRequestOrderService;
 use App\Services\OrdenCompraNotificationService;
@@ -330,7 +332,14 @@ class OrdenCompraController extends Controller
         )
     );
 }
-   public function create(Request $request)
+public function solicitudesCompraRequisicion(CompraDesdeRequisicionService $compras)
+{
+    $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
+
+    return view('ordencompra.solicitudes_requisicion', ['solicitudes' => $compras->solicitudesPendientes()]);
+}
+
+public function create(Request $request)
 {
     $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
     $proveedores = Proveedor::where('activo', 1)
@@ -339,7 +348,16 @@ class OrdenCompraController extends Controller
 
     $areas = Area::orderBy('nombre')->get();
 
-    $obraId = filter_var(old('obra_id', $request->query('obra_id')), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $solicitudId = filter_var(
+        old('solicitud_compra_requisicion_id', $request->query('solicitud_compra_requisicion_id')),
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    $solicitudCompra = $solicitudId
+        ? SolicitudCompraRequisicion::with('requisicion')->findOrFail($solicitudId)
+        : null;
+    $obraId = $solicitudCompra?->requisicion->obra_id
+        ?? filter_var(old('obra_id', $request->query('obra_id')), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $selectedObra = $obraId ? Obra::find($obraId, ['id', 'nombre', 'clave_obra', 'tipo_obra', 'area_id']) : null;
     $centrosCosto = CentroCosto::where('activo', true)->orderBy('nombre')->get();
     $tiposIva = TipoIva::where('activo', true)->orderBy('porcentaje')->get();
@@ -357,6 +375,7 @@ class OrdenCompraController extends Controller
         'proveedores',
         'areas',
         'selectedObra',
+        'solicitudCompra',
         'centrosCosto',
         'tiposIva',
         'selectedAreaId',
@@ -428,10 +447,10 @@ class OrdenCompraController extends Controller
     /**
      * Guardar OC (estado inicial: programada -> legacy BORRADOR)
      */
-    public function store(StoreOrdenCompraRequest $request, OrdenCompraNotificationService $notifications, ObraCivilMaterialRequestOrderService $materialRequestOrderService)
+    public function store(StoreOrdenCompraRequest $request, OrdenCompraNotificationService $notifications, ObraCivilMaterialRequestOrderService $materialRequestOrderService, CompraDesdeRequisicionService $compraDesdeRequisicion)
     {
         $this->authorizeAny(['ordenes_compra.create.access', 'ordenes de compra.access']);
-        return DB::transaction(function () use ($request, $notifications, $materialRequestOrderService) {
+        return DB::transaction(function () use ($request, $notifications, $materialRequestOrderService, $compraDesdeRequisicion) {
 
             $area = Area::findOrFail($request->area_id);
             $esCajaChica = $request->boolean('es_caja_chica');
@@ -453,8 +472,13 @@ class OrdenCompraController extends Controller
                         throw ValidationException::withMessages(['obra_requisicion_id' => 'Selecciona un solo origen para las partidas de la orden.']);
                     }
                 }
-                $requisicionCompra = app(\App\Services\Compras\CompraDesdeRequisicionService::class)
-                    ->bloquear((int) $oc->obra_id, $request->integer('obra_requisicion_id'));
+                $requisicionCompra = $compraDesdeRequisicion->bloquear((int) $oc->obra_id, $request->integer('obra_requisicion_id'));
+            }
+            if ($request->filled('solicitud_compra_requisicion_id')
+                && $request->integer('solicitud_compra_requisicion_id') !== (int) $requisicionCompra?->solicitudCompra?->id) {
+                throw ValidationException::withMessages([
+                    'obra_requisicion_id' => 'Selecciona la requisición vinculada a esta solicitud de compra.',
+                ]);
             }
             $oc->planeacion_gasto_id = $requisicionCompra?->planeacion_gasto_id
                 ?? $this->partidaPlaneacionSeleccionada($oc, $request);
@@ -503,7 +527,7 @@ class OrdenCompraController extends Controller
             $oc->save();
 
             if ($requisicionCompra) {
-                app(\App\Services\Compras\CompraDesdeRequisicionService::class)->cargar($oc, $requisicionCompra);
+                $compraDesdeRequisicion->cargar($oc, $requisicionCompra);
             }
 
             if ($oc->mantenimiento_abastecimiento_id) {
@@ -576,7 +600,7 @@ class OrdenCompraController extends Controller
             return redirect()
                 ->route('ordenes_compra.edit', $oc->id)
                 ->with('success', 'Orden de compra creada (programada).');
-        });
+        }, 3);
     }
 
     public function destroy(Request $request, $id)
@@ -616,6 +640,7 @@ public function edit($id)
         'obra',
         'centroCosto',
         'areaCatalogo',
+        'solicitudCompraRequisicion.requisicion',
     ])->findOrFail($id);
 
     $areas = Area::where('activo', 1)
@@ -759,7 +784,7 @@ public function edit($id)
             $oc->obra_id      = $request->obra_id ? (int)$request->obra_id : null;
             $oc->centro_costo_id = $request->centro_costo_id ? (int)$request->centro_costo_id : null;
             $partidaHeredada = $oc->detalles()->whereHas('requisicionDetalle.requisicion', fn ($q) => $q->whereNotNull('planeacion_gasto_id'))->exists();
-            if ($partidaHeredada && $oc->isDirty('obra_id')) {
+            if (($partidaHeredada || $oc->solicitud_compra_requisicion_id) && $oc->isDirty('obra_id')) {
                 throw ValidationException::withMessages(['obra_id' => 'La obra debe coincidir con la requisición vinculada.']);
             }
             $oc->planeacion_gasto_id = $partidaHeredada
@@ -781,7 +806,11 @@ public function edit($id)
 
             $oc->fecha        = $request->fecha;
 
-            app(\App\Services\Compras\OrdenCompraEntregaService::class)->asignar($oc, $request->all());
+            $entrega = $request->all();
+            if ($oc->solicitud_compra_requisicion_id) {
+                $entrega['modalidad_entrega'] = OrdenCompra::ENTREGA_OBRA_DIRECTA;
+            }
+            app(\App\Services\Compras\OrdenCompraEntregaService::class)->asignar($oc, $entrega);
             $oc->save();
 
             $actualizoIvaManual = false;

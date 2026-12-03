@@ -3,6 +3,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\OrdenCompra;
+use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\Requisiciones\AutorizarRequisicionService;
 use App\Services\Compras\CompraRequisicionSaldoService;
 use Illuminate\Database\Schema\Blueprint;
@@ -69,5 +70,35 @@ class ObraRequisicionAutorizacionTest extends TestCase
         catch (ValidationException $e) { $this->assertNotEmpty($e->errors()); }
         $this->assertEquals(1, DB::table('obra_requisicion_autorizaciones')->count());
         $this->assertEquals(0, (float) DB::table('obra_requisicion_detalles')->where('id', 2)->value('cantidad_autorizada'));
+    }
+
+    public function test_only_authorized_material_creates_one_purchase_request_and_the_queue_tracks_its_balance(): void
+    {
+        DB::table('obra_requisicion_detalles')->where('id', 2)->update(['item_type' => 'maquina']);
+        $autorizacion = app(AutorizarRequisicionService::class);
+        $compras = app(CompraDesdeRequisicionService::class);
+
+        $autorizacion->autorizar(41, 1, $this->revisor(2), [2 => 4]);
+        $this->assertDatabaseCount('solicitudes_compra_requisicion', 0);
+        $this->assertTrue($compras->solicitudesPendientes()->isEmpty());
+
+        $autorizacion->autorizar(41, 1, $this->revisor(2), [1 => 3]);
+        $pendiente = $compras->solicitudesPendientes()->sole();
+        $solicitudId = $pendiente['solicitud']->id;
+        $this->assertSame(3.0, $pendiente['materiales']->sole()['cantidad']);
+        DB::table('ordenes_compra')->where('id', 1)->update([
+            'estado' => 'BORRADOR', 'solicitud_compra_requisicion_id' => $solicitudId,
+        ]);
+        DB::table('orden_compra_detalles')->where('id', 1)->update(['obra_requisicion_detalle_id' => 1, 'cantidad' => 3]);
+        $this->assertTrue($compras->solicitudesPendientes()->isEmpty());
+
+        $autorizacion->autorizar(41, 1, $this->revisor(3), [1 => 7]);
+        $this->assertDatabaseCount('solicitudes_compra_requisicion', 1);
+        $pendiente = $compras->solicitudesPendientes()->sole();
+        $this->assertSame($solicitudId, $pendiente['solicitud']->id);
+        $this->assertSame(4.0, $pendiente['materiales']->sole()['cantidad']);
+
+        DB::table('ordenes_compra')->where('id', 1)->update(['estado' => 'CANCELADA']);
+        $this->assertSame(7.0, $compras->solicitudesPendientes()->sole()['materiales']->sole()['cantidad']);
     }
 }

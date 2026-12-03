@@ -56,6 +56,10 @@ class AutorizarRequisicionService
                 'autorizado_por' => $requisicion->autorizado_por ?: $usuario->id,
                 'autorizado_at' => $requisicion->autorizado_at ?: $ahora,
             ]);
+
+            if (collect($cambios)->contains(fn (array $cambio) => $cambio[0]->item_type === 'producto')) {
+                $requisicion->solicitudCompra()->firstOrCreate();
+            }
         }, 3);
     }
 }

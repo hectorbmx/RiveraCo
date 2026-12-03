@@ -84,6 +84,11 @@ class ObraRequisicion extends Model
         return $this->hasMany(ObraRequisicionDetalle::class, 'obra_requisicion_id');
     }
 
+    public function solicitudCompra()
+    {
+        return $this->hasOne(SolicitudCompraRequisicion::class, 'obra_requisicion_id');
+    }
+
     public function solicitadoPor()
     {
         return $this->belongsTo(User::class, 'solicitado_por');

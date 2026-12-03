@@ -5,6 +5,12 @@
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <h1 class="text-2xl font-bold text-[#0B265A]">Órdenes de compra</h1>
         <div class="flex flex-wrap items-center gap-2">
+            @canany(['ordenes_compra.create.access', 'ordenes de compra.access'])
+                <a href="{{ route('ordenes_compra.solicitudes_requisicion') }}"
+                   class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-[#0B265A] hover:bg-slate-50">
+                    Solicitudes de requisiciones
+                </a>
+            @endcanany
             @if(($solicitudesMantenimientoPendientes ?? 0) > 0)
                 <a href="{{ route('ordenes_compra.create', request('area_codigo') ? ['area_codigo' => request('area_codigo')] : []) }}"
                    class="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"

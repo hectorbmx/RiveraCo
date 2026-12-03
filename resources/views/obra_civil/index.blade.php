@@ -63,7 +63,7 @@
 
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                     <tr>
                         <th class="px-5 py-3 text-left">Obra</th>
                         <th class="px-5 py-3 text-left">Cliente</th>
@@ -95,11 +95,15 @@
                                         <button type="button"
                                                 class="font-semibold text-[#0B265A] hover:underline"
                                                 @click="open(@js($obra->nombre), @js(route('obra_civil.catalog.upload', $obra)))">
-                                            Cargar
+                                            Cargar catálogo
                                         </button>
                                     @else
                                         <span class="text-xs font-semibold text-slate-400">Migraciones pendientes</span>
                                     @endif
+                                    <a href="{{ route('obra_civil.insumos.index', $obra) }}"
+                                       class="font-semibold text-[#0B265A] hover:underline">
+                                        Cargar insumos
+                                    </a>
                                 </div>
                             </td>
                         </tr>
@@ -122,7 +126,7 @@
 
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                     <tr>
                         <th class="px-5 py-3 text-left">Archivo</th>
                         <th class="px-5 py-3 text-left">Obra</th>
@@ -187,7 +191,7 @@
     <div x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
         <div class="w-full max-w-lg rounded-lg bg-white shadow-xl" @click.away="close()">
             <div class="border-b border-slate-200 px-5 py-4">
-                <h3 class="text-lg font-semibold text-slate-900">Cargar catalogo civil</h3>
+                <h3 class="text-lg font-semibold text-slate-900">Cargar catálogo de conceptos</h3>
                 <p class="mt-1 text-sm text-slate-500" x-text="obraNombre"></p>
             </div>
 

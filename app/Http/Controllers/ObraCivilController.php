@@ -62,7 +62,7 @@ class ObraCivilController extends Controller
 
         return view('obra_civil.index', compact('obras', 'catalogImports', 'stats', 'catalogTablesReady'));
     }
-    public function uploadCatalog(Request $request, Obra $obra, CivilCatalogExcelParser $parser)
+    public function uploadCatalog(Request $request, Obra $obra, CivilCatalogExcelParser $parser, ObraCivilInsumoExcelParser $insumosParser)
     {
         $this->abortUnlessCivil($obra);
 
@@ -72,8 +72,13 @@ class ObraCivilController extends Controller
 
         $file = $data['catalogo'];
         $originalName = $file->getClientOriginalName();
-        $safeName = now()->format('Ymd_His') . '_' . Str::slug(pathinfo($originalName, PATHINFO_FILENAME));
         $extension = strtolower($file->getClientOriginalExtension());
+        if (in_array($extension, ['xlsx', 'xlsm'], true) && $insumosParser->isInsumosWorkbook($file->getPathname())) {
+            return redirect()->route('obra_civil.insumos.index', $obra)
+                ->with('error', 'Este archivo es una explosión de insumos. Selecciónalo en Cargar insumos para importarlo en esta obra.');
+        }
+
+        $safeName = now()->format('Ymd_His') . '_' . Str::slug(pathinfo($originalName, PATHINFO_FILENAME));
         $filename = $safeName . '.' . $extension;
         $path = $file->storeAs("obra_civil/{$obra->id}", $filename);
 

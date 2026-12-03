@@ -79,7 +79,8 @@ trait BuildsCompraRecepcionDirectaDatabase
             '2026_11_05_210800_add_delivery_destination_to_ordenes_compra.php', '2026_11_05_220000_add_base_quantity_and_exact_cost_to_direct_receipts.php',
             '2026_11_05_221800_add_request_hash_to_direct_receipts.php',
             '2026_11_06_000100_link_direct_receipt_lines_to_inventory_costs.php',
-            '2026_11_06_010000_link_purchase_lines_to_obra_requisiciones.php'] as $file) {
+            '2026_11_06_010000_link_purchase_lines_to_obra_requisiciones.php',
+            '2026_12_03_000000_create_solicitudes_compra_requisicion.php'] as $file) {
             (require base_path('database/migrations/'.$file))->up();
         }
         DB::table('users')->insert(['id' => 1, 'name' => 'Compras de prueba']);

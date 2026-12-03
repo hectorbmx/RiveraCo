@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilInsumoImport;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use ZipArchive;
 
@@ -12,6 +14,25 @@ class ObraCivilInsumoExcelParser
     private array $sharedStrings = [];
 
     public function parse(ObraCivilInsumoImport $import, string $path): array
+    {
+        $sheet = $this->readWorkbook($path);
+        if (!$sheet) {
+            throw new RuntimeException('No se encontró una hoja con los encabezados Código, Concepto, Unidad, Cantidad y Precio.');
+        }
+
+        return $this->importRows($import, $sheet['rows'], $sheet['name'], $sheet['header']);
+    }
+
+    public function isInsumosWorkbook(string $path): bool
+    {
+        try {
+            return $this->readWorkbook($path, standalone: true) !== null;
+        } catch (RuntimeException|\ErrorException) {
+            return false;
+        }
+    }
+
+    private function readWorkbook(string $path, bool $standalone = false): ?array
     {
         if (!class_exists(ZipArchive::class)) {
             throw new RuntimeException('La extension ZIP de PHP no esta disponible para leer archivos Excel.');
@@ -25,29 +46,28 @@ class ObraCivilInsumoExcelParser
 
         try {
             $this->sharedStrings = $this->readSharedStrings($zip);
-            $sheet = $this->findSheetWithHeader($zip);
+            $sheets = $this->workbookSheets($zip);
+            if ($standalone && collect($sheets)->contains(fn (array $sheet) => $this->normalizeHeader($sheet['name']) === 'CATALOGO')) {
+                return null;
+            }
+
+            return $this->findSheetWithHeader($zip, $sheets, $standalone);
         } finally {
             $zip->close();
         }
-
-        if (!$sheet) {
-            throw new RuntimeException('No se encontro una hoja con encabezado Codigo en la columna A.');
-        }
-
-        return $this->persistRows($import, $sheet['rows'], $sheet['name'], $sheet['header_row']);
     }
 
-    private function findSheetWithHeader(ZipArchive $zip): ?array
+    private function findSheetWithHeader(ZipArchive $zip, array $sheets, bool $standalone): ?array
     {
-        foreach ($this->workbookSheets($zip) as $sheet) {
+        foreach ($sheets as $sheet) {
             $rows = $this->readRows($zip, $sheet['path']);
-            $headerRow = $this->findHeaderRow($rows);
+            $header = $this->findHeader($rows);
 
-            if ($headerRow !== null) {
+            if ($header !== null && (!$standalone || isset($header['columns']['incidencia']))) {
                 return [
                     'name' => $sheet['name'],
                     'rows' => $rows,
-                    'header_row' => $headerRow,
+                    'header' => $header,
                 ];
             }
         }
@@ -106,7 +126,7 @@ class ObraCivilInsumoExcelParser
                 $reference = (string) ($attrs['r'] ?? '');
                 $column = preg_replace('/\d+/', '', $reference);
 
-                if (!$column || $this->columnIndex($column) > 8) {
+                if (!$column) {
                     continue;
                 }
 
@@ -124,48 +144,50 @@ class ObraCivilInsumoExcelParser
         return $rows;
     }
 
-    private function persistRows(ObraCivilInsumoImport $import, array $rows, string $sheetName, int $headerRow): array
+    private function importRows(ObraCivilInsumoImport $import, array $rows, string $sheetName, array $header): array
     {
-        ObraCivilInsumo::query()
-            ->where('obra_id', $import->obra_id)
-            ->where('is_active', true)
-            ->update(['is_active' => false]);
-
-        ObraCivilInsumoImport::query()
-            ->where('obra_id', $import->obra_id)
-            ->where('id', '!=', $import->id)
-            ->where('status', 'imported')
-            ->update(['status' => 'replaced']);
-
+        $columns = $header['columns'];
         $currentTipo = null;
         $current = null;
         $items = [];
         $warnings = [];
-        $sortOrder = 0;
+        $seen = [];
 
         foreach ($rows as $row) {
             $rowNumber = $row['row'];
 
-            if ($rowNumber <= $headerRow) {
+            if ($rowNumber <= $header['row']) {
                 continue;
             }
 
-            $cells = $row['cells'];
-            $codigo = $this->text($cells['A'] ?? '');
-            $concepto = $this->text($cells['B'] ?? '');
-            $unidad = $this->text($cells['C'] ?? '');
-            $cantidad = $this->number($cells['D'] ?? null);
-            $precio = $this->number($cells['F'] ?? null);
-            $importe = $this->number($cells['G'] ?? null);
-            $incidencia = $this->percent($cells['H'] ?? null);
+            $values = array_map(fn (string $column) => $row['cells'][$column] ?? null, $columns);
+            $codigo = $this->text($values['codigo']);
+            $concepto = $this->text($values['concepto']);
+            $unidad = $this->text($values['unidad']);
+            $cantidad = $this->number($values['cantidad']);
+            $precio = $this->number($values['precio']);
+            $importe = $this->number($values['importe'] ?? null);
+            $incidencia = $this->percent($values['incidencia'] ?? null);
 
             if ($this->isEmptyRow($codigo, $concepto, $unidad, $cantidad, $precio, $importe)) {
                 continue;
             }
 
-            $categoria = $this->knownCategory($concepto ?: $codigo);
+            $etiqueta = $this->normalizeHeader($concepto);
+            if ($codigo === '' && $unidad === '' && $cantidad === null && $precio === null) {
+                if (in_array($etiqueta, ['TOTAL', 'TOTAL GENERAL', 'GRAN TOTAL', 'TOTAL DE INSUMOS'], true)
+                    || ($etiqueta === '' && $importe !== null && ($items !== [] || $current !== null))) {
+                    break;
+                }
 
-            if ($codigo === '' && $categoria) {
+                if ($importe !== null || preg_match('/^(SUBTOTAL|TOTAL)\b/', $etiqueta)) {
+                    $this->pushCurrent($items, $current);
+                    continue;
+                }
+            }
+
+            $categoria = $this->knownCategory($concepto);
+            if ($codigo === '' && $categoria !== null) {
                 $this->pushCurrent($items, $current);
                 $currentTipo = $categoria;
                 continue;
@@ -173,7 +195,11 @@ class ObraCivilInsumoExcelParser
 
             if ($this->isValidInsumoRow($codigo, $concepto, $unidad, $cantidad, $precio)) {
                 $this->pushCurrent($items, $current);
-                $sortOrder++;
+                $key = $currentTipo . ':' . $this->normalizeHeader($codigo);
+                if (isset($seen[$key])) {
+                    throw new RuntimeException("Fila {$rowNumber}: código de insumo duplicado {$codigo}.");
+                }
+                $seen[$key] = true;
 
                 $calculated = round(($cantidad ?? 0) * ($precio ?? 0), 2);
 
@@ -194,7 +220,7 @@ class ObraCivilInsumoExcelParser
                     'importe_calculado' => $calculated,
                     'incidencia' => $incidencia,
                     'source_row' => $rowNumber,
-                    'sort_order' => $sortOrder,
+                    'sort_order' => count($items) + 1,
                     'is_active' => true,
                     'metadata' => [
                         'source' => 'excel',
@@ -203,7 +229,8 @@ class ObraCivilInsumoExcelParser
                 continue;
             }
 
-            if ($codigo === '' && $concepto !== '' && $current !== null && !$this->knownCategory($concepto)) {
+            if ($codigo === '' && $concepto !== '' && $unidad === '' && $current !== null
+                && ($cantidad ?? 0.0) === 0.0 && ($precio ?? 0.0) === 0.0 && ($importe ?? 0.0) === 0.0) {
                 $current['concepto'] = trim($current['concepto'] . ' ' . $concepto);
                 continue;
             }
@@ -212,37 +239,54 @@ class ObraCivilInsumoExcelParser
         }
 
         $this->pushCurrent($items, $current);
-
-        foreach ($items as $item) {
-            ObraCivilInsumo::create($item);
+        if ($items === []) {
+            throw new RuntimeException('El archivo no contiene renglones de insumos válidos.');
         }
 
-        $totalsByType = collect($items)->groupBy('tipo')->map->count();
-        $totalImporte = collect($items)->sum(fn ($item) => (float) $item['importe_importado']);
-
-        $import->update([
-            'sheet_name' => $sheetName,
-            'status' => 'imported',
-            'total_insumos' => count($items),
-            'total_materiales' => (int) ($totalsByType->get('material') ?? 0),
-            'total_mano_obra' => (int) ($totalsByType->get('mano_obra') ?? 0),
-            'total_equipo_herramienta' => (int) ($totalsByType->get('equipo_herramienta') ?? 0),
-            'total_importe' => round($totalImporte, 2),
-            'metadata' => array_merge($import->metadata ?? [], [
-                'parser_status' => count($items) > 0 ? 'parsed' : 'empty',
-                'header_row' => $headerRow,
-                'warnings' => $warnings,
-            ]),
-        ]);
-
-        return [
+        $totalsByType = collect($items)->countBy('tipo');
+        $summary = [
             'insumos' => count($items),
             'materiales' => (int) ($totalsByType->get('material') ?? 0),
             'mano_obra' => (int) ($totalsByType->get('mano_obra') ?? 0),
             'equipo_herramienta' => (int) ($totalsByType->get('equipo_herramienta') ?? 0),
-            'importe' => round($totalImporte, 2),
+            'importe' => round(collect($items)->sum('importe_importado'), 2),
             'warnings' => $warnings,
         ];
+
+        DB::transaction(function () use ($import, $items, $summary, $sheetName, $header) {
+            Obra::query()->whereKey($import->obra_id)->lockForUpdate()->firstOrFail();
+
+            ObraCivilInsumo::query()->where('obra_id', $import->obra_id)
+                ->where('is_active', true)->update(['is_active' => false]);
+
+            foreach ($items as $item) {
+                ObraCivilInsumo::updateOrCreate([
+                    'obra_id' => $import->obra_id,
+                    'tipo' => $item['tipo'],
+                    'codigo' => $item['codigo'],
+                ], $item);
+            }
+
+            ObraCivilInsumoImport::query()->where('obra_id', $import->obra_id)
+                ->whereKeyNot($import->id)->where('status', 'imported')->update(['status' => 'replaced']);
+
+            $import->update([
+                'sheet_name' => $sheetName,
+                'status' => 'imported',
+                'total_insumos' => $summary['insumos'],
+                'total_materiales' => $summary['materiales'],
+                'total_mano_obra' => $summary['mano_obra'],
+                'total_equipo_herramienta' => $summary['equipo_herramienta'],
+                'total_importe' => $summary['importe'],
+                'metadata' => array_merge($import->metadata ?? [], [
+                    'parser_status' => 'parsed',
+                    'header_row' => $header['row'],
+                    'warnings' => $summary['warnings'],
+                ]),
+            ]);
+        }, 3);
+
+        return $summary;
     }
 
     private function pushCurrent(array &$items, ?array &$current): void
@@ -255,13 +299,29 @@ class ObraCivilInsumoExcelParser
         $current = null;
     }
 
-    private function findHeaderRow(array $rows): ?int
+    private function findHeader(array $rows): ?array
     {
+        $required = ['codigo', 'concepto', 'unidad', 'cantidad', 'precio'];
         foreach ($rows as $row) {
-            $a = $this->normalizeHeader($row['cells']['A'] ?? '');
+            $columns = [];
+            foreach ($row['cells'] as $column => $value) {
+                $field = match ($this->normalizeHeader($value)) {
+                    'CODIGO' => 'codigo',
+                    'CONCEPTO', 'DESCRIPCION' => 'concepto',
+                    'UNIDAD' => 'unidad',
+                    'CANTIDAD' => 'cantidad',
+                    'PRECIO', 'PRECIO UNITARIO', 'P. UNITARIO', 'P.U.', 'P. U.', 'PU' => 'precio',
+                    'IMPORTE', 'IMPORTE TOTAL' => 'importe',
+                    '% INCIDENCIA', '% DE INCIDENCIA', 'INCIDENCIA', 'PORCENTAJE DE INCIDENCIA' => 'incidencia',
+                    default => null,
+                };
+                if ($field !== null) {
+                    $columns[$field] ??= $column;
+                }
+            }
 
-            if ($a === 'CODIGO') {
-                return $row['row'];
+            if (array_diff($required, array_keys($columns)) === []) {
+                return ['row' => $row['row'], 'columns' => $columns];
             }
         }
 
@@ -391,7 +451,7 @@ class ObraCivilInsumoExcelParser
 
         $number = (float) $clean;
 
-        return $number <= 1 ? $number * 100 : $number;
+        return $number <= 1 && !str_contains((string) $value, '%') ? $number * 100 : $number;
     }
 
     private function normalizeHeader(mixed $value): string
@@ -404,17 +464,6 @@ class ObraCivilInsumoExcelParser
         ]);
 
         return preg_replace('/\s+/', ' ', strtoupper($text)) ?: '';
-    }
-
-    private function columnIndex(string $column): int
-    {
-        $index = 0;
-
-        foreach (str_split(strtoupper($column)) as $char) {
-            $index = ($index * 26) + (ord($char) - 64);
-        }
-
-        return $index;
     }
 
     private function xmlFromZip(ZipArchive $zip, string $path): \SimpleXMLElement

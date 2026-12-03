@@ -964,6 +964,7 @@ Route::middleware('auth','verified')->group(function () {
     Route::get('ordenes-compra/obras/buscar', [OrdenCompraController::class, 'buscarObras'])->name('ordenes_compra.obras.buscar');
     Route::get('ordenes-compra/partidas-obra/{obra_id}', [OrdenCompraController::class, 'partidasPorObra'])->name('ordenes_compra.partidas_obra');
     Route::get('ordenes-compra/requisiciones/obra/{obra}', [OrdenCompraController::class, 'requisicionesAutorizadasPorObra'])->name('ordenes_compra.requisiciones_obra');
+    Route::get('ordenes-compra/solicitudes-requisiciones', [OrdenCompraController::class, 'solicitudesCompraRequisicion'])->name('ordenes_compra.solicitudes_requisicion');
     Route::get('ordenes-compra/solicitudes-material/obra/{obra}', [OrdenCompraController::class, 'solicitudesMaterialAprobadasPorObra'])->name('ordenes_compra.solicitudes_material_obra');
     Route::get('ordenes-compra/huentitan/materiales-pendientes', [OrdenCompraController::class, 'materialesHuentitanPendientesCompra'])->name('ordenes_compra.huentitan_materiales_pendientes');
     Route::get('ordenes-compra/{orden_compra}/conceptos-civiles/buscar', [OrdenCompraController::class, 'buscarConceptosCivil'])->name('ordenes_compra.conceptos_civiles.buscar');

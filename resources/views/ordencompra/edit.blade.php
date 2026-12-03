@@ -9,15 +9,22 @@
 
 <div class="p-6">
     <div class="flex justify-between mb-4">
-        <h1 class="text-xl font-semibold">
-            Orden {{ $oc->folio }}
-            @if($oc->es_caja_chica)
-                <span class="ml-2 align-middle rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Caja chica</span>
+        <div>
+            <h1 class="text-xl font-semibold">
+                Orden {{ $oc->folio }}
+                @if($oc->es_caja_chica)
+                    <span class="ml-2 align-middle rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Caja chica</span>
+                @endif
+                @if($oc->gastos_sin_factura)
+                    <span class="ml-2 align-middle rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">Sin Factura</span>
+                @endif
+            </h1>
+            @if($oc->solicitudCompraRequisicion)
+                <p class="mt-1 text-sm text-slate-600">
+                    Solicitud {{ $oc->solicitudCompraRequisicion->folio }} · Requisición {{ $oc->solicitudCompraRequisicion->requisicion->folio }}
+                </p>
             @endif
-            @if($oc->gastos_sin_factura)
-                <span class="ml-2 align-middle rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700">Sin Factura</span>
-            @endif
-        </h1>
+        </div>
 
         <div class="space-x-2">
             @if($oc->modalidad_entrega === 'obra_directa' && strtoupper((string) $oc->estado) === 'AUTORIZADA' && $oc->detalles->contains(fn ($detalle) => round((float) $detalle->cantidad - (float) $detalle->cantidad_recibida, 3) > 0))

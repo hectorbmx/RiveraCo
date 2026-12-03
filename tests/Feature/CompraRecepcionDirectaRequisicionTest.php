@@ -144,6 +144,7 @@ class CompraRecepcionDirectaRequisicionTest extends TestCase
 
         DB::table('obra_planeacion_gastos')->insert(['id' => 3, 'partida' => 'Acero', 'concepto' => 'Refuerzo']);
         DB::table('obra_requisiciones')->where('id', 1)->update(['folio' => 'REQ-1', 'planeacion_gasto_id' => 3]);
+        $solicitudId = DB::table('solicitudes_compra_requisicion')->insertGetId(['obra_requisicion_id' => 1]);
         DB::table('obra_requisicion_detalles')->where('id', 1)->update(['cantidad_surtida' => 2, 'descripcion' => 'Varilla']);
         DB::table('orden_compra_detalles')->where('id', 1)->update(['cantidad' => 5, 'cantidad_recibida' => 2]);
         DB::table('producto_proveedor')->insert(['producto_id' => 1, 'proveedor_id' => 2, 'moneda' => 'MXN', 'activo' => true, 'precio_lista' => 50]);
@@ -163,6 +164,7 @@ class CompraRecepcionDirectaRequisicionTest extends TestCase
         DB::transaction(fn () => $service->cargar($orden, $service->bloquear(41, 1)));
 
         $partida = $orden->detalles()->sole();
+        $this->assertSame($solicitudId, $orden->fresh()->solicitudCompraRequisicion->id);
         $this->assertSame(1, $partida->obra_requisicion_detalle_id);
         $this->assertSame('5.000', $partida->cantidad);
         $this->assertSame('50.0000', $partida->precio_unitario);

@@ -190,7 +190,7 @@
                                     </div>
                                     <div class="overflow-x-auto">
                                         <table class="w-full text-sm">
-                                            <thead class="text-xs uppercase text-slate-500">
+                                            <thead class="bg-[#0B265A] text-xs uppercase text-white">
                                                 <tr>
                                                     <th class="px-4 py-2 text-left">Clave</th>
                                                     <th class="px-4 py-2 text-left">Descripcion</th>
@@ -260,7 +260,7 @@
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                     <tr>
                         <th class="px-5 py-3 text-left">Archivo</th>
                         <th class="px-5 py-3 text-left">Estado</th>
@@ -334,7 +334,7 @@
 
                         <div class="overflow-x-auto rounded-lg border border-slate-200">
                             <table class="w-full min-w-[1100px] text-sm">
-                                <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                                <thead class="bg-[#0B265A] text-xs uppercase text-white">
                                     <tr>
                                         <th class="px-3 py-2 text-left">Sel.</th>
                                         <th class="px-3 py-2 text-left">Clave</th>
@@ -386,7 +386,7 @@
                 <template x-if="mode === 'preview'">
                     <div class="overflow-x-auto rounded-lg border border-slate-200">
                         <table class="w-full min-w-[900px] text-sm">
-                            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                            <thead class="bg-[#0B265A] text-xs uppercase text-white">
                                 <tr>
                                     <th class="px-3 py-2 text-left">Clave</th>
                                     <th class="px-3 py-2 text-left">Partida</th>

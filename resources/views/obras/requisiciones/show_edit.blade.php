@@ -31,6 +31,19 @@
     $maquinas = $maquinas ?? collect();
     $vehiculos = $vehiculos ?? collect();
     $tipoItem = $requisicion->tipo?->item_type;
+    $mostrarAutorizacion = $modo === 'show';
+    $estadosAutorizables = ['pendiente_revision', 'autorizada', 'en_surtido', 'surtida_parcial', 'surtida'];
+    $estadosNoAutorizables = ['cancelada', 'rechazada'];
+    $pendientesAutorizacion = $mostrarAutorizacion && $requisicion->detalles->contains(
+        fn ($detalle) => ! in_array($detalle->estado, $estadosNoAutorizables, true)
+            && (float) $detalle->cantidad_solicitada > (float) $detalle->cantidad_autorizada
+    );
+    $tienePermisoAutorizacion = $mostrarAutorizacion && auth()->user()?->can('requisiciones.autorizar.access');
+    $esSolicitante = $requisicion->solicitado_por && (int) auth()->id() === (int) $requisicion->solicitado_por;
+    $puedeAutorizar = $tienePermisoAutorizacion && $requisicion->solicitado_por && ! $esSolicitante
+        && in_array($requisicion->estado, $estadosAutorizables, true) && $pendientesAutorizacion;
+    $columnasPartidas = 6 + (int) ($tipoItem === 'producto') + (int) $editable
+        + (int) $mostrarAutorizacion + (int) $puedeAutorizar;
     $esMaquina = $tipoItem === 'maquina';
     $esProducto = $tipoItem === 'producto';
     $agregarLabel = $esMaquina ? 'Agregar maquina' : ($esProducto ? 'Agregar material' : 'Agregar empleado');
@@ -104,6 +117,9 @@
         <form method="POST" action="{{ route('obras.requisiciones.update', [$obra, $requisicion]) }}" class="space-y-6">
             @csrf
             @method('PATCH')
+    @elseif($puedeAutorizar)
+        <form method="POST" action="{{ route('obras.requisiciones.autorizar', [$obra, $requisicion]) }}" class="space-y-6">
+            @csrf
     @else
         <div class="space-y-6">
     @endif
@@ -119,6 +135,9 @@
                 <div class="mt-2">
                     <span class="{{ $estadoBadgeClass }}">{{ $estadoLabel }}</span>
                 </div>
+                @if($mostrarAutorizacion && $requisicion->solicitudCompra)
+                    <p class="mt-2 text-xs font-medium text-slate-600">Solicitud de compra {{ $requisicion->solicitudCompra->folio }}</p>
+                @endif
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Fecha solicitud</p>
@@ -225,6 +244,18 @@
             </div>
         @endif
 
+        @if($mostrarAutorizacion)
+            @if($puedeAutorizar)
+                <p class="text-sm text-slate-600">Ajusta el total a autorizar si la cantidad aprobada es menor que la solicitada. El saldo queda pendiente.</p>
+            @endif
+            @if(in_array($requisicion->estado, $estadosAutorizables, true) && $requisicion->estado !== 'pendiente_revision' && $pendientesAutorizacion)
+                <p class="text-sm font-semibold text-amber-700">Autorización parcial. Hay cantidades pendientes de revisión.</p>
+            @endif
+            @if($tienePermisoAutorizacion && $esSolicitante)
+                <p class="text-sm text-amber-700">La persona solicitante no puede autorizar su propia requisición.</p>
+            @endif
+        @endif
+
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
@@ -233,12 +264,18 @@
                             <th class="px-4 py-3 font-semibold">Partida</th>
                             <th class="px-4 py-3 font-semibold">Tipo</th>
                             <th class="px-4 py-3 font-semibold">Unidad</th>
-                            <th class="px-4 py-3 font-semibold">Cantidad</th>
+                            <th class="px-4 py-3 font-semibold">{{ $mostrarAutorizacion ? 'Solicitado' : 'Cantidad' }}</th>
                             @if($tipoItem === 'producto')
                                 <th class="px-4 py-3 font-semibold">Equipo destino</th>
                             @endif
                             <th class="px-4 py-3 font-semibold">Estado</th>
                             <th class="px-4 py-3 font-semibold">Observaciones</th>
+                            @if($mostrarAutorizacion)
+                                <th class="px-4 py-3 font-semibold">Avance</th>
+                            @endif
+                            @if($puedeAutorizar)
+                                <th class="px-4 py-3 font-semibold">Total a autorizar</th>
+                            @endif
                             @if($editable)
                                 <th class="px-4 py-3 font-semibold text-center">Eliminar</th>
                             @endif
@@ -247,10 +284,7 @@
                     <tbody>
                         @forelse($requisicion->detalles as $detalle)
                             <tr class="border-t border-slate-200 hover:bg-slate-50">
-                                <td class="px-4 py-3">
-                                    <div class="font-semibold text-slate-800">{{ $detalle->descripcion }}</div>
-                                    <div class="text-xs text-slate-500">{{ $detalle->descripcion_snapshot }}</div>
-                                </td>
+                                <td class="px-4 py-3 font-semibold text-slate-800">{{ $detalle->descripcion }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $detalle->item_type ?? '-' }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $detalle->unidad ?? '-' }}</td>
                                 <td class="px-4 py-3 text-slate-600">
@@ -316,6 +350,30 @@
                                         {{ $detalle->observaciones ?: '-' }}
                                     @endif
                                 </td>
+                                @if($mostrarAutorizacion)
+                                    <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                                        <div>Autorizado {{ number_format((float) $detalle->cantidad_autorizada, 3) }}</div>
+                                        <div>Pendiente {{ number_format(max(0, (float) $detalle->cantidad_solicitada - (float) $detalle->cantidad_autorizada), 3) }}</div>
+                                        <div>Surtido {{ number_format((float) $detalle->cantidad_surtida, 3) }}</div>
+                                    </td>
+                                @endif
+                                @if($puedeAutorizar)
+                                    <td class="px-4 py-3 text-slate-600">
+                                        @if(! in_array($detalle->estado, $estadosNoAutorizables, true))
+                                            <input type="number"
+                                                   name="cantidades[{{ $detalle->id }}]"
+                                                   min="{{ max((float) $detalle->cantidad_autorizada, (float) $detalle->cantidad_surtida) }}"
+                                                   max="{{ $detalle->cantidad_solicitada }}"
+                                                   step="0.001"
+                                                   required
+                                                   value="{{ old('cantidades.'.$detalle->id, $detalle->cantidad_solicitada) }}"
+                                                   aria-label="Total a autorizar para {{ $detalle->descripcion }}"
+                                                   class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                @endif
                                 @if($editable)
                                     <td class="px-4 py-3 text-center">
                                         <button type="submit"
@@ -338,7 +396,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ ($editable ? 7 : 6) + ($tipoItem === 'producto' ? 1 : 0) }}" class="px-4 py-8 text-center text-sm text-slate-500">Esta requisicion no tiene partidas.</td>
+                                <td colspan="{{ $columnasPartidas }}" class="px-4 py-8 text-center text-sm text-slate-500">Esta requisicion no tiene partidas.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -355,6 +413,11 @@
                 <button type="submit"
                         class="inline-flex items-center justify-center rounded-xl bg-[#0B265A] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900">
                     Guardar cambios
+                </button>
+            @elseif($puedeAutorizar)
+                <button type="submit"
+                        class="inline-flex items-center justify-center rounded-xl bg-[#0B265A] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-900">
+                    Registrar autorización
                 </button>
             @endif
         </div>
@@ -373,11 +436,13 @@
                 @method('DELETE')
             </form>
         @endforeach
+    @elseif($puedeAutorizar)
+        </form>
     @else
         </div>
     @endif
-    @if($modo === 'show')
-        @include('obras.requisiciones._autorizacion')
+    @if($mostrarAutorizacion)
+        @include('obras.requisiciones._historial_autorizaciones')
     @endif
 </div>
 @endsection
