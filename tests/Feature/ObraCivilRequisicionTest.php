@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Http\Controllers\ObraCivilController;
 use App\Http\Controllers\ObraRequisicionController;
 use App\Http\Controllers\OrdenCompraController;
+use App\Http\Controllers\OrdenCompraDetalleController;
 use App\Http\Controllers\ProductoController;
+use App\Http\Requests\UpdateOrdenCompraDetalleRequest;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilInsumoImport;
@@ -13,6 +15,7 @@ use App\Models\ObraRequisicion;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
 use App\Services\OrdenCompraNotificationService;
+use App\Services\ObraCivilInsumoBalanceService;
 use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\Compras\CompraRecepcionDirectaService;
 use App\Services\Requisiciones\AutorizarRequisicionService;
@@ -63,9 +66,12 @@ class ObraCivilRequisicionTest extends TestCase
         });
         foreach ([
             '2026_08_18_000001_create_obra_civil_insumos_tables.php',
+            '2026_08_26_000001_create_obra_civil_material_groups_table.php',
+            '2026_08_26_000002_create_obra_civil_commercial_materials_table.php',
             '2026_11_09_150000_create_obra_requisicion_autorizaciones.php',
             '2026_12_03_000100_link_obra_requisicion_detalles_to_civil_insumos.php',
             '2026_12_03_000200_add_origen_to_obra_requisiciones.php',
+            '2026_12_03_000300_add_presentacion_comercial_to_requisicion_detalles.php',
         ] as $migration) {
             (require database_path('migrations/' . $migration))->up();
         }
@@ -79,7 +85,9 @@ class ObraCivilRequisicionTest extends TestCase
             $table->json('obra_civil_insumo_snapshot')->nullable();
             $table->string('legacy_prod_id')->nullable();
             $table->string('notas')->nullable();
-            foreach (['iva', 'iva_importe_manual', 'otros_impuestos', 'retenciones'] as $field) {
+            $table->unsignedBigInteger('sobreprecio_autorizado_por')->nullable();
+            $table->timestamp('sobreprecio_autorizado_at')->nullable();
+            foreach (['iva', 'iva_importe_manual', 'otros_impuestos', 'retenciones', 'retencion_porcentaje'] as $field) {
                 $table->decimal($field, 12, 2)->nullable();
             }
         });
@@ -179,6 +187,70 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame([$insumo->id], array_column($catalogo->getData(true)['items'], 'id'));
         $controller->store($this->request($insumo), Obra::findOrFail(41));
         $this->assertSame('M3', ObraRequisicion::query()->sole()->detalles()->sole()->unidad);
+    }
+
+    public function test_rebar_is_requested_and_authorized_in_pieces_but_purchased_in_kilos(): void
+    {
+        $insumo = $this->insumo('TON');
+        $insumo->update(['codigo' => '0415', 'concepto' => 'Acero de refuerzo Fy 4200', 'cantidad_presupuestada' => 1]);
+        $grupo = DB::table('obra_civil_material_groups')->insertGetId([
+            'code' => 'acero_refuerzo_fy4200', 'name' => 'Acero de refuerzo Fy 4200', 'family' => 'acero',
+            'source_codes' => json_encode(['0415']), 'budget_units' => json_encode(['TON']),
+        ]);
+        $primera = $this->varilla($grupo, 'VAR-3', 'Varilla #3 de 12 m', 6.72);
+        $segunda = $this->varilla($grupo, 'VAR-4', 'Varilla #4 de 12 m', 11.88);
+        $obra = Obra::findOrFail(41);
+        $this->actingAs($this->buyer());
+        $controller = app(ObraRequisicionController::class);
+        $catalogo = $controller->catalogo(Request::create('/', 'GET', ['tipo_id' => 1, 'desde_insumos' => 1]), $obra)->getData(true);
+        $this->assertSame([$primera, $segunda], array_column($catalogo['items'][0]['presentaciones'], 'id'));
+
+        $controller->store(Request::create('/', 'POST', [
+            'tipo_requisicion_id' => 1, 'desde_insumos' => 1,
+            'partidas' => [
+                ['item_id' => $insumo->id, 'material_comercial_id' => $primera, 'cantidad_solicitada' => 10],
+                ['item_id' => $insumo->id, 'material_comercial_id' => $segunda, 'cantidad_solicitada' => 5],
+            ],
+        ]), $obra);
+        $requisicion = ObraRequisicion::query()->sole();
+        $partidas = $requisicion->detalles()->orderBy('id')->get();
+        $this->assertSame(['67.200', '59.400'], $partidas->pluck('cantidad_solicitada')->all());
+        $this->assertSame(['KG', 'KG'], $partidas->pluck('unidad')->all());
+
+        $revisor = $this->buyer();
+        $revisor->id = 2;
+        app(AutorizarRequisicionService::class)->autorizar(41, $requisicion->id, $revisor, [], [$partidas[0]->id => 8, $partidas[1]->id => 5]);
+        $compras = app(CompraDesdeRequisicionService::class);
+        $orden = OrdenCompra::findOrFail(1);
+        $orden->update(['estado' => 'BORRADOR']);
+        DB::transaction(fn () => $compras->cargar($orden, $compras->bloquear(41, $requisicion->id)));
+        $lineas = $orden->detalles()->whereNotNull('obra_requisicion_detalle_id')->orderBy('id')->get();
+        $this->assertSame(['53.760', '59.400'], $lineas->pluck('cantidad')->all());
+        $this->assertSame(['KG', 'KG'], $lineas->pluck('unidad')->all());
+        $this->assertSame(8.0, $lineas[0]->presentacionCotizacion()['piezas']);
+        $this->assertSame('KG', $lineas[0]->presentacionCotizacion()['unidad']);
+
+        $cotizacion = UpdateOrdenCompraDetalleRequest::create('/', 'PUT', [
+            'unidad_cotizacion' => 'TON', 'cantidad_cotizada' => '0.054', 'precio_unitario' => '15500', 'articulo_proveedor' => '179194',
+        ]);
+        app(OrdenCompraDetalleController::class)->update($cotizacion, $orden->id, $lineas[0]->id);
+        $detalle = $lineas[0]->fresh();
+        $this->assertSame('15.5000', $detalle->precio_unitario);
+        $this->assertSame('53.760', $detalle->cantidad);
+        $this->assertEqualsWithDelta(0.24, $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['diferencia_kg'], 0.0001);
+        $this->assertSame('179194', $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['articulo']);
+        $this->assertSame('KG', $detalle->presentacionCotizacion()['unidad']);
+
+        $orden->update(['estado' => 'AUTORIZADA']);
+        $this->assertEqualsWithDelta(0.11316, app(ObraCivilInsumoBalanceService::class)->summary($insumo)['used_quantity'], 0.00001);
+    }
+
+    private function varilla(int $grupo, string $sku, string $descripcion, float $peso): int
+    {
+        return DB::table('obra_civil_commercial_materials')->insertGetId([
+            'obra_civil_material_group_id' => $grupo, 'sku' => $sku, 'descripcion' => $descripcion,
+            'unidad_compra' => 'PZA', 'conversion_type' => 'fixed_weight_per_piece', 'peso_por_pieza' => $peso,
+        ]);
     }
 
     private function request(ObraCivilInsumo $insumo): Request

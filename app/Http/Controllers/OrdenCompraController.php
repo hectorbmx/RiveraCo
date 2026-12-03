@@ -1643,9 +1643,15 @@ foreach ($oc->detalles as $detalle) {
         $displayCant = $cotizacion['cantidad'];
         $displayUni = $cotizacion['unidad'];
         $displayPu = $cotizacion['precio'];
-        $desc .= "\n" . $cotizacion['descripcion'];
+        if ($desc !== $cotizacion['descripcion']) {
+            $desc .= "\n" . $cotizacion['descripcion'];
+        }
         if ($displayUni === 'KG') {
             $desc .= "\nEquivalente a " . rtrim(rtrim(number_format($cotizacion['piezas'], 4), '0'), '.') . " piezas";
+        }
+        $articuloProveedor = $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['articulo'] ?? null;
+        if ($articuloProveedor) {
+            $desc .= "\nArtículo del proveedor " . $articuloProveedor;
         }
     } elseif ($commercialLines->isNotEmpty() && $commercialTotal > 0 && $convertedTotal > 0) {
         $displayCant = round(($cant / $convertedTotal) * $commercialTotal, 4);

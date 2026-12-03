@@ -83,9 +83,9 @@
         </div>
     </div>
 
-    @if($errors->has('unidad_cotizacion') || $errors->has('precio_unitario'))
+    @if($errors->has('unidad_cotizacion') || $errors->has('precio_unitario') || $errors->has('cantidad_cotizada') || $errors->has('articulo_proveedor'))
         <div role="alert" class="mb-4 rounded bg-red-100 p-3 text-sm text-red-800">
-            {{ $errors->first('unidad_cotizacion') ?: $errors->first('precio_unitario') }}
+            {{ $errors->first('unidad_cotizacion') ?: ($errors->first('precio_unitario') ?: ($errors->first('cantidad_cotizada') ?: $errors->first('articulo_proveedor'))) }}
         </div>
     @endif
 
@@ -652,6 +652,8 @@
             ? (float) $d->subtotal_bruto / $detailDisplayQuantity
             : (float) $d->precio_unitario;
         $cotizacion = $d->presentacionCotizacion();
+        $compraEnKg = (bool) ($d->obra_civil_insumo_snapshot['presentacion_por_piezas'] ?? false);
+        $datosProveedor = $d->obra_civil_insumo_snapshot['cotizacion_proveedor'] ?? null;
         if ($cotizacion) {
             $detailDisplayQuantity = $cotizacion['cantidad'];
             $detailDisplayUnit = $cotizacion['unidad'];
@@ -763,6 +765,9 @@
         <td class="p-2 text-center">
             @if($cotizacion)
                 @if(!$bloqueado && (float) $d->cantidad_recibida <= 0)
+                    @if($compraEnKg)
+                        <div class="font-semibold">${{ number_format((float) $d->precio_unitario, 4) }} / KG</div>
+                    @endif
                     <form method="POST" action="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
                           class="space-y-1" data-loading-form>
                         @csrf
@@ -770,20 +775,37 @@
                         <label class="block text-xs" for="unidad-cotizacion-{{ $d->id }}">Unidad del proveedor</label>
                         <select id="unidad-cotizacion-{{ $d->id }}" name="unidad_cotizacion"
                                 class="js-unidad-cotizacion rounded border p-1">
-                            @foreach(['KG', 'PZA'] as $unidadCotizada)
+                            @foreach($compraEnKg ? ['KG', 'TON'] : ['KG', 'PZA'] as $unidadCotizada)
                                 <option value="{{ $unidadCotizada }}"
                                         data-factor="{{ $d->presentacionCotizacion($unidadCotizada)['factor'] }}"
-                                        @selected($detailDisplayUnit === $unidadCotizada)>{{ $unidadCotizada }}</option>
+                                        @selected(($datosProveedor['unidad'] ?? $detailDisplayUnit) === $unidadCotizada)>{{ $unidadCotizada }}</option>
                             @endforeach
                         </select>
+                        @if($compraEnKg)
+                            <label class="block text-xs" for="cantidad-cotizada-{{ $d->id }}">Cantidad cotizada</label>
+                            <input id="cantidad-cotizada-{{ $d->id }}" name="cantidad_cotizada" type="number"
+                                   required min="0.000001" step="0.000001" class="w-28 rounded border p-1.5 text-right"
+                                   value="{{ $datosProveedor['cantidad'] ?? $d->cantidad }}"
+                                   data-peso-orden="{{ $d->cantidad }}">
+                            <p data-diferencia-cotizacion class="text-xs font-semibold text-amber-700" aria-live="polite"></p>
+                            <label class="block text-xs" for="articulo-proveedor-{{ $d->id }}">Artículo del proveedor</label>
+                            <input id="articulo-proveedor-{{ $d->id }}" name="articulo_proveedor" type="text" maxlength="100"
+                                   class="w-28 rounded border p-1.5" value="{{ $datosProveedor['articulo'] ?? '' }}">
+                        @endif
                         <label class="block text-xs" for="precio-cotizacion-{{ $d->id }}">Precio por unidad del proveedor</label>
                         <input id="precio-cotizacion-{{ $d->id }}" name="precio_unitario" type="number"
                                required min="0" step="0.0001" class="w-28 rounded border p-1.5 text-right"
-                               value="{{ number_format($cotizacion['precio'], 4, '.', '') }}">
+                               value="{{ number_format($datosProveedor['precio_unitario'] ?? $cotizacion['precio'], 4, '.', '') }}">
                         <button class="block mx-auto text-xs font-semibold text-blue-700">Guardar cotización</button>
                     </form>
                 @else
                     ${{ number_format($cotizacion['precio'], 4) }} / {{ $cotizacion['unidad'] }}
+                    @if(!empty($datosProveedor['articulo']))
+                        <div class="text-xs text-slate-600">Artículo {{ $datosProveedor['articulo'] }}</div>
+                    @endif
+                    @if($datosProveedor && (float) $datosProveedor['diferencia_kg'] !== 0.0)
+                        <div class="text-xs text-amber-700">Diferencia cotizada {{ number_format($datosProveedor['diferencia_kg'], 3) }} kg</div>
+                    @endif
                 @endif
             @elseif(!$bloqueado)
                 <input form="formEncabezadoOc"
@@ -950,14 +972,30 @@
     const totalGeneral = document.getElementById('ocTotalGeneral');
     document.querySelectorAll('.js-unidad-cotizacion').forEach((select) => {
         const price = select.form.elements.precio_unitario;
+        const quantity = select.form.elements.cantidad_cotizada;
+        const difference = select.form.querySelector('[data-diferencia-cotizacion]');
         let factor = Number(select.selectedOptions[0].dataset.factor);
+        function mostrarDiferencia() {
+            if (!quantity || !difference) return;
+            const kg = Number(quantity.value) * (select.value === 'TON' ? 1000 : 1);
+            const delta = kg - Number(quantity.dataset.pesoOrden);
+            difference.textContent = quantity.value && Math.abs(delta) >= 0.0005
+                ? `Diferencia cotizada: ${delta.toFixed(3)} kg`
+                : '';
+        }
         select.addEventListener('change', () => {
             const newFactor = Number(select.selectedOptions[0].dataset.factor);
             if (price.value !== '') {
                 price.value = (Number(price.value) * factor / newFactor).toFixed(4);
             }
+            if (quantity?.value) {
+                quantity.value = (Number(quantity.value) / factor * newFactor).toFixed(6);
+            }
             factor = newFactor;
+            mostrarDiferencia();
         });
+        quantity?.addEventListener('input', mostrarDiferencia);
+        mostrarDiferencia();
     });
 
     const inputs = document.querySelectorAll('.js-detalle-auto-save');

@@ -19,6 +19,7 @@ class ObraRequisicionDetalle extends Model
         'item_type',
         'item_id',
         'obra_civil_insumo_id',
+        'presentacion_comercial',
         'descripcion',
         'descripcion_snapshot',
         'unidad',
@@ -41,7 +42,18 @@ class ObraRequisicionDetalle extends Model
         'cantidad_solicitada' => 'decimal:3',
         'cantidad_autorizada' => 'decimal:3',
         'cantidad_surtida' => 'decimal:3',
+        'presentacion_comercial' => 'array',
     ];
+
+    public function pesoPorPieza(): float
+    {
+        return (float) ($this->presentacion_comercial['peso_por_pieza'] ?? 0);
+    }
+
+    public function piezasEquivalentes(float $kg): float
+    {
+        return $this->pesoPorPieza() > 0 ? $kg / $this->pesoPorPieza() : 0.0;
+    }
 
     public function requisicion()
     {

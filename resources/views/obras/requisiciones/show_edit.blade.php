@@ -291,13 +291,22 @@
                                 <td class="px-4 py-3 text-slate-600">
                                     @if($editable)
                                         <input type="number"
-                                               min="0.001"
-                                               step="0.001"
+                                               min="{{ $detalle->pesoPorPieza() > 0 ? 1 : '0.001' }}"
+                                               step="{{ $detalle->pesoPorPieza() > 0 ? 1 : '0.001' }}"
                                                name="detalles[{{ $detalle->id }}][cantidad_solicitada]"
-                                               value="{{ old("detalles.{$detalle->id}.cantidad_solicitada", $detalle->cantidad_solicitada) }}"
+                                               value="{{ old("detalles.{$detalle->id}.cantidad_solicitada", $detalle->pesoPorPieza() > 0 ? round($detalle->piezasEquivalentes((float) $detalle->cantidad_solicitada)) : $detalle->cantidad_solicitada) }}"
                                                class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">
                                     @else
                                         {{ number_format((float) $detalle->cantidad_solicitada, 3) }}
+                                    @endif
+                                    @if($detalle->pesoPorPieza() > 0)
+                                        <span class="block text-xs text-slate-500">
+                                            @if($editable)
+                                                Piezas de {{ number_format($detalle->pesoPorPieza(), 3) }} kg
+                                            @else
+                                                {{ number_format($detalle->piezasEquivalentes((float) $detalle->cantidad_solicitada), 0) }} piezas
+                                            @endif
+                                        </span>
                                     @endif
                                 </td>
                                 @if($tipoItem === 'producto')
@@ -354,6 +363,9 @@
                                 @if($mostrarAutorizacion)
                                     <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                                         <div>Autorizado {{ number_format((float) $detalle->cantidad_autorizada, 3) }}</div>
+                                        @if($detalle->pesoPorPieza() > 0)
+                                            <div>{{ number_format($detalle->piezasEquivalentes((float) $detalle->cantidad_autorizada), 0) }} piezas autorizadas</div>
+                                        @endif
                                         <div>Pendiente {{ number_format(max(0, (float) $detalle->cantidad_solicitada - (float) $detalle->cantidad_autorizada), 3) }}</div>
                                         <div>Surtido {{ number_format((float) $detalle->cantidad_surtida, 3) }}</div>
                                     </td>
@@ -361,15 +373,24 @@
                                 @if($puedeAutorizar)
                                     <td class="px-4 py-3 text-slate-600">
                                         @if(! in_array($detalle->estado, $estadosNoAutorizables, true))
+                                            @php
+                                                $enPiezas = $detalle->pesoPorPieza() > 0;
+                                                $campoAutorizacion = $enPiezas ? 'piezas' : 'cantidades';
+                                                $maximo = $enPiezas ? round($detalle->piezasEquivalentes((float) $detalle->cantidad_solicitada)) : $detalle->cantidad_solicitada;
+                                                $minimoKg = max((float) $detalle->cantidad_autorizada, (float) $detalle->cantidad_surtida);
+                                                $minimo = $enPiezas ? ceil($detalle->piezasEquivalentes(max(0, $minimoKg - 0.0005))) : $minimoKg;
+                                            @endphp
                                             <input type="number"
-                                                   name="cantidades[{{ $detalle->id }}]"
-                                                   min="{{ max((float) $detalle->cantidad_autorizada, (float) $detalle->cantidad_surtida) }}"
-                                                   max="{{ $detalle->cantidad_solicitada }}"
-                                                   step="0.001"
+                                                   name="{{ $campoAutorizacion }}[{{ $detalle->id }}]"
+                                                   min="{{ $minimo }}"
+                                                   max="{{ $maximo }}"
+                                                   step="{{ $enPiezas ? 1 : '0.001' }}"
                                                    required
-                                                   value="{{ old('cantidades.'.$detalle->id, $detalle->cantidad_solicitada) }}"
+                                                   value="{{ old($campoAutorizacion.'.'.$detalle->id, $maximo) }}"
                                                    aria-label="Total a autorizar para {{ $detalle->descripcion }}"
+                                                   @if($enPiezas) data-peso-por-pieza="{{ $detalle->pesoPorPieza() }}" @endif
                                                    class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">
+                                            @if($enPiezas)<span class="block text-xs text-slate-500" data-peso-autorizado></span>@endif
                                         @else
                                             —
                                         @endif
@@ -451,6 +472,17 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const formatoPeso = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 3 });
+        document.querySelectorAll('[data-peso-por-pieza]').forEach(function (input) {
+            const peso = input.parentElement.querySelector('[data-peso-autorizado]');
+            const mostrarPeso = () => {
+                peso.textContent = input.value
+                    ? 'Piezas · ' + formatoPeso.format(input.valueAsNumber * Number(input.dataset.pesoPorPieza)) + ' kg'
+                    : 'Piezas';
+            };
+            input.addEventListener('input', mostrarPeso);
+            mostrarPeso();
+        });
         const equiposEdicion = {
             vehiculos: @json($equiposVehiculos),
             maquinas: @json($equiposMaquinas),

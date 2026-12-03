@@ -106,6 +106,22 @@ class CompraDesdeRequisicionService
             $cantidad = $linea['cantidad'];
             $insumo = $partida->insumoCivil;
             $esCivil = $partida->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+            $presentacion = $partida->presentacion_comercial;
+            $comercial = [];
+            if ($presentacion) {
+                $piezas = (int) round($partida->piezasEquivalentes($cantidad));
+                $comercial = [
+                    'unidad_cotizacion' => 'KG',
+                    'presentacion_por_piezas' => true,
+                    'commercial_request' => [
+                        'items' => [$presentacion + ['commercial_quantity' => $piezas, 'unidad_compra' => 'PZA']],
+                        'total_commercial_quantity' => $piezas,
+                        'total_kg' => $cantidad,
+                        'converted_quantity' => $cantidad,
+                        'converted_unit' => 'KG',
+                    ],
+                ];
+            }
             $precio = $producto && (!$producto->unidad_compra || UnidadMedidaCatalogo::equivalente($producto->unidad_compra) === UnidadMedidaCatalogo::equivalente($partida->unidad))
                 ? max(0, (float) ($precios[$producto->id] ?? 0))
                 : 0;
@@ -118,6 +134,7 @@ class CompraDesdeRequisicionService
                         ...$insumo->only(['obra_civil_insumo_import_id', 'source_row', 'tipo', 'codigo', 'concepto', 'unidad', 'cantidad_presupuestada', 'precio_unitario', 'importe_importado', 'importe_calculado']),
                         'filename' => $insumo->import?->filename,
                         'sheet_name' => $insumo->import?->sheet_name,
+                        ...$comercial,
                     ],
                 ] : []),
                 'producto_id' => $producto?->id,

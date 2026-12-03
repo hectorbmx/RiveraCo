@@ -37,6 +37,7 @@ class ObraCivilInsumoBalanceService
 
         $usedQuery = DB::table('orden_compra_detalles as d')
             ->join('ordenes_compra as oc', 'oc.id', '=', 'd.orden_compra_id')
+            ->join('obra_civil_insumos as i', 'i.id', '=', 'd.obra_civil_insumo_id')
             ->whereIn('d.obra_civil_insumo_id', $ids)
             ->whereIn(DB::raw('UPPER(oc.estado)'), self::BALANCE_STATES);
 
@@ -51,7 +52,9 @@ class ObraCivilInsumoBalanceService
         $used = $usedQuery
             ->selectRaw('
                 d.obra_civil_insumo_id,
-                COALESCE(SUM(d.cantidad), 0) as used_quantity,
+                COALESCE(SUM(CASE
+                    WHEN UPPER(TRIM(d.unidad)) = \'KG\' AND UPPER(TRIM(i.unidad)) IN (\'TON\', \'T\', \'TONS\', \'TONELADA\', \'TONELADAS\')
+                    THEN d.cantidad / 1000.0 ELSE d.cantidad END), 0) as used_quantity,
                 COALESCE(SUM(d.importe), 0) as used_amount,
                 COUNT(DISTINCT oc.id) as ordenes_count
             ')

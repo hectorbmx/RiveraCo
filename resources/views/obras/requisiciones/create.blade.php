@@ -212,7 +212,11 @@
         let currentTipo = null;
         let catalogoItems = [];
         let searchTimer = null;
-        const selectedItems = new Map(@js($partidasAnteriores).map((item, index) => [`anterior-${index}`, item]));
+        const clavePresentacion = (insumoId, presentacionId) => `insumo-${insumoId}-${presentacionId}`;
+        const selectedItems = new Map(@js($partidasAnteriores).map((item, index) => [
+            item.material_comercial_id ? clavePresentacion(item.id, item.material_comercial_id) : `anterior-${index}`,
+            item
+        ]));
 
         const badgeClass = function (key) {
             if (key === 'asignado_esta_obra') {
@@ -287,6 +291,7 @@
 
                 return `
                     <input type="hidden" name="partidas[${index}][item_id]" value="${escapeHtml(item.id)}">
+                    ${item.material_comercial_id ? `<input type="hidden" name="partidas[${index}][material_comercial_id]" value="${escapeHtml(item.material_comercial_id)}">` : ''}
                     <input type="hidden" name="partidas[${index}][cantidad_solicitada]" value="${escapeHtml(quantity)}">
                     <input type="hidden" name="partidas[${index}][equipo_tipo]" value="${escapeHtml(item.equipo_tipo || '')}">
                     <input type="hidden" name="partidas[${index}][vehiculo_id]" value="${escapeHtml(item.vehiculo_id || '')}">
@@ -319,6 +324,7 @@
 
             const rows = Array.from(selectedItems.entries()).map(function ([lineId, item]) {
                 const id = String(lineId);
+                const presentacion = item.presentaciones?.find(opcion => String(opcion.id) === String(item.material_comercial_id));
                 const subtitle = item.subtitle || 'Sin SKU / unidad';
                 const unidad = item.unidad || 'unidad';
                 const stock = item.badge || (
@@ -352,7 +358,8 @@
                 return `
                     <tr class="border-t border-slate-200">
                         <td class="px-4 py-3">
-                            <div class="font-semibold text-slate-800">${escapeHtml(item.label || id)}</div>
+                            <div class="font-semibold text-slate-800">${escapeHtml(presentacion?.descripcion || item.label || id)}</div>
+                            ${presentacion ? `<div class="text-xs text-slate-500">${escapeHtml(item.label)}</div>` : ''}
                         </td>
                         <td class="px-4 py-3 text-slate-600">
                             <span class="block">${escapeHtml(subtitle)}</span>
@@ -362,12 +369,13 @@
                             <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${badgeClass(item.badge_key)}">${escapeHtml(stock)}</span>
                         </td>`}
                         <td class="px-4 py-3">
-                            <input type="number"
+                            ${presentacion ? `<div>${escapeHtml(item.quantity)} piezas</div>
+                                <div class="text-xs text-slate-500">${(item.quantity * presentacion.peso_por_pieza).toFixed(3)} kg</div>` : `<input type="number"
                                    min="0.001"
                                    step="0.001"
                                    value="${escapeHtml(formatQuantity(item.quantity))}"
                                    data-cart-quantity-id="${escapeHtml(id)}"
-                                   class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">
+                                   class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">`}
                         </td>
                         ${desdeInsumos ? '' : `<td class="px-4 py-3 align-top">${equipoDestino}</td>`}
                         <td class="px-4 py-3 text-right">
@@ -425,6 +433,13 @@
                     const id = String(button.dataset.removeItemId);
                     const removed = selectedItems.get(id);
                     selectedItems.delete(id);
+                    if (removed?.material_comercial_id) {
+                        const piezas = lista.querySelector(`[data-piezas-linea="${CSS.escape(id)}"]`);
+                        if (piezas) {
+                            piezas.value = '';
+                            piezas.closest('tr').querySelector('[data-kg-linea]').textContent = '0.000';
+                        }
+                    }
 
                     const checkbox = Array.from(lista.querySelectorAll('.catalogo-item-checkbox'))
                         .find(function (catalogoCheckbox) {
@@ -530,6 +545,38 @@
 
             const rows = items.map(function (item) {
                 const secondary = item.subtitle || (isMaquina ? 'Sin tipo' : (isProducto ? 'Sin SKU / unidad' : 'Sin puesto'));
+                if (item.presentaciones?.length) {
+                    return `
+                        <details class="px-3 py-3">
+                            <summary class="cursor-pointer text-sm font-semibold text-[#0B265A]">${escapeHtml(item.label)} · Elegir presentaciones</summary>
+                            <div class="mt-2 overflow-x-auto">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-[#0B265A] text-white">
+                                        <tr><th class="p-2">Presentación</th><th class="p-2">KG por pieza</th><th class="p-2">Piezas</th><th class="p-2">KG</th></tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-200">
+                                        ${item.presentaciones.map(presentacion => {
+                                            const clave = clavePresentacion(item.id, presentacion.id);
+                                            const piezas = selectedItems.get(clave)?.quantity ?? '';
+                                            return `
+                                                <tr>
+                                                    <td class="p-2">${escapeHtml(presentacion.descripcion)}</td>
+                                                    <td class="p-2">${Number(presentacion.peso_por_pieza).toFixed(3)}</td>
+                                                    <td class="p-2">
+                                                        <input type="number" min="0" max="999999" step="1" value="${escapeHtml(piezas)}"
+                                                               aria-label="Piezas de ${escapeHtml(presentacion.descripcion)}"
+                                                               data-piezas-linea="${escapeHtml(clave)}" data-insumo-id="${escapeHtml(item.id)}"
+                                                               data-presentacion-id="${escapeHtml(presentacion.id)}"
+                                                               class="w-24 rounded-lg border-slate-300">
+                                                    </td>
+                                                    <td class="p-2" data-kg-linea>${(piezas * presentacion.peso_por_pieza).toFixed(3)}</td>
+                                                </tr>`;
+                                        }).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>`;
+                }
                 const badgeText = item.asignacion?.obra_nombre || item.badge || 'Disponible';
                 const obraClave = item.asignacion?.obra_clave
                     ? `<span class="block text-[11px] font-normal text-slate-500">${escapeHtml(item.asignacion.obra_clave)}</span>`
@@ -608,6 +655,24 @@
                         });
                     }
 
+                    syncSelectedInputs();
+                    renderSelectedCart();
+                });
+            });
+
+            lista.querySelectorAll('[data-piezas-linea]').forEach(function (input) {
+                input.addEventListener('input', function () {
+                    const insumo = items.find(item => String(item.id) === input.dataset.insumoId);
+                    const presentacion = insumo.presentaciones.find(opcion => String(opcion.id) === input.dataset.presentacionId);
+                    const piezas = input.valueAsNumber;
+                    const clave = input.dataset.piezasLinea;
+                    if (input.validity.valid && Number.isInteger(piezas) && piezas > 0) {
+                        selectedItems.set(clave, { ...insumo, quantity: piezas, material_comercial_id: presentacion.id });
+                        input.closest('tr').querySelector('[data-kg-linea]').textContent = (piezas * presentacion.peso_por_pieza).toFixed(3);
+                    } else {
+                        selectedItems.delete(clave);
+                        input.closest('tr').querySelector('[data-kg-linea]').textContent = '0.000';
+                    }
                     syncSelectedInputs();
                     renderSelectedCart();
                 });

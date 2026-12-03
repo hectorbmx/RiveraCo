@@ -15,6 +15,8 @@ use App\Models\ObraPlaneacionGasto;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\ObraRequisicionFolio;
 use App\Models\Vehiculo;
+use App\Services\ObraCivil\ObraCivilMaterialGroupResolver;
+use App\Support\Inventario\UnidadMedidaCatalogo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -51,6 +53,7 @@ class ObraRequisicionController extends Controller
                     ->map(fn (array $linea) => [
                         ...$insumos->get((int) $linea['item_id']),
                         'quantity' => $linea['cantidad_solicitada'] ?? 1,
+                        'material_comercial_id' => $linea['material_comercial_id'] ?? null,
                     ])->values();
             }
         }
@@ -146,6 +149,7 @@ class ObraRequisicionController extends Controller
             'selected_maquina_id.*' => ['nullable', 'integer', 'exists:maquinas,id'],
             'partidas' => ['nullable', 'array'],
             'partidas.*.item_id' => ['required', 'integer'],
+            'partidas.*.material_comercial_id' => ['nullable', 'integer', 'min:1'],
             'partidas.*.cantidad_solicitada' => ['required', 'numeric', 'min:0.001', 'max:999999.999'],
             'partidas.*.equipo_tipo' => ['nullable', 'in:vehiculo,maquina'],
             'partidas.*.vehiculo_id' => ['nullable', 'integer', 'exists:vehiculos,id'],
@@ -180,12 +184,12 @@ class ObraRequisicionController extends Controller
         if ($tipoSeleccionado->requiere_catalogo) {
             $detallesSeleccionados = $lineasEntrada
                 ->filter(fn (array $linea) => $catalogoItems->has($linea['item_id']))
-                ->map(function (array $linea) use ($catalogoItems) {
+                ->map(function (array $linea) use ($catalogoItems, $desdeInsumos) {
                     $item = $catalogoItems->get($linea['item_id']);
                     $item['cantidad_solicitada'] = $linea['cantidad_solicitada'];
                     $item['equipo'] = $this->resolverEquipo($linea, $item['item_type'] ?? null);
 
-                    return $item;
+                    return $desdeInsumos ? $this->conPresentacionComercial($item, $linea) : $item;
                 })
                 ->values();
 
@@ -199,6 +203,10 @@ class ObraRequisicionController extends Controller
                 return back()
                     ->withErrors(['selected_items' => 'Selecciona al menos una partida para la requisicion.'])
                     ->withInput();
+            }
+            if ($detallesSeleccionados->filter(fn ($item) => isset($item['presentacion_comercial']))
+                ->duplicates(fn ($item) => $item['id'] . ':' . $item['presentacion_comercial']['id'])->isNotEmpty()) {
+                throw ValidationException::withMessages(['partidas' => 'Captura una sola cantidad por presentación de varilla.']);
             }
         }
 
@@ -343,11 +351,13 @@ class ObraRequisicionController extends Controller
     public function autorizar(Request $request, Obra $obra, ObraRequisicion $requisicion)
     {
         $data = $request->validate([
-            'cantidades' => ['required', 'array', 'min:1'],
+            'cantidades' => ['required_without:piezas', 'array', 'min:1'],
             'cantidades.*' => ['required', 'numeric', 'min:0', 'decimal:0,3'],
+            'piezas' => ['required_without:cantidades', 'array', 'min:1'],
+            'piezas.*' => ['required', 'integer', 'min:0', 'max:999999'],
         ]);
         app(\App\Services\Requisiciones\AutorizarRequisicionService::class)
-            ->autorizar($obra->id, $requisicion->id, $request->user(), $data['cantidades']);
+            ->autorizar($obra->id, $requisicion->id, $request->user(), $data['cantidades'] ?? [], $data['piezas'] ?? []);
 
         return redirect()->route('obras.requisiciones.show', [$obra, $requisicion])
             ->with('success', 'Autorización registrada. Las cantidades restantes siguen pendientes de autorización.');
@@ -399,8 +409,18 @@ class ObraRequisicionController extends Controller
                     continue;
                 }
 
+                $cantidad = $input['cantidad_solicitada'];
+                if ($detalle->pesoPorPieza() > 0) {
+                    if ((float) $cantidad !== (float) (int) $cantidad) {
+                        throw ValidationException::withMessages(['detalles' => 'Captura piezas enteras para la varilla.']);
+                    }
+                    $cantidad = round($cantidad * $detalle->pesoPorPieza(), 3);
+                    if ($cantidad > 999999.999 || $cantidad < 0.001) {
+                        throw ValidationException::withMessages(['detalles' => 'El peso calculado está fuera del rango de la partida.']);
+                    }
+                }
                 $detalle->update([
-                    'cantidad_solicitada' => $input['cantidad_solicitada'],
+                    'cantidad_solicitada' => $cantidad,
                     'observaciones' => $input['observaciones'] ?? null,
                     ...$this->resolverEquipo($input, $detalle->item_type),
                 ]);
@@ -466,12 +486,11 @@ class ObraRequisicionController extends Controller
         $detallesSeleccionados = $lineasEntrada
             ->reject(fn (array $linea) => ! $permitirDuplicados && $itemsExistentes->contains($linea['item_id']))
             ->filter(fn (array $linea) => $catalogoItems->has($linea['item_id']))
-            ->map(function (array $linea) use ($catalogoItems) {
+            ->map(function (array $linea) use ($catalogoItems, $desdeInsumos) {
                 $item = $catalogoItems->get($linea['item_id']);
                 $item['cantidad_solicitada'] = $linea['cantidad_solicitada'];
                 $item['equipo'] = $this->resolverEquipo($linea, $item['item_type'] ?? null);
-
-                return $item;
+                return $desdeInsumos ? $this->conPresentacionComercial($item, $linea) : $item;
             })
             ->values();
 
@@ -539,7 +558,7 @@ class ObraRequisicionController extends Controller
         $requisicion->detalles()->create([
             'item_type' => $item['item_type'],
             'item_id' => $item['id'],
-            ...array_intersect_key($item, ['obra_civil_insumo_id' => true]),
+            ...array_intersect_key($item, ['obra_civil_insumo_id' => true, 'presentacion_comercial' => true]),
             'descripcion' => $item['label'],
             'descripcion_snapshot' => $item['descripcion_snapshot'],
             'unidad' => $item['unidad'] ?? $this->unidadCatalogo($item['item_type'] ?? null),
@@ -562,6 +581,7 @@ class ObraRequisicionController extends Controller
             return collect($data['partidas'])
                 ->map(fn (array $linea) => [
                     'item_id' => (int) $linea['item_id'],
+                    'material_comercial_id' => $linea['material_comercial_id'] ?? null,
                     'cantidad_solicitada' => (float) $linea['cantidad_solicitada'],
                     'equipo_tipo' => $linea['equipo_tipo'] ?? null,
                     'vehiculo_id' => $linea['vehiculo_id'] ?? null,
@@ -597,6 +617,7 @@ class ObraRequisicionController extends Controller
     private function catalogoInsumosCiviles(Obra $obra, array $opciones = []): Collection
     {
         $termino = $opciones['q'] ?? '';
+        $resolver = app(ObraCivilMaterialGroupResolver::class);
         return $this->materialesCiviles($obra)
             ->whereNotNull('unidad')->where('unidad', '<>', '')
             ->when(isset($opciones['ids']), fn ($q) => $q->whereIn('id', $opciones['ids']))
@@ -613,7 +634,43 @@ class ObraRequisicionController extends Controller
                 'unidad' => $insumo->unidad,
                 'subtitle' => "{$insumo->codigo} / {$insumo->unidad}",
                 'descripcion_snapshot' => "{$insumo->codigo} · {$insumo->concepto}",
+                'presentaciones' => in_array(UnidadMedidaCatalogo::equivalente($insumo->unidad), ['KG', 'TON'], true)
+                    ? $resolver->commercialMaterialsFor($insumo)
+                        ->where('unidad_compra', 'PZA')
+                        ->map(fn ($material) => [
+                            'id' => $material->id,
+                            'sku' => $material->sku,
+                            'descripcion' => $material->descripcion,
+                            'peso_por_pieza' => (float) ($material->peso_por_pieza ?: $material->factor_conversion),
+                        ])->filter(fn ($material) => $material['peso_por_pieza'] > 0)->values()
+                    : collect(),
             ]);
+    }
+
+    private function conPresentacionComercial(array $item, array $linea): array
+    {
+        $id = $linea['material_comercial_id'] ?? null;
+        if ($item['presentaciones']->isEmpty() && !$id) {
+            return $item;
+        }
+
+        $presentacion = $item['presentaciones']->firstWhere('id', (int) $id);
+        $piezas = (float) $linea['cantidad_solicitada'];
+        if (!$presentacion || $piezas <= 0 || $piezas !== (float) (int) $piezas) {
+            throw ValidationException::withMessages(['partidas' => "Selecciona una presentación válida y piezas enteras para {$item['label']}."]);
+        }
+        $kg = round($piezas * $presentacion['peso_por_pieza'], 3);
+        if ($kg > 999999.999 || $kg < 0.001) {
+            throw ValidationException::withMessages(['partidas' => 'El peso calculado está fuera del rango de la partida.']);
+        }
+
+        return array_replace($item, [
+            'label' => $presentacion['descripcion'],
+            'descripcion_snapshot' => $item['descripcion_snapshot'] . ' · ' . $presentacion['descripcion'],
+            'unidad' => 'KG',
+            'cantidad_solicitada' => $kg,
+            'presentacion_comercial' => $presentacion + ['unidad_presupuesto' => $item['unidad']],
+        ]);
     }
 
     private function resolverEquipo(array $input, ?string $itemType): array
@@ -712,7 +769,8 @@ class ObraRequisicionController extends Controller
 
         if ($requisicion->esDeInsumosCiviles()) {
             return $this->catalogoInsumosCiviles($obra)
-                ->reject(fn ($item) => $requisicion->detalles->contains('obra_civil_insumo_id', $item['id']))
+                ->reject(fn ($item) => $item['presentaciones']->isNotEmpty()
+                    || $requisicion->detalles->contains('obra_civil_insumo_id', $item['id']))
                 ->values();
         }
 

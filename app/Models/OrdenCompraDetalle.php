@@ -170,14 +170,18 @@ class OrdenCompraDetalle extends Model
         };
         $piezasPorUnidad = $kgPorUnidad / $pesoPorPieza;
         $unidad = $unidad ?? ($snapshot['unidad_cotizacion'] ?? 'PZA');
-        $factor = $unidad === 'KG' ? $kgPorUnidad : $piezasPorUnidad;
+        $factor = match ($unidad) {
+            'KG' => $kgPorUnidad,
+            'TON' => $kgPorUnidad / 1000,
+            default => $piezasPorUnidad,
+        };
 
         return [
             'unidad' => $unidad,
             'factor' => $factor,
             'cantidad' => round((float) $this->cantidad * $factor, 4),
             'precio' => (float) $this->precio_unitario / $factor,
-            'piezas' => round((float) $this->cantidad * $piezasPorUnidad, 4),
+            'piezas' => round((float) $this->cantidad * $piezasPorUnidad, ($snapshot['presentacion_por_piezas'] ?? false) ? 0 : 4),
             'kg' => round((float) $this->cantidad * $kgPorUnidad, 4),
             'descripcion' => $linea['descripcion'] ?? $this->descripcion,
         ];

@@ -561,7 +561,13 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
 
     private function guardarCotizacion(UpdateOrdenCompraDetalleRequest $request, OrdenCompra $orden, OrdenCompraDetalle $detalle)
     {
-        $cotizacion = $detalle->presentacionCotizacion($request->input('unidad_cotizacion'));
+        $unidadProveedor = $request->input('unidad_cotizacion');
+        $snapshot = $detalle->obra_civil_insumo_snapshot ?? [];
+        $compraEnKg = (bool) ($snapshot['presentacion_por_piezas'] ?? false);
+        if (!in_array($unidadProveedor, $compraEnKg ? ['KG', 'TON'] : ['KG', 'PZA'], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['unidad_cotizacion' => 'Selecciona una unidad de cotización válida para esta partida.']);
+        }
+        $cotizacion = $detalle->presentacionCotizacion($unidadProveedor);
         if (!$cotizacion || (float) $detalle->cantidad_recibida > 0) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'unidad_cotizacion' => 'La partida debe tener una presentación por piezas y estar pendiente de recibir.',
@@ -580,8 +586,21 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             $detalle->sobreprecio_autorizado_at = null;
         }
 
-        $snapshot = $detalle->obra_civil_insumo_snapshot;
-        $snapshot['unidad_cotizacion'] = $cotizacion['unidad'];
+        if ($compraEnKg) {
+            $cantidadCotizada = (float) $request->input('cantidad_cotizada');
+            if ($cantidadCotizada <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['cantidad_cotizada' => 'Captura la cantidad indicada en la cotización del proveedor.']);
+            }
+            $kgCotizados = $cantidadCotizada * ($unidadProveedor === 'TON' ? 1000 : 1);
+            $snapshot['cotizacion_proveedor'] = [
+                'articulo' => $request->input('articulo_proveedor'),
+                'unidad' => $unidadProveedor,
+                'cantidad' => $cantidadCotizada,
+                'precio_unitario' => (float) $request->precio_unitario,
+                'diferencia_kg' => round($kgCotizados - (float) $detalle->cantidad, 3),
+            ];
+        }
+        $snapshot['unidad_cotizacion'] = $compraEnKg ? 'KG' : $cotizacion['unidad'];
         $bruto = round((float) $detalle->cantidad * $precioBase, 2);
         $descuento = round($bruto * (float) $detalle->descuento_porcentaje / 100, 2);
         $importe = $bruto - $descuento;

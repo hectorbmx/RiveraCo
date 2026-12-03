@@ -10,10 +10,10 @@ use Illuminate\Validation\ValidationException;
 
 class AutorizarRequisicionService
 {
-    public function autorizar(int $obraId, int $requisicionId, User $usuario, array $cantidades): void
+    public function autorizar(int $obraId, int $requisicionId, User $usuario, array $cantidades, array $piezas = []): void
     {
         abort_unless($usuario->can('requisiciones.autorizar.access'), 403);
-        DB::transaction(function () use ($obraId, $requisicionId, $usuario, $cantidades) {
+        DB::transaction(function () use ($obraId, $requisicionId, $usuario, $cantidades, $piezas) {
             $requisicion = ObraRequisicion::query()->whereKey($requisicionId)->where('obra_id', $obraId)->lockForUpdate()->firstOrFail();
             if (! $requisicion->solicitado_por || (int) $requisicion->solicitado_por === (int) $usuario->id) {
                 throw ValidationException::withMessages(['autorizacion' => 'La persona que solicita no puede autorizar su propia requisición; debe identificarse al solicitante.']);
@@ -25,12 +25,23 @@ class AutorizarRequisicionService
                 throw ValidationException::withMessages(['autorizacion' => 'La autorización previa pertenece al solicitante y requiere revisión.']);
             }
             $detalles = $requisicion->detalles()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($piezas as $id => $cantidadPiezas) {
+                if (!ctype_digit((string) $id) || array_key_exists($id, $cantidades)
+                    || !$detalles->has((int) $id) || $detalles->get((int) $id)->pesoPorPieza() <= 0
+                    || !ctype_digit((string) $cantidadPiezas)) {
+                    throw ValidationException::withMessages(['piezas' => 'Captura piezas enteras para cada presentación de esta requisición.']);
+                }
+                $cantidades[$id] = number_format($cantidadPiezas * $detalles->get((int) $id)->pesoPorPieza(), 3, '.', '');
+            }
             $cambios = [];
             foreach ($cantidades as $id => $cantidad) {
                 if (! ctype_digit((string) $id) || ! $detalles->has((int) $id) || ! is_numeric($cantidad) || ! preg_match('/^\d+(?:\.\d{1,3})?$/', (string) $cantidad)) {
                     throw ValidationException::withMessages(['cantidades' => 'Las partidas y cantidades deben pertenecer a esta requisición y tener hasta tres decimales.']);
                 }
                 $detalle = $detalles->get((int) $id);
+                if ($detalle->pesoPorPieza() > 0 && !array_key_exists($id, $piezas)) {
+                    throw ValidationException::withMessages(['piezas' => 'Autoriza la presentación en piezas.']);
+                }
                 $actual = (int) round((float) $detalle->cantidad_autorizada * 1000);
                 $nuevo = (int) round((float) $cantidad * 1000);
                 $solicitado = (int) round((float) $detalle->cantidad_solicitada * 1000);
