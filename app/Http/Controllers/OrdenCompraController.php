@@ -23,6 +23,7 @@ use App\Models\HuentitanSalidaDetalle;
 use App\Models\MantenimientoAbastecimiento;
 use App\Models\TipoIva;
 use App\Models\TipoRetencion;
+use App\Models\User;
 use App\Models\DocumentoFirmante;
 use App\Services\CivilConceptBalanceService;
 use App\Services\Compras\CompraDesdeRequisicionService;
@@ -31,6 +32,7 @@ use App\Services\ObraCivil\ObraCivilMaterialRequestOrderService;
 use App\Services\OrdenCompraNotificationService;
 use App\Services\OrdenCompraTotalesService;
 use App\Services\Mantenimiento\MantenimientoCompraEstadoService;
+use App\Support\Impresion\FirmaUsuario;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -2194,22 +2196,36 @@ foreach ($oc->detalles as $detalle) {
         ?? $oc->usuario_registro
         ?? '';
 
-    $firmaSolicitante = \App\Support\Impresion\FirmaUsuario::ruta($oc->registradoPor);
-    if ($firmaSolicitante) {
-        [$anchoFirma, $altoFirma] = getimagesize($firmaSolicitante);
-        $escalaFirma = min(46 / $anchoFirma, 10 / $altoFirma);
-        $anchoFirmaMm = $anchoFirma * $escalaFirma;
-        $altoFirmaMm = $altoFirma * $escalaFirma;
-        try {
-            $pdf->Image($firmaSolicitante, $X0 + 5 + (50 - $anchoFirmaMm) / 2, $Y + 12 - $altoFirmaMm, $anchoFirmaMm, $altoFirmaMm, 'PNG');
-        } catch (\Exception $e) {
-            \Log::warning('No se pudo incluir la firma del creador en la orden de compra.', ['orden_compra_id' => $oc->id]);
+    $dibujarFirma = function (?User $usuario, float $x, string $campo) use ($pdf, $Y, $oc): void {
+        $ruta = FirmaUsuario::ruta($usuario);
+        $dimensiones = $ruta ? @getimagesize($ruta) : false;
+        if (!$dimensiones) {
+            return;
         }
-    }
+
+        [$ancho, $alto] = $dimensiones;
+        $escala = min(46 / $ancho, 10 / $alto);
+        $anchoMm = $ancho * $escala;
+        $altoMm = $alto * $escala;
+
+        try {
+            $pdf->Image($ruta, $x + (50 - $anchoMm) / 2, $Y + 12 - $altoMm, $anchoMm, $altoMm, 'PNG');
+        } catch (\Exception $e) {
+            \Log::warning('No se pudo incluir una firma en la orden de compra.', [
+                'orden_compra_id' => $oc->id,
+                'campo' => $campo,
+            ]);
+        }
+    };
+
+    $dibujarFirma($oc->registradoPor, $X0 + 5, 'solicita');
 
     $autorizaNombre = $oc->autorizadoPor->name
         ?? $oc->usuario_autoriza
         ?? '';
+    if (in_array($oc->estado_normalizado, ['autorizada', 'verificada'], true)) {
+        $dibujarFirma($oc->autorizadoPor, $X0 + 60, 'autoriza');
+    }
 
     $firmasImpresas = DocumentoFirmante::query()
         ->with('user:id,name')
