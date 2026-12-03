@@ -566,7 +566,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? respuestaItems.filter(item => String(item.id) === requisicionSolicitud)
                 : respuestaItems;
             requisiciones = items;
-            for (const item of items) selector.add(new Option(item.folio, item.id));
+            for (const item of items) {
+                selector.add(new Option(item.es_civil ? item.folio + ' · Insumos de Obra Civil' : item.folio, item.id));
+            }
             const idSeleccionado = requisicionSolicitud || seleccion;
             if (items.some(item => String(item.id) === idSeleccionado)) selector.value = idSeleccionado;
             selector.disabled = items.length === 0;

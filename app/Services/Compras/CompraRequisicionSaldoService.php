@@ -28,11 +28,17 @@ class CompraRequisicionSaldoService
     private function comprobar(OrdenCompra $orden, OrdenCompraDetalle $compra, ?ObraRequisicionDetalle $partida, string $unidad): void
     {
         $requisicion = $partida?->requisicion;
+        $origenCoincide = match ($partida?->item_type) {
+            ObraRequisicionDetalle::TIPO_INSUMO_CIVIL => $partida->obra_civil_insumo_id
+                && (int) $partida->obra_civil_insumo_id === (int) $compra->obra_civil_insumo_id,
+            'producto' => (int) $partida->item_id === (int) $compra->producto_id,
+            default => false,
+        };
         if ($orden->modalidad_entrega !== OrdenCompra::ENTREGA_OBRA_DIRECTA
             || ! $requisicion || (int) $requisicion->obra_id !== (int) $orden->obra_id
             || ($orden->solicitud_compra_requisicion_id
                 && (int) $orden->solicitudCompraRequisicion->obra_requisicion_id !== (int) $requisicion->id)
-            || $partida->item_type !== 'producto' || (int) $partida->item_id !== (int) $compra->producto_id
+            || !$origenCoincide
             || ! in_array($requisicion->estado, self::ESTADOS_SURTIBLES, true)
             || ! $requisicion->autorizado_por || ! $requisicion->autorizado_at
             || (int) $requisicion->autorizado_por === (int) $requisicion->solicitado_por
@@ -51,12 +57,14 @@ class CompraRequisicionSaldoService
         }
         $partida = $this->bloquear(collect([$compra->obra_requisicion_detalle_id]))->get($compra->obra_requisicion_detalle_id);
         $producto = $compra->producto()->first();
-        if (! $producto) $this->error('La requisición requiere un producto de catálogo.');
-        $base = UnidadMedidaCatalogo::normalizar($producto->unidad_base ?: $producto->unidad);
+        $esCivil = $partida?->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+        if (!$producto && !$esCivil) $this->error('La requisición requiere un producto de catálogo.');
+        $base = UnidadMedidaCatalogo::normalizar($producto ? ($producto->unidad_base ?: $producto->unidad) : $partida->unidad);
         $unidad = UnidadMedidaCatalogo::normalizar($compra->unidad) ?: $base;
+        if (!$base || !$unidad) $this->error('El producto debe tener una unidad de inventario compatible con el insumo.');
         $mismaUnidad = UnidadMedidaCatalogo::equivalente($unidad) === UnidadMedidaCatalogo::equivalente($base);
-        $factor = $mismaUnidad ? 1 : (float) $producto->cantidad_por_unidad_compra;
-        if (! $mismaUnidad && (UnidadMedidaCatalogo::equivalente($unidad) !== UnidadMedidaCatalogo::equivalente($producto->unidad_compra) || $factor <= 0)) {
+        $factor = $mismaUnidad ? 1 : (float) $producto?->cantidad_por_unidad_compra;
+        if (! $mismaUnidad && ($esCivil || UnidadMedidaCatalogo::equivalente($unidad) !== UnidadMedidaCatalogo::equivalente($producto?->unidad_compra) || $factor <= 0)) {
             $this->error('Configura la conversión de compra a la unidad base del producto.');
         }
         $this->comprobar($orden, $compra, $partida, $base);
@@ -78,12 +86,12 @@ class CompraRequisicionSaldoService
             ->get()->groupBy('obra_requisicion_detalle_id');
     }
 
-    public function saldoPendienteCompra(ObraRequisicionDetalle $partida, Producto $producto, Collection $compras): float
+    public function saldoPendienteCompra(ObraRequisicionDetalle $partida, ?Producto $producto, Collection $compras): float
     {
         $unidad = UnidadMedidaCatalogo::equivalente($partida->unidad);
         $comprometido = $compras->sum(function (OrdenCompraDetalle $detalle) use ($producto, $unidad) {
             $mismaUnidad = !$detalle->unidad || UnidadMedidaCatalogo::equivalente($detalle->unidad) === $unidad;
-            $factor = $mismaUnidad ? 1 : (float) $producto->cantidad_por_unidad_compra;
+            $factor = $mismaUnidad ? 1 : (float) $producto?->cantidad_por_unidad_compra;
 
             return max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida) * $factor;
         });

@@ -4,11 +4,15 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\ObraCivilController;
 use App\Http\Controllers\ObraRequisicionController;
+use App\Http\Controllers\OrdenCompraController;
+use App\Http\Controllers\ProductoController;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilInsumoImport;
 use App\Models\ObraRequisicion;
+use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
+use App\Services\OrdenCompraNotificationService;
 use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\Compras\CompraRecepcionDirectaService;
 use App\Services\Requisiciones\AutorizarRequisicionService;
@@ -31,6 +35,7 @@ class ObraCivilRequisicionTest extends TestCase
 
         Schema::table('obras', fn (Blueprint $table) => $table->string('tipo_obra')->nullable());
         Schema::table('productos', function (Blueprint $table) {
+            $table->timestamps();
             foreach (['descripcion', 'tipo_inventario', 'legacy_prod_id', 'stock_minimo', 'punto_reorden'] as $field) {
                 $table->string($field)->nullable();
             }
@@ -60,6 +65,7 @@ class ObraCivilRequisicionTest extends TestCase
             '2026_08_18_000001_create_obra_civil_insumos_tables.php',
             '2026_11_09_150000_create_obra_requisicion_autorizaciones.php',
             '2026_12_03_000100_link_obra_requisicion_detalles_to_civil_insumos.php',
+            '2026_12_03_000200_add_origen_to_obra_requisiciones.php',
         ] as $migration) {
             (require database_path('migrations/' . $migration))->up();
         }
@@ -97,13 +103,17 @@ class ObraCivilRequisicionTest extends TestCase
     {
         $insumo = $this->insumo('PZA');
         $obra = Obra::findOrFail(41);
-        $this->actingAs($this->buyer());
+        $buyer = $this->buyer();
+        $buyer->shouldReceive('canAny')->andReturn(true);
+        $this->actingAs($buyer);
         $response = app(ObraRequisicionController::class)->store($this->request($insumo), $obra);
         $requisicion = ObraRequisicion::query()->sole();
         $this->assertSame(route('obras.requisiciones.show', [$obra, $requisicion]), $response->getTargetUrl());
         $partida = $requisicion->detalles()->sole();
+        $this->assertTrue($requisicion->esDeInsumosCiviles());
+        $this->assertSame(ObraRequisicionDetalle::TIPO_INSUMO_CIVIL, $partida->item_type);
         $this->assertSame($insumo->id, $partida->obra_civil_insumo_id);
-        $this->assertSame(1, $partida->item_id);
+        $this->assertSame($insumo->id, $partida->item_id);
         $this->assertSame('Material civil', $partida->descripcion);
 
         $revisor = $this->buyer();
@@ -112,25 +122,46 @@ class ObraCivilRequisicionTest extends TestCase
         $compras = app(CompraDesdeRequisicionService::class);
         $this->assertSame(2.0, $compras->solicitudesPendientes()->sole()['materiales']->sole()['cantidad']);
 
-        DB::table('producto_proveedor')->insert([
-            'producto_id' => 1, 'proveedor_id' => 1, 'moneda' => 'MXN', 'activo' => true, 'precio_lista' => 50,
-        ]);
         $orden = OrdenCompra::findOrFail(1);
+        $orden->estado = 'BORRADOR';
+        $orden->save();
         DB::transaction(fn () => $compras->cargar($orden, $compras->bloquear(41, $requisicion->id)));
         $detalle = $orden->detalles()->where('obra_requisicion_detalle_id', $partida->id)->sole();
         $this->assertSame($insumo->id, $detalle->obra_civil_insumo_id);
-        $this->assertSame(1, $detalle->producto_id);
+        $this->assertNull($detalle->producto_id);
         $this->assertSame('C-001', $detalle->obra_civil_insumo_snapshot['codigo']);
         $this->assertSame($requisicion->solicitudCompra->id, $orden->fresh()->solicitud_compra_requisicion_id);
         $this->assertTrue($compras->solicitudesPendientes()->isEmpty());
 
+        $ordenes = app(OrdenCompraController::class);
+        $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, app(OrdenCompraNotificationService::class));
+        $this->assertSame('BORRADOR', $orden->fresh()->estado);
+        $this->assertStringContainsString('Vincula un producto activo', session('error'));
+
+        DB::table('productos')->insert(['id' => 2, 'nombre' => 'Producto incompatible', 'sku' => 'GL-2', 'unidad' => 'KG', 'activo' => true]);
+        try {
+            $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => 2]), $orden, $detalle->id);
+            $this->fail('Debe rechazar un producto de unidad incompatible.');
+        } catch (ValidationException $exception) {
+            $this->assertNotEmpty($exception->errors());
+        }
+        $this->assertNull($detalle->fresh()->producto_id);
+
+        $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => 1]), $orden, $detalle->id);
+        $this->assertSame(1, $detalle->fresh()->producto_id);
+        $registro = Request::create('/', 'POST', ['nombre' => 'Material civil de inventario', 'unidad' => 'PZA', 'sku' => 'GL-CIVIL'], [], [], ['HTTP_ACCEPT' => 'application/json']);
+        $productoNuevo = app(ProductoController::class)->store($registro)->getData(true)['producto']['id'];
+        $ordenes->vincularProductoInsumo(Request::create('/', 'PATCH', ['producto_id' => $productoNuevo]), $orden, $detalle->id);
+        $this->assertSame($productoNuevo, $detalle->fresh()->producto_id);
+        DB::table('orden_compra_detalles')->where('id', $detalle->id)->update(['precio_unitario' => 50, 'importe' => 100]);
+        DB::table('ordenes_compra')->where('id', $orden->id)->update(['estado' => 'AUTORIZADA']);
         $recibo = $this->receiptInput(2);
         $recibo['partidas'][0]['orden_compra_detalle_id'] = $detalle->id;
         app(CompraRecepcionDirectaService::class)->confirmar($orden, $recibo, $this->buyer());
         $this->assertSame('2.000', $partida->fresh()->cantidad_surtida);
     }
 
-    public function test_units_must_be_compatible_and_insumos_alone_enable_detail(): void
+    public function test_a_civil_requisition_accepts_materials_without_a_catalog_product_and_rejects_other_works(): void
     {
         $insumo = $this->insumo('M3');
         $this->actingAs($this->buyer());
@@ -138,13 +169,16 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame(0, $indice->civil_catalog_imports_count);
         $this->assertTrue($indice->tiene_insumos_activos);
 
-        try {
-            app(ObraRequisicionController::class)->store($this->request($insumo), Obra::findOrFail(41));
-            $this->fail('Las unidades incompatibles se deben rechazar.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('partidas', $exception->errors());
-        }
+        DB::table('obras')->insert(['id' => 42, 'nombre' => 'Otra obra', 'estatus_nuevo' => 2, 'tipo_obra' => 'OBRA_CIVIL']);
+        $controller = app(ObraRequisicionController::class);
+        $controller->store($this->request($insumo), Obra::findOrFail(42));
         $this->assertDatabaseCount('obra_requisiciones', 0);
+
+        DB::table('inventario_stock')->delete();
+        $catalogo = $controller->catalogo(Request::create('/', 'GET', ['tipo_id' => 1, 'desde_insumos' => 1]), Obra::findOrFail(41));
+        $this->assertSame([$insumo->id], array_column($catalogo->getData(true)['items'], 'id'));
+        $controller->store($this->request($insumo), Obra::findOrFail(41));
+        $this->assertSame('M3', ObraRequisicion::query()->sole()->detalles()->sole()->unidad);
     }
 
     private function request(ObraCivilInsumo $insumo): Request
@@ -152,7 +186,7 @@ class ObraCivilRequisicionTest extends TestCase
         return Request::create('/obras/41/requisiciones', 'POST', [
             'tipo_requisicion_id' => 1,
             'desde_insumos' => 1,
-            'partidas' => [['item_id' => 1, 'obra_civil_insumo_id' => $insumo->id, 'cantidad_solicitada' => 3]],
+            'partidas' => [['item_id' => $insumo->id, 'cantidad_solicitada' => 3]],
         ]);
     }
 

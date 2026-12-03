@@ -30,7 +30,8 @@
     $catalogoItems = $catalogoItems ?? collect();
     $maquinas = $maquinas ?? collect();
     $vehiculos = $vehiculos ?? collect();
-    $tipoItem = $requisicion->tipo?->item_type;
+    $esInsumoCivil = $requisicion->esDeInsumosCiviles();
+    $tipoItem = $esInsumoCivil ? 'insumo_civil' : $requisicion->tipo?->item_type;
     $mostrarAutorizacion = $modo === 'show';
     $estadosAutorizables = ['pendiente_revision', 'autorizada', 'en_surtido', 'surtida_parcial', 'surtida'];
     $estadosNoAutorizables = ['cancelada', 'rechazada'];
@@ -46,12 +47,12 @@
         + (int) $mostrarAutorizacion + (int) $puedeAutorizar;
     $esMaquina = $tipoItem === 'maquina';
     $esProducto = $tipoItem === 'producto';
-    $agregarLabel = $esMaquina ? 'Agregar maquina' : ($esProducto ? 'Agregar material' : 'Agregar empleado');
+    $agregarLabel = $esMaquina ? 'Agregar maquina' : ($esProducto || $esInsumoCivil ? 'Agregar material' : 'Agregar empleado');
     $buscarPlaceholder = $esMaquina
         ? 'Buscar por maquina, numero economico, tipo u obra'
-        : ($esProducto ? 'Buscar por producto, SKU o unidad' : 'Buscar por nombre, puesto u obra');
-    $columnaPrincipalLabel = $esMaquina ? 'Maquina' : ($esProducto ? 'Producto' : 'Nombre');
-    $columnaSecundariaLabel = $esMaquina ? 'Num. eco / tipo' : ($esProducto ? 'SKU / unidad' : 'Puesto');
+        : ($esInsumoCivil ? 'Buscar por insumo, código o unidad' : ($esProducto ? 'Buscar por producto, SKU o unidad' : 'Buscar por nombre, puesto u obra'));
+    $columnaPrincipalLabel = $esMaquina ? 'Maquina' : ($esInsumoCivil ? 'Insumo' : ($esProducto ? 'Producto' : 'Nombre'));
+    $columnaSecundariaLabel = $esMaquina ? 'Num. eco / tipo' : ($esInsumoCivil ? 'Código / unidad' : ($esProducto ? 'SKU / unidad' : 'Puesto'));
     $columnaDisponibilidadLabel = $esProducto ? 'Existencia' : 'Disponibilidad';
     $equiposVehiculos = $vehiculos->map(fn ($vehiculo) => [
         'id' => $vehiculo->id,
@@ -127,7 +128,7 @@
         <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tipo</p>
-                <p class="mt-2 text-sm font-semibold text-slate-800">{{ $requisicion->tipo?->nombre ?? '-' }}</p>
+                <p class="mt-2 text-sm font-semibold text-slate-800">{{ $esInsumoCivil ? 'Insumos de Obra Civil' : ($requisicion->tipo?->nombre ?? '-') }}</p>
                 <p class="text-xs text-slate-500">Catalogo {{ $requisicion->numero_catalogo }}</p>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

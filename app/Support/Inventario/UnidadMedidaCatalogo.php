@@ -11,6 +11,8 @@ class UnidadMedidaCatalogo
         return [
             'PZA' => 'Pieza',
             'KG' => 'Kilogramo',
+            'TON' => 'Tonelada',
+            'PT' => 'Pie tabla',
             'LT' => 'Litro',
             'LTS' => 'Litros',
             'LTS.' => 'Litros',
@@ -39,7 +41,7 @@ class UnidadMedidaCatalogo
     public static function base(): array
     {
         return collect(self::opciones())
-            ->only(['PZA', 'KG', 'LT', 'ML', 'M2', 'M3', 'PAR', 'JGO', 'KIT', 'SERVICIO', 'HORA', 'VIAJE'])
+            ->only(['PZA', 'KG', 'TON', 'PT', 'LT', 'ML', 'M2', 'M3', 'PAR', 'JGO', 'KIT', 'SERVICIO', 'HORA', 'VIAJE'])
             ->all();
     }
 
@@ -68,7 +70,11 @@ class UnidadMedidaCatalogo
     public static function equivalente(?string $unidad): ?string
     {
         $unidad = self::normalizar($unidad);
-        return in_array($unidad, ['LT', 'LTS', 'LTS.'], true) ? 'LT' : $unidad;
+        return match ($unidad) {
+            'LTS', 'LTS.' => 'LT',
+            'M' => 'ML',
+            default => $unidad,
+        };
     }
 
     public static function textoLegacy(?string $unidadCompra, mixed $cantidadPorUnidad, ?string $unidadBase): ?string

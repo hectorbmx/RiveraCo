@@ -41,7 +41,7 @@
         <div class="border-b border-slate-200 pb-4">
             <h2 class="text-lg font-semibold text-slate-800">Captura de requisicion</h2>
             <p class="mt-1 text-sm text-slate-500">
-                {{ $desdeInsumos ? 'Selecciona los productos de inventario y vincula cada partida con su insumo de obra.' : 'Selecciona el tipo de requisicion para cargar el catalogo correspondiente.' }}
+                {{ $desdeInsumos ? 'Selecciona los materiales de la lista de insumos cargada para esta obra y captura sus cantidades.' : 'Selecciona el tipo de requisicion para cargar el catalogo correspondiente.' }}
             </p>
         </div>
 
@@ -73,7 +73,7 @@
                     <option value="">Selecciona una partida</option>
                     @foreach($tiposRequisicion as $tipo)
                         <option value="{{ $tipo->id }}" @selected(old('tipo_requisicion_id', $desdeInsumos && $tiposRequisicion->count() === 1 ? $tipo->id : null) == $tipo->id)>
-                            {{ $tipo->numero_catalogo }} - {{ $tipo->nombre }}
+                            {{ $tipo->numero_catalogo }} - {{ $desdeInsumos ? 'Insumos de Obra Civil' : $tipo->nombre }}
                         </option>
                     @endforeach
                 </select>
@@ -208,7 +208,6 @@
 
         const catalogoUrl = form.dataset.catalogoUrl;
         const desdeInsumos = @js($desdeInsumos);
-        const insumosCiviles = @js($insumosCiviles);
         let activeRequest = 0;
         let currentTipo = null;
         let catalogoItems = [];
@@ -288,7 +287,6 @@
 
                 return `
                     <input type="hidden" name="partidas[${index}][item_id]" value="${escapeHtml(item.id)}">
-                    ${desdeInsumos ? `<input type="hidden" name="partidas[${index}][obra_civil_insumo_id]" value="${escapeHtml(item.obra_civil_insumo_id || '')}">` : ''}
                     <input type="hidden" name="partidas[${index}][cantidad_solicitada]" value="${escapeHtml(quantity)}">
                     <input type="hidden" name="partidas[${index}][equipo_tipo]" value="${escapeHtml(item.equipo_tipo || '')}">
                     <input type="hidden" name="partidas[${index}][vehiculo_id]" value="${escapeHtml(item.vehiculo_id || '')}">
@@ -323,10 +321,6 @@
                 const id = String(lineId);
                 const subtitle = item.subtitle || 'Sin SKU / unidad';
                 const unidad = item.unidad || 'unidad';
-                const insumoOptions = desdeInsumos ? insumosCiviles
-                    .filter(insumo => insumo.unidad_equivalente && insumo.unidad_equivalente === item.unidad_equivalente)
-                    .map(insumo => `<option value="${escapeHtml(insumo.id)}" ${String(item.obra_civil_insumo_id || '') === String(insumo.id) ? 'selected' : ''}>${escapeHtml(insumo.codigo)} · ${escapeHtml(insumo.concepto)} · ${escapeHtml(insumo.unidad)}</option>`)
-                    .join('') : '';
                 const stock = item.badge || (
                     item.stock_disponible !== null && item.stock_disponible !== undefined
                         ? `Disponible: ${Number(item.stock_disponible).toLocaleString('es-MX', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`
@@ -360,22 +354,13 @@
                         <td class="px-4 py-3">
                             <div class="font-semibold text-slate-800">${escapeHtml(item.label || id)}</div>
                         </td>
-                        ${desdeInsumos ? `
-                            <td class="px-4 py-3">
-                                <select required aria-label="Insumo de obra para ${escapeHtml(item.label || id)}" data-cart-insumo-id="${escapeHtml(id)}"
-                                        class="w-full min-w-56 rounded-xl border-slate-300 text-sm">
-                                    <option value="">${insumoOptions ? 'Selecciona un insumo' : 'Sin insumos de unidad compatible'}</option>
-                                    ${insumoOptions}
-                                </select>
-                            </td>
-                        ` : ''}
                         <td class="px-4 py-3 text-slate-600">
                             <span class="block">${escapeHtml(subtitle)}</span>
                             <span class="text-xs text-slate-400">${escapeHtml(unidad)}</span>
                         </td>
-                        <td class="px-4 py-3">
+                        ${desdeInsumos ? '' : `<td class="px-4 py-3">
                             <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${badgeClass(item.badge_key)}">${escapeHtml(stock)}</span>
-                        </td>
+                        </td>`}
                         <td class="px-4 py-3">
                             <input type="number"
                                    min="0.001"
@@ -384,7 +369,7 @@
                                    data-cart-quantity-id="${escapeHtml(id)}"
                                    class="w-28 rounded-xl border-slate-300 text-sm shadow-sm focus:border-[#0B265A] focus:ring-[#0B265A]">
                         </td>
-                        <td class="px-4 py-3 align-top">${equipoDestino}</td>
+                        ${desdeInsumos ? '' : `<td class="px-4 py-3 align-top">${equipoDestino}</td>`}
                         <td class="px-4 py-3 text-right">
                             ${currentTipo?.item_type === 'producto' ? `<button type="button" data-duplicate-item-id="${escapeHtml(id)}" class="mr-2 inline-flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-[#0B265A] transition hover:bg-blue-100" title="Duplicar partida">Duplicar</button>` : ''}
                             <button type="button"
@@ -402,12 +387,11 @@
                     <table class="min-w-full text-sm">
                         <thead class="bg-[#0B265A] text-left text-xs font-semibold uppercase tracking-wide text-white">
                             <tr>
-                                <th class="px-4 py-3">Producto</th>
-                                ${desdeInsumos ? '<th class="px-4 py-3">Insumo de obra</th>' : ''}
-                                <th class="px-4 py-3">SKU / unidad</th>
-                                <th class="px-4 py-3">Existencia</th>
+                                <th class="px-4 py-3">${desdeInsumos ? 'Insumo de obra' : 'Producto'}</th>
+                                <th class="px-4 py-3">${desdeInsumos ? 'Código / unidad' : 'SKU / unidad'}</th>
+                                ${desdeInsumos ? '' : '<th class="px-4 py-3">Existencia</th>'}
                                 <th class="px-4 py-3">Cantidad</th>
-                                <th class="px-4 py-3">Equipo destino</th>
+                                ${desdeInsumos ? '' : '<th class="px-4 py-3">Equipo destino</th>'}
                                 <th class="px-4 py-3 text-right">Accion</th>
                             </tr>
                         </thead>
@@ -415,13 +399,6 @@
                     </table>
                 </div>
             `;
-
-            selectedItemsCartBody.querySelectorAll('[data-cart-insumo-id]').forEach(function (select) {
-                select.addEventListener('change', function () {
-                    selectedItems.get(select.dataset.cartInsumoId).obra_civil_insumo_id = select.value;
-                    syncSelectedInputs();
-                });
-            });
 
             selectedItemsCartBody.querySelectorAll('[data-duplicate-item-id]').forEach(function (button) {
                 button.addEventListener('click', function () {
@@ -545,10 +522,11 @@
                 : `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
 
             const isMaquina = itemType === 'maquina';
-            const headerMain = isMaquina ? 'Maquina' : (isProducto ? 'Producto' : 'Nombre');
-            const headerSecondary = isMaquina ? 'Num. eco / tipo' : (isProducto ? 'SKU / unidad' : 'Puesto');
+            const headerMain = desdeInsumos ? 'Insumo de obra' : (isMaquina ? 'Maquina' : (isProducto ? 'Producto' : 'Nombre'));
+            const headerSecondary = desdeInsumos ? 'Código / unidad' : (isMaquina ? 'Num. eco / tipo' : (isProducto ? 'SKU / unidad' : 'Puesto'));
             const headerAvailability = isProducto ? 'Existencia' : 'Disponibilidad';
-            const gridStyle = 'display: grid; grid-template-columns: 32px minmax(0, 1.15fr) minmax(190px, 0.9fr) minmax(210px, 0.95fr); align-items: center; column-gap: 12px;';
+            const gridColumns = desdeInsumos ? '32px minmax(0, 1.5fr) minmax(120px, 1fr)' : '32px minmax(0, 1.15fr) minmax(190px, 0.9fr) minmax(210px, 0.95fr)';
+            const gridStyle = `display: grid; grid-template-columns: ${gridColumns}; align-items: center; column-gap: 12px;`;
 
             const rows = items.map(function (item) {
                 const secondary = item.subtitle || (isMaquina ? 'Sin tipo' : (isProducto ? 'Sin SKU / unidad' : 'Sin puesto'));
@@ -571,7 +549,6 @@
                                    data-item-badge="${escapeHtml(badgeText)}"
                                    data-item-badge-key="${escapeHtml(item.badge_key)}"
                                    data-item-unidad="${escapeHtml(item.unidad || '')}"
-                                   data-item-unidad-equivalente="${escapeHtml(item.unidad_equivalente || '')}"
                                    data-stock-disponible="${escapeHtml(item.stock_disponible ?? '')}"
                                    ${Array.from(selectedItems.values()).some(selectedItem => String(selectedItem.id) === String(item.id)) ? 'checked' : ''}
                                    class="catalogo-item-checkbox rounded border-slate-300 text-[#0B265A] focus:ring-[#0B265A]">
@@ -583,12 +560,12 @@
                             <span class="block">${escapeHtml(secondary)}</span>
                             ${estadoBadge}
                         </span>
-                        <span class="min-w-0 text-right">
+                        ${desdeInsumos ? '' : `<span class="min-w-0 text-right">
                             <span class="inline-flex max-w-full flex-col rounded-full px-2.5 py-1 text-xs font-semibold leading-tight ring-1 ${badgeClass(item.badge_key)}">
                                 <span class="truncate">${escapeHtml(badgeText)}</span>
                                 ${obraClave}
                             </span>
-                        </span>
+                        </span>`}
                     </label>
                 `;
             }).join('');
@@ -598,7 +575,7 @@
                     <span></span>
                     <span>${headerMain}</span>
                     <span>${headerSecondary}</span>
-                    <span class="text-right">${headerAvailability}</span>
+                    ${desdeInsumos ? '' : `<span class="text-right">${headerAvailability}</span>`}
                 </div>
                 ${rows}
             `;
@@ -616,8 +593,6 @@
                             badge: checkbox.dataset.itemBadge || '',
                             badge_key: checkbox.dataset.itemBadgeKey || '',
                             unidad: checkbox.dataset.itemUnidad || '',
-                            unidad_equivalente: checkbox.dataset.itemUnidadEquivalente || '',
-                            obra_civil_insumo_id: current?.obra_civil_insumo_id || '',
                             stock_disponible: checkbox.dataset.stockDisponible || '',
                             quantity: current?.quantity || 1,
                             equipo_tipo: current?.equipo_tipo || '',
@@ -652,7 +627,7 @@
             const items = catalogoItems.filter(function (item) {
                 const text = [item.label, item.subtitle, item.estado_label, item.ubicacion,
                     item.asignacion?.obra_nombre, item.asignacion?.obra_clave].join(' ');
-                return (isProducto || !query || normalizeSearch(text).includes(query))
+                return (desdeInsumos || isProducto || !query || normalizeSearch(text).includes(query))
                     && (!estadoValue || String(item.estado || 'sin_estado') === estadoValue)
                     && (!disponibilidad || item.badge_key === disponibilidad);
             });
@@ -683,6 +658,7 @@
             try {
                 const url = new URL(catalogoUrl, window.location.origin);
                 url.searchParams.set('tipo_id', tipoId);
+                if (desdeInsumos) url.searchParams.set('desde_insumos', '1');
                 if (query) {
                     url.searchParams.set('q', query);
                 }
@@ -714,7 +690,7 @@
 
                 if (buscadorWrap) {
                     buscadorWrap.classList.toggle('hidden', !tipo.requiere_catalogo);
-                    buscador.placeholder = isProducto ? 'Buscar producto, SKU o unidad'
+                    buscador.placeholder = desdeInsumos ? 'Buscar insumo, código o unidad' : isProducto ? 'Buscar producto, SKU o unidad'
                         : (tipo.item_type === 'maquina' ? 'Buscar máquina, código o tipo' : 'Buscar nombre, puesto u obra');
                 }
                 filtrosWrap.classList.toggle('hidden', !['maquina', 'empleado'].includes(tipo.item_type));
@@ -763,7 +739,7 @@
         if (buscador) {
             buscador.addEventListener('input', function () {
                 if (!currentTipo) return;
-                if (currentTipo.item_type !== 'producto') {
+                if (!desdeInsumos && currentTipo.item_type !== 'producto') {
                     applyCatalogoFilters();
                     return;
                 }

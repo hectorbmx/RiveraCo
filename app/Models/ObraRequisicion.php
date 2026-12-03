@@ -9,6 +9,8 @@ class ObraRequisicion extends Model
 {
     use HasFactory;
 
+    public const ORIGEN_INSUMOS_CIVILES = 'insumos_obra_civil';
+
     public const ESTADO_PENDIENTE_REVISION = 'pendiente_revision';
     public const ESTADO_AUTORIZADA = 'autorizada';
     public const ESTADO_RECHAZADA = 'rechazada';
@@ -22,6 +24,7 @@ class ObraRequisicion extends Model
 
     protected $fillable = [
         'obra_id',
+        'origen',
         'planeacion_gasto_id',
         'empresa_requisicion_tipo_id',
         'obra_requisicion_folio_id',
@@ -62,6 +65,11 @@ class ObraRequisicion extends Model
     public function obra()
     {
         return $this->belongsTo(Obra::class);
+    }
+
+    public function esDeInsumosCiviles(): bool
+    {
+        return $this->origen === self::ORIGEN_INSUMOS_CIVILES;
     }
 
     public function partidaPresupuestal()

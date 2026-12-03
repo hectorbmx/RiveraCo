@@ -9,6 +9,9 @@ class ObraRequisicionDetalle extends Model
 {
     use HasFactory;
 
+    public const TIPO_INSUMO_CIVIL = 'insumo_civil';
+    public const TIPOS_COMPRABLES = ['producto', self::TIPO_INSUMO_CIVIL];
+
     protected $table = 'obra_requisicion_detalles';
 
     protected $fillable = [

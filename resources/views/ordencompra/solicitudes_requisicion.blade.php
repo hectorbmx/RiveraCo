@@ -33,6 +33,7 @@
                             <td class="whitespace-nowrap px-4 py-3 align-top">
                                 <div class="font-semibold text-slate-900">{{ $solicitud->folio }}</div>
                                 <div class="text-slate-600">Requisición {{ $requisicion->folio }}</div>
+                                <div class="text-xs text-slate-500">{{ $requisicion->esDeInsumosCiviles() ? 'Insumos de Obra Civil' : 'Regular' }}</div>
                             </td>
                             <td class="px-4 py-3 align-top text-slate-700">
                                 {{ $requisicion->obra->nombre }}

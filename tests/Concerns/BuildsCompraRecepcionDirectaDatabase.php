@@ -36,7 +36,7 @@ trait BuildsCompraRecepcionDirectaDatabase
             $t->string('moneda')->default('MXN'); $t->decimal('tipo_cambio', 18, 8)->default(1); $t->timestamps();
         });
         Schema::create('orden_compra_detalles', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('orden_compra_id'); $t->unsignedBigInteger('producto_id');
+            $t->id(); $t->unsignedBigInteger('orden_compra_id'); $t->unsignedBigInteger('producto_id')->nullable();
             $t->unsignedBigInteger('huentitan_salida_detalle_id')->nullable();
             $t->string('descripcion'); $t->string('unidad'); $t->decimal('cantidad', 15, 3);
             $t->decimal('cantidad_recibida', 15, 3)->default(0); $t->string('estado_recepcion')->default('pendiente');

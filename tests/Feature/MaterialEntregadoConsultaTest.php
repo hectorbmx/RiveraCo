@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\OrdenCompra;
+use App\Models\ObraRequisicionDetalle;
 use App\Services\Compras\CompraRecepcionDirectaReversionService;
 use App\Services\Compras\CompraRecepcionDirectaService;
 use App\Services\Obras\MaterialEntregadoConsultaService;
@@ -26,6 +27,8 @@ class MaterialEntregadoConsultaTest extends TestCase
             $t->id(); $t->unsignedBigInteger('huentitan_salida_id'); $t->unsignedBigInteger('producto_id')->nullable(); $t->string('descripcion');
             $t->string('unidad'); $t->decimal('cantidad_salida', 15, 3); $t->decimal('costo_unitario', 15, 4)->nullable(); $t->decimal('importe', 15, 2)->nullable();
         });
+        Schema::table('obra_requisicion_detalles', fn (Blueprint $t) => $t->unsignedBigInteger('obra_civil_insumo_id')->nullable());
+        Schema::table('orden_compra_detalles', fn (Blueprint $t) => $t->unsignedBigInteger('obra_civil_insumo_id')->nullable());
     }
 
     public function test_returns_applied_deliveries_from_three_sources_without_counting_documentary_entry(): void
@@ -85,5 +88,20 @@ class MaterialEntregadoConsultaTest extends TestCase
         $this->assertCount(2, $items['salida_huentitan']->ordenes_compra);
         $this->assertSame(3.0, (float) $items['salida_huentitan']->cantidad);
         $this->assertEquals(1030.0, $items->sum('importe_mxn'));
+    }
+
+    public function test_direct_delivery_matches_civil_insumo_even_when_the_inventory_product_has_another_id(): void
+    {
+        DB::table('obra_requisiciones')->insert(['id' => 1, 'obra_id' => 41, 'folio' => 'REQ-CIVIL', 'estado' => 'autorizada', 'solicitado_por' => 1, 'autorizado_por' => 2, 'autorizado_at' => now()]);
+        DB::table('obra_requisicion_detalles')->insert([
+            'id' => 1, 'obra_requisicion_id' => 1, 'item_type' => ObraRequisicionDetalle::TIPO_INSUMO_CIVIL,
+            'item_id' => 55, 'obra_civil_insumo_id' => 55, 'unidad' => 'PZA', 'cantidad_autorizada' => 4,
+        ]);
+        DB::table('orden_compra_detalles')->where('id', 1)->update(['obra_requisicion_detalle_id' => 1, 'obra_civil_insumo_id' => 55]);
+        app(CompraRecepcionDirectaService::class)->confirmar(OrdenCompra::findOrFail(1), $this->receiptInput(4), $this->buyer());
+
+        $entrega = app(MaterialEntregadoConsultaService::class)->porObra(41)->sole();
+        $this->assertSame('REQ-CIVIL', $entrega->requisiciones[0]['folio']);
+        $this->assertSame(4.0, (float) $entrega->cantidad);
     }
 }

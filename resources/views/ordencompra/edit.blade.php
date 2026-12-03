@@ -178,6 +178,9 @@
     const inputDetalleLegacyId   = document.getElementById('detalle_legacy_prod_id');
     const inputDetalleDesc       = document.getElementById('detalle_descripcion');
     const inputDetalleUnidad     = document.getElementById('detalle_unidad');
+    let urlVinculoInsumo = '';
+    let unidadVinculoInsumo = '';
+    let productoRegistrado = null;
 
     function openModal() {
         errorBox.classList.add('hidden');
@@ -196,7 +199,55 @@
         modal.classList.add('hidden');
     }
 
-    btnOpen?.addEventListener('click', openModal);
+    btnOpen?.addEventListener('click', function () {
+        urlVinculoInsumo = '';
+        unidadVinculoInsumo = '';
+        productoRegistrado = null;
+        openModal();
+    });
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-registrar-producto-insumo]');
+        if (!button) return;
+        urlVinculoInsumo = button.form.action;
+        unidadVinculoInsumo = button.dataset.unidad;
+        productoRegistrado = null;
+        form.reset();
+        document.getElementById('mp_nombre').value = button.dataset.nombre.slice(0, 255);
+        document.getElementById('mp_unidad').value = button.dataset.unidad;
+        openModal();
+    });
+    document.addEventListener('click', async function (event) {
+        const button = event.target.closest('[data-consultar-productos]');
+        if (!button) return;
+
+        const searchForm = button.form;
+        const query = searchForm.querySelector('input[type="search"]').value.trim();
+        const status = searchForm.querySelector('[role="status"]');
+        const select = searchForm.elements.producto_id;
+        select.replaceChildren(new Option('Selecciona un producto', ''));
+        if (query.length < 2) {
+            status.textContent = 'Escribe al menos dos caracteres.';
+            return;
+        }
+
+        button.disabled = true;
+        status.textContent = 'Buscando…';
+        try {
+            const url = new URL(searchForm.dataset.buscarProductoInsumo, window.location.origin);
+            url.searchParams.set('q', query);
+            const response = await fetch(url, { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error();
+            const products = await response.json();
+            for (const product of products) {
+                select.add(new Option([product.nombre, product.sku, product.unidad].filter(Boolean).join(' · '), product.id));
+            }
+            status.textContent = products.length ? '' : 'No se encontraron productos activos.';
+        } catch {
+            status.textContent = 'No se pudieron buscar los productos.';
+        } finally {
+            button.disabled = false;
+        }
+    });
     btnClose?.addEventListener('click', closeModal);
     btnCancel?.addEventListener('click', closeModal);
     backdrop?.addEventListener('click', closeModal);
@@ -212,37 +263,57 @@
         window.mostrarCargaOc?.('Creando producto...');
 
         try {
-            const payload = {
-                nombre: document.getElementById('mp_nombre').value.trim(),
-                sku: document.getElementById('mp_sku').value.trim(),
-                unidad: document.getElementById('mp_unidad').value.trim(),
-                tipo: 'PRODUCTO',
-                activo: 1,
-                descripcion: document.getElementById('mp_descripcion').value.trim(),
-            };
-
-            const res = await fetch("{{ route('productos.store') }}", {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrf,
-                },
-                body: JSON.stringify(payload)
-            });
-
-            const data = await res.json();
-
-            if (!res.ok || !data.ok) {
-                let msg = 'No se pudo crear el producto.';
-                if (data?.message) msg = data.message;
-                if (data?.errors) {
-                    msg = Object.values(data.errors).flat().join(' ');
+            if (!productoRegistrado) {
+                const payload = {
+                    nombre: document.getElementById('mp_nombre').value.trim(),
+                    sku: document.getElementById('mp_sku').value.trim(),
+                    unidad: document.getElementById('mp_unidad').value.trim(),
+                    tipo: 'PRODUCTO',
+                    activo: 1,
+                    descripcion: document.getElementById('mp_descripcion').value.trim(),
+                };
+                if (urlVinculoInsumo && (!payload.unidad || payload.unidad !== unidadVinculoInsumo)) {
+                    throw new Error(`Selecciona la unidad ${unidadVinculoInsumo} para registrar el producto de este insumo.`);
                 }
-                throw new Error(msg);
+
+                const res = await fetch("{{ route('productos.store') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+
+                if (!res.ok || !data.ok) {
+                    const message = data.errors ? Object.values(data.errors).flat().join(' ') : data.message;
+                    throw new Error(message || 'No se pudo crear el producto.');
+                }
+
+                productoRegistrado = data.producto;
             }
 
-            const p = data.producto;
+            const p = productoRegistrado;
+            if (urlVinculoInsumo) {
+                const vinculo = await fetch(urlVinculoInsumo, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify({ producto_id: p.id }),
+                });
+                const resultado = await vinculo.json();
+                if (!vinculo.ok) {
+                    throw new Error(resultado.errors ? Object.values(resultado.errors).flat().join(' ') : resultado.message);
+                }
+                window.location.reload();
+                return;
+            }
 
             // ✅ autollenar el detalle
             if (inputDetalleProductoId) inputDetalleProductoId.value = p.id;
@@ -608,6 +679,34 @@
                         · {{ $d->producto->descripcion }}
                     @endif
                 </div>
+            @endif
+
+            @if(!$bloqueado && $d->requisicionDetalle?->item_type === \App\Models\ObraRequisicionDetalle::TIPO_INSUMO_CIVIL)
+                <details class="mt-2 text-left text-xs">
+                    <summary class="cursor-pointer font-semibold text-[#0B265A]">
+                        {{ $d->producto_id ? 'Cambiar producto vinculado' : 'Vincular producto de inventario' }}
+                    </summary>
+                    <form method="POST" action="{{ route('ordenes_compra.detalles.vincular_producto_insumo', [$oc, $d]) }}"
+                          data-buscar-producto-insumo="{{ route('productos.buscar') }}"
+                          class="mt-2 space-y-2 rounded-lg border border-slate-200 p-2">
+                        @csrf
+                        @method('PATCH')
+                        <div class="flex flex-wrap gap-2">
+                            <input type="search" aria-label="Nombre o SKU del producto" placeholder="Nombre o SKU" maxlength="100"
+                                   class="max-w-full rounded-lg border-slate-300 text-xs">
+                            <button type="button" data-consultar-productos class="rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700">Buscar</button>
+                        </div>
+                        <select name="producto_id" required aria-label="Producto encontrado" class="w-full rounded-lg border-slate-300 text-xs">
+                            <option value="">Selecciona un producto</option>
+                        </select>
+                        <p role="status" class="text-slate-500"></p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="rounded-lg bg-[#0B265A] px-2 py-1 font-semibold text-white">Vincular</button>
+                            <button type="button" data-registrar-producto-insumo data-nombre="{{ $d->descripcion }}" data-unidad="{{ $d->unidad }}"
+                                    class="rounded-lg border border-slate-300 px-2 py-1 font-semibold text-slate-700">Registrar producto</button>
+                        </div>
+                    </form>
+                </details>
             @endif
 
             @if($d->notas)

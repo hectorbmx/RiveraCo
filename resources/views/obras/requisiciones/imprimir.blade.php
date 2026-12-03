@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     @php
         $esPersonal = $requisicion->tipo?->item_type === 'empleado';
-        $tituloRequisicion = match ($requisicion->tipo?->item_type) {
+        $tituloRequisicion = match ($requisicion->esDeInsumosCiviles() ? 'insumo_civil' : $requisicion->tipo?->item_type) {
+            'insumo_civil' => 'Requisición de insumos de Obra Civil',
             'producto' => 'Requisición de material',
             'maquina' => 'Requisición de maquinaria',
             'empleado' => 'Requisición de personal',
@@ -102,7 +103,7 @@
         </tr>
         <tr>
             <td class="label">Tipo</td>
-            <td>{{ $requisicion->tipo?->nombre ?? '-' }} <span class="muted">(Catálogo {{ $requisicion->numero_catalogo ?? '-' }})</span></td>
+            <td>{{ $requisicion->esDeInsumosCiviles() ? 'Insumos de Obra Civil' : ($requisicion->tipo?->nombre ?? '-') }} <span class="muted">(Catálogo {{ $requisicion->numero_catalogo ?? '-' }})</span></td>
             <td class="label">Solicita</td>
             <td>{{ $requisicion->solicitadoPor?->name ?? '-' }}</td>
         </tr>

@@ -4,6 +4,7 @@ namespace App\Services\Compras;
 
 use App\Models\Obra;
 use App\Models\ObraRequisicion;
+use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
 use App\Models\Producto;
 use App\Services\OrdenCompraTotalesService;
@@ -22,7 +23,7 @@ class CompraDesdeRequisicionService
     public function opciones(Obra $obra): Collection
     {
         return $this->autorizadas()->where('obra_id', $obra->id)
-            ->with(['tipo', 'partidaPresupuestal', 'detalles' => fn ($q) => $q->where('item_type', 'producto')->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida')])
+            ->with(['tipo', 'partidaPresupuestal', 'detalles' => fn ($q) => $q->whereIn('item_type', ObraRequisicionDetalle::TIPOS_COMPRABLES)->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida')])
             ->orderByDesc('id')->get()
             ->map(function (ObraRequisicion $requisicion) {
                 $partida = $requisicion->partidaPresupuestal;
@@ -35,6 +36,7 @@ class CompraDesdeRequisicionService
                 return [
                     'id' => $requisicion->id,
                     'folio' => $requisicion->folio,
+                    'es_civil' => $requisicion->esDeInsumosCiviles(),
                     'almacen_id' => $requisicion->tipo?->almacen_id,
                     'partida_id' => $partida?->id,
                     'partida' => $partida ? $partida->partida . ' · ' . $partida->concepto : null,
@@ -53,7 +55,7 @@ class CompraDesdeRequisicionService
             ->with([
                 'obra:id,nombre,clave_obra',
                 'solicitudCompra',
-                'detalles' => fn ($q) => $q->where('item_type', 'producto')
+                'detalles' => fn ($q) => $q->whereIn('item_type', ObraRequisicionDetalle::TIPOS_COMPRABLES)
                     ->whereColumn('cantidad_autorizada', '>', 'cantidad_surtida'),
             ])
             ->chunkByIdDesc(100, function (Collection $requisiciones) use ($solicitudes) {
@@ -86,23 +88,25 @@ class CompraDesdeRequisicionService
 
     public function cargar(OrdenCompra $orden, ObraRequisicion $requisicion): void
     {
-        $partidas = $requisicion->detalles()->where('item_type', 'producto')
+        $partidas = $requisicion->detalles()->whereIn('item_type', ObraRequisicionDetalle::TIPOS_COMPRABLES)
             ->with('insumoCivil.import')->orderBy('id')->lockForUpdate()->get();
         $lineas = $this->pendientes($partidas, true);
         if ($lineas->isEmpty()) {
             $this->error('La requisición ya no tiene materiales pendientes de compra.');
         }
 
-        $precios = DB::table('producto_proveedor')
+        $productoIds = $lineas->pluck('producto.id')->filter()->unique();
+        $precios = $productoIds->isEmpty() ? collect() : DB::table('producto_proveedor')
             ->where('proveedor_id', $orden->proveedor_id)->where('moneda', $orden->moneda)->where('activo', true)
-            ->whereIn('producto_id', $lineas->pluck('producto.id'))->pluck('precio_lista', 'producto_id');
+            ->whereIn('producto_id', $productoIds)->pluck('precio_lista', 'producto_id');
 
         foreach ($lineas as $linea) {
             $producto = $linea['producto'];
             $partida = $linea['partida'];
             $cantidad = $linea['cantidad'];
             $insumo = $partida->insumoCivil;
-            $precio = !$producto->unidad_compra || UnidadMedidaCatalogo::equivalente($producto->unidad_compra) === UnidadMedidaCatalogo::equivalente($partida->unidad)
+            $esCivil = $partida->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+            $precio = $producto && (!$producto->unidad_compra || UnidadMedidaCatalogo::equivalente($producto->unidad_compra) === UnidadMedidaCatalogo::equivalente($partida->unidad))
                 ? max(0, (float) ($precios[$producto->id] ?? 0))
                 : 0;
 
@@ -116,10 +120,10 @@ class CompraDesdeRequisicionService
                         'sheet_name' => $insumo->import?->sheet_name,
                     ],
                 ] : []),
-                'producto_id' => $producto->id,
-                'legacy_prod_id' => $producto->legacy_prod_id,
+                'producto_id' => $producto?->id,
+                'legacy_prod_id' => $producto?->legacy_prod_id,
                 'descripcion' => $partida->descripcion,
-                'unidad' => $partida->unidad,
+                'unidad' => $esCivil ? UnidadMedidaCatalogo::equivalente($partida->unidad) : $partida->unidad,
                 'cantidad' => $cantidad,
                 'precio_unitario' => $precio,
                 'importe' => round($cantidad * $precio, 2),
@@ -148,14 +152,17 @@ class CompraDesdeRequisicionService
             return collect();
         }
 
-        $productos = Producto::query()->whereIn('id', $partidas->pluck('item_id'))->get()->keyBy('id');
+        $productoIds = $partidas->where('item_type', 'producto')->pluck('item_id')->filter()->unique();
+        $productos = $productoIds->isEmpty() ? collect() : Producto::query()->whereIn('id', $productoIds)->get()->keyBy('id');
         $compras = $this->saldos->comprasActivas($partidas->pluck('id'), $bloquear);
 
         return $partidas->map(function ($partida) use ($productos, $compras) {
-            $producto = $productos->get($partida->item_id);
+            $esCivil = $partida->item_type === ObraRequisicionDetalle::TIPO_INSUMO_CIVIL;
+            $producto = $esCivil ? null : $productos->get($partida->item_id);
             $unidad = UnidadMedidaCatalogo::equivalente($partida->unidad);
-            if (!$producto || !$unidad || in_array($partida->estado, ['cancelada', 'rechazada'], true)
-                || $unidad !== UnidadMedidaCatalogo::equivalente($producto->unidad_base ?: $producto->unidad)) {
+            if (!$unidad || in_array($partida->estado, ['cancelada', 'rechazada'], true)
+                || ($esCivil && !$partida->obra_civil_insumo_id)
+                || (!$esCivil && (!$producto || $unidad !== UnidadMedidaCatalogo::equivalente($producto->unidad_base ?: $producto->unidad)))) {
                 return null;
             }
 

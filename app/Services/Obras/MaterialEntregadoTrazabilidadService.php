@@ -2,6 +2,8 @@
 
 namespace App\Services\Obras;
 
+use App\Models\ObraRequisicionDetalle;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -14,10 +16,10 @@ class MaterialEntregadoTrazabilidadService
             ->join('obra_devoluciones as dev', 'dev.id', '=', 'd.devolucion_id')
             ->join('compra_recepcion_directa_detalles as p', 'p.id', '=', 'd.recepcion_directa_detalle_id')
             ->join('compra_recepciones_directas as r', 'r.id', '=', 'p.recepcion_id')
-            ->join('obra_requisicion_detalles as rd', function ($join) {
-                $join->on('rd.id', '=', 'p.obra_requisicion_detalle_id')->on('rd.item_id', '=', 'd.producto_id')->on('rd.item_id', '=', 'p.producto_id')->where('rd.item_type', '=', 'producto');
-            })
+            ->leftJoin('orden_compra_detalles as cd', fn ($join) => $this->vincularPartidaCompraDirecta($join))
+            ->join('obra_requisicion_detalles as rd', fn ($join) => $this->vincularRequisicionDirecta($join))
             ->join('obra_requisiciones as rq', 'rq.id', '=', 'rd.obra_requisicion_id')
+            ->whereColumn('d.producto_id', 'p.producto_id')
             ->where('d.devolucion_id', $devolucionId)->where('dev.obra_id', $obraId)
             ->where('r.obra_id', $obraId)->where('rq.obra_id', $obraId)
             ->select('d.id as devolucion_detalle_id', 'rd.id as requisicion_detalle_id', 'rq.folio', 'rd.cantidad_solicitada', 'rd.unidad')
@@ -53,9 +55,8 @@ class MaterialEntregadoTrazabilidadService
         $referenciasDirectas = DB::table('compra_recepcion_directa_detalles as p')
             ->join('compra_recepciones_directas as r', 'r.id', '=', 'p.recepcion_id')
             ->join('ordenes_compra as oc', 'oc.id', '=', 'r.orden_compra_id')
-            ->leftJoin('obra_requisicion_detalles as rd', function ($join) {
-                $join->on('rd.id', '=', 'p.obra_requisicion_detalle_id')->on('rd.item_id', '=', 'p.producto_id')->where('rd.item_type', '=', 'producto');
-            })
+            ->leftJoin('orden_compra_detalles as cd', fn ($join) => $this->vincularPartidaCompraDirecta($join))
+            ->leftJoin('obra_requisicion_detalles as rd', fn ($join) => $this->vincularRequisicionDirecta($join))
             ->leftJoin('obra_requisiciones as rq', function ($join) use ($obraId) {
                 $join->on('rq.id', '=', 'rd.obra_requisicion_id')->where('rq.obra_id', '=', $obraId);
             })
@@ -108,6 +109,22 @@ class MaterialEntregadoTrazabilidadService
                     if ($ref->rq_id) $item->requisiciones[] = ['id' => $ref->rq_id, 'folio' => $ref->rq_folio, 'alcance' => 'partida_compra', 'partida_id' => $ref->compra_detalle_id];
                 }
             }
+        });
+    }
+
+    private function vincularPartidaCompraDirecta(JoinClause $join): void
+    {
+        $join->on('cd.id', '=', 'p.orden_compra_detalle_id')
+            ->on('cd.producto_id', '=', 'p.producto_id')->on('cd.orden_compra_id', '=', 'r.orden_compra_id');
+    }
+
+    private function vincularRequisicionDirecta(JoinClause $join): void
+    {
+        $join->on('rd.id', '=', 'p.obra_requisicion_detalle_id')->where(function ($origen) {
+            $origen->where(fn ($producto) => $producto->where('rd.item_type', 'producto')->whereColumn('rd.item_id', 'p.producto_id'))
+                ->orWhere(fn ($insumo) => $insumo->where('rd.item_type', ObraRequisicionDetalle::TIPO_INSUMO_CIVIL)
+                    ->whereColumn('rd.id', 'cd.obra_requisicion_detalle_id')
+                    ->whereColumn('rd.obra_civil_insumo_id', 'cd.obra_civil_insumo_id'));
         });
     }
 }

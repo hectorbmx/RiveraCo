@@ -3,6 +3,7 @@
 namespace App\Services\Requisiciones;
 
 use App\Models\ObraRequisicion;
+use App\Models\ObraRequisicionDetalle;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -57,7 +58,7 @@ class AutorizarRequisicionService
                 'autorizado_at' => $requisicion->autorizado_at ?: $ahora,
             ]);
 
-            if (collect($cambios)->contains(fn (array $cambio) => $cambio[0]->item_type === 'producto')) {
+            if (collect($cambios)->contains(fn (array $cambio) => in_array($cambio[0]->item_type, ObraRequisicionDetalle::TIPOS_COMPRABLES, true))) {
                 $requisicion->solicitudCompra()->firstOrCreate();
             }
         }, 3);
