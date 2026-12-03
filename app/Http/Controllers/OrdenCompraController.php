@@ -2196,7 +2196,7 @@ foreach ($oc->detalles as $detalle) {
         ?? $oc->usuario_registro
         ?? '';
 
-    $dibujarFirma = function (?User $usuario, float $x, string $campo) use ($pdf, $Y, $oc): void {
+    $dibujarFirma = function (?User $usuario, float $x, string $campo, float $factor = 1.0) use ($pdf, $Y, $oc): void {
         $ruta = FirmaUsuario::ruta($usuario);
         $dimensiones = $ruta ? @getimagesize($ruta) : false;
         if (!$dimensiones) {
@@ -2204,12 +2204,14 @@ foreach ($oc->detalles as $detalle) {
         }
 
         [$ancho, $alto] = $dimensiones;
-        $escala = min(46 / $ancho, 10 / $alto);
+        $escala = min(46 / $ancho, 10 / $alto) * $factor;
         $anchoMm = $ancho * $escala;
         $altoMm = $alto * $escala;
+        // Las firmas anchas conservan un margen respecto a la columna anterior.
+        $xFirma = max($x - 6, $x + (50 - $anchoMm) / 2);
 
         try {
-            $pdf->Image($ruta, $x + (50 - $anchoMm) / 2, $Y + 12 - $altoMm, $anchoMm, $altoMm, 'PNG');
+            $pdf->Image($ruta, $xFirma, $Y + 12 - $altoMm, $anchoMm, $altoMm, 'PNG');
         } catch (\Exception $e) {
             \Log::warning('No se pudo incluir una firma en la orden de compra.', [
                 'orden_compra_id' => $oc->id,
@@ -2224,7 +2226,7 @@ foreach ($oc->detalles as $detalle) {
         ?? $oc->usuario_autoriza
         ?? '';
     if (in_array($oc->estado_normalizado, ['autorizada', 'verificada'], true)) {
-        $dibujarFirma($oc->autorizadoPor, $X0 + 60, 'autoriza');
+        $dibujarFirma($oc->autorizadoPor, $X0 + 60, 'autoriza', 1.5);
     }
 
     $firmasImpresas = DocumentoFirmante::query()
