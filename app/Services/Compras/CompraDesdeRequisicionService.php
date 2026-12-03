@@ -86,7 +86,8 @@ class CompraDesdeRequisicionService
 
     public function cargar(OrdenCompra $orden, ObraRequisicion $requisicion): void
     {
-        $partidas = $requisicion->detalles()->where('item_type', 'producto')->orderBy('id')->lockForUpdate()->get();
+        $partidas = $requisicion->detalles()->where('item_type', 'producto')
+            ->with('insumoCivil.import')->orderBy('id')->lockForUpdate()->get();
         $lineas = $this->pendientes($partidas, true);
         if ($lineas->isEmpty()) {
             $this->error('La requisición ya no tiene materiales pendientes de compra.');
@@ -100,12 +101,21 @@ class CompraDesdeRequisicionService
             $producto = $linea['producto'];
             $partida = $linea['partida'];
             $cantidad = $linea['cantidad'];
+            $insumo = $partida->insumoCivil;
             $precio = !$producto->unidad_compra || UnidadMedidaCatalogo::equivalente($producto->unidad_compra) === UnidadMedidaCatalogo::equivalente($partida->unidad)
                 ? max(0, (float) ($precios[$producto->id] ?? 0))
                 : 0;
 
             $orden->detalles()->create([
                 'obra_requisicion_detalle_id' => $partida->id,
+                ...($insumo ? [
+                    'obra_civil_insumo_id' => $insumo->id,
+                    'obra_civil_insumo_snapshot' => [
+                        ...$insumo->only(['obra_civil_insumo_import_id', 'source_row', 'tipo', 'codigo', 'concepto', 'unidad', 'cantidad_presupuestada', 'precio_unitario', 'importe_importado', 'importe_calculado']),
+                        'filename' => $insumo->import?->filename,
+                        'sheet_name' => $insumo->import?->sheet_name,
+                    ],
+                ] : []),
                 'producto_id' => $producto->id,
                 'legacy_prod_id' => $producto->legacy_prod_id,
                 'descripcion' => $partida->descripcion,

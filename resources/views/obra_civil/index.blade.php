@@ -81,11 +81,13 @@
                             <td class="px-5 py-3 text-right">{{ number_format($obra->civil_catalog_imports_count) }}</td>
                             <td class="px-5 py-3 text-right">
                                 <div class="inline-flex items-center gap-3">
-                                    @if($obra->civil_catalog_imports_count > 0)
+                                    @if($obra->civil_catalog_imports_count > 0 || $obra->tiene_insumos_activos)
                                         <a href="{{ route('obra_civil.details', $obra) }}"
                                            class="font-semibold text-slate-600 hover:underline">
                                             Ver detalle
                                         </a>
+                                    @endif
+                                    @if($obra->civil_catalog_imports_count > 0)
                                         <a href="{{ route('obra_civil.estimations.index', $obra) }}"
                                            class="font-semibold text-[#0B265A] hover:underline">
                                             Estimaciones
@@ -100,10 +102,12 @@
                                     @else
                                         <span class="text-xs font-semibold text-slate-400">Migraciones pendientes</span>
                                     @endif
-                                    <a href="{{ route('obra_civil.insumos.index', $obra) }}"
-                                       class="font-semibold text-[#0B265A] hover:underline">
-                                        Cargar insumos
-                                    </a>
+                                    @if($insumoTablesReady)
+                                        <a href="{{ route('obra_civil.insumos.index', $obra) }}"
+                                           class="font-semibold text-[#0B265A] hover:underline">
+                                            {{ $obra->tiene_insumos_activos ? 'Ver insumos' : 'Cargar insumos' }}
+                                        </a>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

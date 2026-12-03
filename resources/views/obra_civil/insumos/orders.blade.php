@@ -71,7 +71,12 @@
                             </td>
                             <td class="px-5 py-3 text-slate-700">{{ $detalle->proveedor_nombre ?? '-' }}</td>
                             <td class="px-5 py-3 text-slate-700">
-                                @if($detalle->material_request_id)
+                                @if($detalle->requisicion_id)
+                                    <a href="{{ route('obras.requisiciones.show', [$obra, $detalle->requisicion_id]) }}"
+                                       class="font-semibold text-[#0B265A] hover:underline">
+                                        {{ $detalle->requisicion_folio }}
+                                    </a>
+                                @elseif($detalle->material_request_id)
                                     <a href="{{ route('obra_civil.material-requests.show', [$obra, $detalle->material_request_id]) }}" class="font-semibold text-blue-700 hover:underline">
                                         {{ $detalle->material_request_folio }}
                                     </a>

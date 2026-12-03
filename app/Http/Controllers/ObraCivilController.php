@@ -29,6 +29,7 @@ class ObraCivilController extends Controller
             && Schema::hasTable('civil_buildings')
             && Schema::hasTable('civil_partidas')
             && Schema::hasTable('civil_concepts');
+        $insumoTablesReady = Schema::hasTable('obra_civil_insumos');
 
         $obrasQuery = Obra::query()
             ->whereIn('tipo_obra', ['OBRA_CIVIL', 'CIVIL'])
@@ -37,6 +38,9 @@ class ObraCivilController extends Controller
 
         if ($catalogTablesReady) {
             $obrasQuery->withCount('civilCatalogImports');
+        }
+        if ($insumoTablesReady) {
+            $obrasQuery->withExists(['obraCivilInsumos as tiene_insumos_activos' => fn ($query) => $query->where('is_active', true)]);
         }
 
         $obras = $obrasQuery->get();
@@ -60,7 +64,7 @@ class ObraCivilController extends Controller
             'importe' => $catalogTablesReady ? (float) CivilConcept::whereHas('partida.building.catalogImport.obra')->sum('budget_amount') : 0.0,
         ];
 
-        return view('obra_civil.index', compact('obras', 'catalogImports', 'stats', 'catalogTablesReady'));
+        return view('obra_civil.index', compact('obras', 'catalogImports', 'stats', 'catalogTablesReady', 'insumoTablesReady'));
     }
     public function uploadCatalog(Request $request, Obra $obra, CivilCatalogExcelParser $parser, ObraCivilInsumoExcelParser $insumosParser)
     {
@@ -542,6 +546,8 @@ class ObraCivilController extends Controller
             ->leftJoin('proveedores as p', 'p.id', '=', 'oc.proveedor_id')
             ->leftJoin('obra_civil_material_request_items as mri', 'mri.id', '=', 'd.obra_civil_material_request_item_id')
             ->leftJoin('obra_civil_material_requests as mr', 'mr.id', '=', 'mri.obra_civil_material_request_id')
+            ->leftJoin('obra_requisicion_detalles as rd', 'rd.id', '=', 'd.obra_requisicion_detalle_id')
+            ->leftJoin('obra_requisiciones as rq', 'rq.id', '=', 'rd.obra_requisicion_id')
             ->where('d.obra_civil_insumo_id', $insumo->id)
             ->select([
                 'd.id as detalle_id',
@@ -561,6 +567,8 @@ class ObraCivilController extends Controller
                 'mr.id as material_request_id',
                 'mr.folio as material_request_folio',
                 'mr.status as material_request_status',
+                'rq.id as requisicion_id',
+                'rq.folio as requisicion_folio',
             ])
             ->orderByDesc('oc.id')
             ->orderByDesc('d.id')

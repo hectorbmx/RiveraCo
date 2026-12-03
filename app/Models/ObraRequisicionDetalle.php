@@ -15,6 +15,7 @@ class ObraRequisicionDetalle extends Model
         'obra_requisicion_id',
         'item_type',
         'item_id',
+        'obra_civil_insumo_id',
         'descripcion',
         'descripcion_snapshot',
         'unidad',
@@ -42,6 +43,11 @@ class ObraRequisicionDetalle extends Model
     public function requisicion()
     {
         return $this->belongsTo(ObraRequisicion::class, 'obra_requisicion_id');
+    }
+
+    public function insumoCivil()
+    {
+        return $this->belongsTo(ObraCivilInsumo::class, 'obra_civil_insumo_id');
     }
 
     public function vehiculo()

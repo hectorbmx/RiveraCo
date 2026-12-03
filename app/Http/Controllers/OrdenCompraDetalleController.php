@@ -467,6 +467,13 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             if ($request->exists('obra_requisicion_detalle_id')) {
                 $detalle->obra_requisicion_detalle_id = $request->input('obra_requisicion_detalle_id');
             }
+            $vinculadoAInsumoRequisitado = $detalle->obra_civil_insumo_id && $detalle->getOriginal('obra_requisicion_detalle_id');
+            if ($vinculadoAInsumoRequisitado && ($detalle->isDirty('obra_requisicion_detalle_id')
+                || UnidadMedidaCatalogo::equivalente($request->unidad) !== UnidadMedidaCatalogo::equivalente($detalle->unidad))) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'unidad' => 'Conserva la partida de requisición y su unidad para recibir el insumo de obra.',
+                ]);
+            }
 
             $cantidad = (float)$request->cantidad;
             $precio   = (float)$request->precio_unitario;
@@ -475,29 +482,31 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
             $descuentoImporte = $importes['descuento_importe'];
             $importe = $importes['importe'];
 
-            $obraCivilInsumo = $this->resolveObraCivilInsumo($request, $oc);
-            $producto = $obraCivilInsumo
-                ? null
-                : $this->resolveProductoDetalleCompra($request, $oc);
+            if (!$vinculadoAInsumoRequisitado) {
+                $obraCivilInsumo = $this->resolveObraCivilInsumo($request, $oc);
+                $producto = $obraCivilInsumo
+                    ? null
+                    : $this->resolveProductoDetalleCompra($request, $oc);
 
-            $detalle->producto_id     = $producto?->id;
-            $detalle->civil_concept_id = $obraCivilInsumo ? null : $request->civil_concept_id;
-            $detalle->obra_civil_insumo_id = $obraCivilInsumo?->id;
-            $detalle->legacy_prod_id  = $obraCivilInsumo ? null : $request->legacy_prod_id;
-            if ($obraCivilInsumo) {
-                $snapshotPrecioTope = $detalle->obra_civil_insumo_snapshot['precio_unitario'] ?? null;
-                $detalle->precio_tope = $detalle->precio_tope
-                    ?? (is_numeric($snapshotPrecioTope) ? (float) $snapshotPrecioTope : (float) $obraCivilInsumo->precio_unitario);
-                $detalle->civil_concept_snapshot = null;
-                $snapshot = $this->buildObraCivilInsumoSnapshot($obraCivilInsumo);
-                if ((int) $detalle->getOriginal('obra_civil_insumo_id') === (int) $obraCivilInsumo->id) {
-                    $snapshot += array_intersect_key($detalle->obra_civil_insumo_snapshot ?? [], array_flip([
-                        'commercial_request', 'unidad_cotizacion',
-                    ]));
+                $detalle->producto_id     = $producto?->id;
+                $detalle->civil_concept_id = $obraCivilInsumo ? null : $request->civil_concept_id;
+                $detalle->obra_civil_insumo_id = $obraCivilInsumo?->id;
+                $detalle->legacy_prod_id  = $obraCivilInsumo ? null : $request->legacy_prod_id;
+                if ($obraCivilInsumo) {
+                    $snapshotPrecioTope = $detalle->obra_civil_insumo_snapshot['precio_unitario'] ?? null;
+                    $detalle->precio_tope = $detalle->precio_tope
+                        ?? (is_numeric($snapshotPrecioTope) ? (float) $snapshotPrecioTope : (float) $obraCivilInsumo->precio_unitario);
+                    $detalle->civil_concept_snapshot = null;
+                    $snapshot = $this->buildObraCivilInsumoSnapshot($obraCivilInsumo);
+                    if ((int) $detalle->getOriginal('obra_civil_insumo_id') === (int) $obraCivilInsumo->id) {
+                        $snapshot += array_intersect_key($detalle->obra_civil_insumo_snapshot ?? [], array_flip([
+                            'commercial_request', 'unidad_cotizacion',
+                        ]));
+                    }
+                    $detalle->obra_civil_insumo_snapshot = $snapshot;
+                } else {
+                    $detalle->obra_civil_insumo_snapshot = null;
                 }
-                $detalle->obra_civil_insumo_snapshot = $snapshot;
-            } else {
-                $detalle->obra_civil_insumo_snapshot = null;
             }
 
             $detalle->descripcion     = $request->descripcion;

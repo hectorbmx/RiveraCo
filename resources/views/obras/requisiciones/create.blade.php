@@ -12,9 +12,9 @@
                 {{ $obra->nombre }} · <span class="font-mono">{{ $obra->clave_obra }}</span>
             </p>
         </div>
-        <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'requisiciones']) }}"
+        <a href="{{ $desdeInsumos ? route('obra_civil.insumos.index', $obra) : route('obras.edit', ['obra' => $obra->id, 'tab' => 'requisiciones']) }}"
            class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-[#0B265A] shadow-sm transition hover:bg-slate-50">
-            Volver a requisiciones
+            {{ $desdeInsumos ? 'Volver a insumos' : 'Volver a requisiciones' }}
         </a>
     </div>
 
@@ -34,10 +34,15 @@
           class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
           data-catalogo-url="{{ route('obras.requisiciones.catalogo', $obra) }}">
         @csrf
+        @if($desdeInsumos)
+            <input type="hidden" name="desde_insumos" value="1">
+        @endif
 
         <div class="border-b border-slate-200 pb-4">
             <h2 class="text-lg font-semibold text-slate-800">Captura de requisicion</h2>
-            <p class="mt-1 text-sm text-slate-500">Selecciona el tipo de requisicion para cargar el catalogo correspondiente.</p>
+            <p class="mt-1 text-sm text-slate-500">
+                {{ $desdeInsumos ? 'Selecciona los productos de inventario y vincula cada partida con su insumo de obra.' : 'Selecciona el tipo de requisicion para cargar el catalogo correspondiente.' }}
+            </p>
         </div>
 
         <div class="grid grid-cols-1 gap-4 py-6 md:grid-cols-3">
@@ -67,7 +72,7 @@
                         required>
                     <option value="">Selecciona una partida</option>
                     @foreach($tiposRequisicion as $tipo)
-                        <option value="{{ $tipo->id }}" @selected(old('tipo_requisicion_id') == $tipo->id)>
+                        <option value="{{ $tipo->id }}" @selected(old('tipo_requisicion_id', $desdeInsumos && $tiposRequisicion->count() === 1 ? $tipo->id : null) == $tipo->id)>
                             {{ $tipo->numero_catalogo }} - {{ $tipo->nombre }}
                         </option>
                     @endforeach
@@ -202,11 +207,13 @@
         }
 
         const catalogoUrl = form.dataset.catalogoUrl;
+        const desdeInsumos = @js($desdeInsumos);
+        const insumosCiviles = @js($insumosCiviles);
         let activeRequest = 0;
         let currentTipo = null;
         let catalogoItems = [];
         let searchTimer = null;
-        const selectedItems = new Map();
+        const selectedItems = new Map(@js($partidasAnteriores).map((item, index) => [`anterior-${index}`, item]));
 
         const badgeClass = function (key) {
             if (key === 'asignado_esta_obra') {
@@ -281,6 +288,7 @@
 
                 return `
                     <input type="hidden" name="partidas[${index}][item_id]" value="${escapeHtml(item.id)}">
+                    ${desdeInsumos ? `<input type="hidden" name="partidas[${index}][obra_civil_insumo_id]" value="${escapeHtml(item.obra_civil_insumo_id || '')}">` : ''}
                     <input type="hidden" name="partidas[${index}][cantidad_solicitada]" value="${escapeHtml(quantity)}">
                     <input type="hidden" name="partidas[${index}][equipo_tipo]" value="${escapeHtml(item.equipo_tipo || '')}">
                     <input type="hidden" name="partidas[${index}][vehiculo_id]" value="${escapeHtml(item.vehiculo_id || '')}">
@@ -315,6 +323,10 @@
                 const id = String(lineId);
                 const subtitle = item.subtitle || 'Sin SKU / unidad';
                 const unidad = item.unidad || 'unidad';
+                const insumoOptions = desdeInsumos ? insumosCiviles
+                    .filter(insumo => insumo.unidad_equivalente && insumo.unidad_equivalente === item.unidad_equivalente)
+                    .map(insumo => `<option value="${escapeHtml(insumo.id)}" ${String(item.obra_civil_insumo_id || '') === String(insumo.id) ? 'selected' : ''}>${escapeHtml(insumo.codigo)} · ${escapeHtml(insumo.concepto)} · ${escapeHtml(insumo.unidad)}</option>`)
+                    .join('') : '';
                 const stock = item.badge || (
                     item.stock_disponible !== null && item.stock_disponible !== undefined
                         ? `Disponible: ${Number(item.stock_disponible).toLocaleString('es-MX', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`
@@ -348,6 +360,15 @@
                         <td class="px-4 py-3">
                             <div class="font-semibold text-slate-800">${escapeHtml(item.label || id)}</div>
                         </td>
+                        ${desdeInsumos ? `
+                            <td class="px-4 py-3">
+                                <select required aria-label="Insumo de obra para ${escapeHtml(item.label || id)}" data-cart-insumo-id="${escapeHtml(id)}"
+                                        class="w-full min-w-56 rounded-xl border-slate-300 text-sm">
+                                    <option value="">${insumoOptions ? 'Selecciona un insumo' : 'Sin insumos de unidad compatible'}</option>
+                                    ${insumoOptions}
+                                </select>
+                            </td>
+                        ` : ''}
                         <td class="px-4 py-3 text-slate-600">
                             <span class="block">${escapeHtml(subtitle)}</span>
                             <span class="text-xs text-slate-400">${escapeHtml(unidad)}</span>
@@ -382,6 +403,7 @@
                         <thead class="bg-[#0B265A] text-left text-xs font-semibold uppercase tracking-wide text-white">
                             <tr>
                                 <th class="px-4 py-3">Producto</th>
+                                ${desdeInsumos ? '<th class="px-4 py-3">Insumo de obra</th>' : ''}
                                 <th class="px-4 py-3">SKU / unidad</th>
                                 <th class="px-4 py-3">Existencia</th>
                                 <th class="px-4 py-3">Cantidad</th>
@@ -393,6 +415,13 @@
                     </table>
                 </div>
             `;
+
+            selectedItemsCartBody.querySelectorAll('[data-cart-insumo-id]').forEach(function (select) {
+                select.addEventListener('change', function () {
+                    selectedItems.get(select.dataset.cartInsumoId).obra_civil_insumo_id = select.value;
+                    syncSelectedInputs();
+                });
+            });
 
             selectedItemsCartBody.querySelectorAll('[data-duplicate-item-id]').forEach(function (button) {
                 button.addEventListener('click', function () {
@@ -542,6 +571,7 @@
                                    data-item-badge="${escapeHtml(badgeText)}"
                                    data-item-badge-key="${escapeHtml(item.badge_key)}"
                                    data-item-unidad="${escapeHtml(item.unidad || '')}"
+                                   data-item-unidad-equivalente="${escapeHtml(item.unidad_equivalente || '')}"
                                    data-stock-disponible="${escapeHtml(item.stock_disponible ?? '')}"
                                    ${Array.from(selectedItems.values()).some(selectedItem => String(selectedItem.id) === String(item.id)) ? 'checked' : ''}
                                    class="catalogo-item-checkbox rounded border-slate-300 text-[#0B265A] focus:ring-[#0B265A]">
@@ -586,6 +616,8 @@
                             badge: checkbox.dataset.itemBadge || '',
                             badge_key: checkbox.dataset.itemBadgeKey || '',
                             unidad: checkbox.dataset.itemUnidad || '',
+                            unidad_equivalente: checkbox.dataset.itemUnidadEquivalente || '',
+                            obra_civil_insumo_id: current?.obra_civil_insumo_id || '',
                             stock_disponible: checkbox.dataset.stockDisponible || '',
                             quantity: current?.quantity || 1,
                             equipo_tipo: current?.equipo_tipo || '',
@@ -755,6 +787,7 @@
         filtroDisponibilidad.addEventListener('change', applyCatalogoFilters);
 
         if (tipoSelect.value) {
+            syncSelectedInputs();
             loadCatalogo();
         }
     });

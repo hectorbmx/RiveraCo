@@ -11,6 +11,12 @@
             <p class="text-sm text-slate-500">{{ $obra->nombre }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            @if(($insumoStats['materiales'] ?? 0) > 0 && !in_array((int) $obra->estatus_nuevo, [\App\Models\Obra::ESTATUS_TERMINADA, \App\Models\Obra::ESTATUS_CANCELADA], true))
+                <a href="{{ route('obras.requisiciones.create', ['obra' => $obra, 'desde_insumos' => 1]) }}"
+                   class="rounded-lg bg-[#0B265A] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900">
+                    Nueva requisición
+                </a>
+            @endif
             <a href="{{ route('obra_civil.material-requests.index', [$obra, 'scope' => 'no_atendidas']) }}"
                class="rounded-lg border border-amber-700 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">
                 Solicitudes no atendidas
