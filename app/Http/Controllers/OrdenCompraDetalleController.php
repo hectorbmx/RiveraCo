@@ -43,7 +43,14 @@ class OrdenCompraDetalleController extends Controller
                 'catalogo' => ['producto_id' => ['required'], 'obra_civil_insumo_id' => ['prohibited']],
             } + ['civil_concept_id' => ['prohibited'], 'unidad' => ['required']], [], ['obra_civil_insumo_id' => 'insumo de la explosión', 'producto_id' => 'producto del catálogo']);
         }
-        if ($oc->solicitud_compra_requisicion_id && !$request->filled('obra_requisicion_detalle_id')) {
+        $fueraExplosion = $request->boolean('fuera_explosion_civil');
+        if ($fueraExplosion && ($fuente !== 'catalogo' || $request->filled('obra_requisicion_detalle_id')
+            || !in_array(strtoupper((string) $oc->obra?->tipo_obra), ['OBRA_CIVIL', 'CIVIL'], true))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'fuera_explosion_civil' => 'Selecciona un producto del catálogo para agregarlo como insumo extra de esta obra civil.',
+            ]);
+        }
+        if ($fueraExplosion || ($oc->solicitud_compra_requisicion_id && !$request->filled('obra_requisicion_detalle_id'))) {
             $request->validate(['notas' => ['required']], [], ['notas' => 'motivo del material adicional']);
         }
 
@@ -96,6 +103,9 @@ class OrdenCompraDetalleController extends Controller
         $detalle->producto_id = $producto?->id;
         $detalle->civil_concept_id = $obraCivilInsumo ? null : $civilConcept?->id;
         $detalle->obra_civil_insumo_id = $obraCivilInsumo?->id;
+        if ($fueraExplosion) {
+            $detalle->fuera_explosion_civil = true;
+        }
         $detalle->legacy_prod_id = ($civilConcept || $obraCivilInsumo) ? null : $request->legacy_prod_id;
         $detalle->descripcion = $request->descripcion;
         $unidadInsumo = $fuente === 'explosion' ? UnidadMedidaCatalogo::normalizar($obraCivilInsumo->unidad) : null;

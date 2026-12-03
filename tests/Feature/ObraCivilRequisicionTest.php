@@ -16,6 +16,7 @@ use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
 use App\Services\OrdenCompraNotificationService;
 use App\Services\ObraCivilInsumoBalanceService;
+use App\Services\ObraCivil\ObraCivilMaterialRequestIndexService;
 use App\Services\Compras\CompraDesdeRequisicionService;
 use App\Services\Compras\CompraRecepcionDirectaService;
 use App\Services\Compras\CompraRecepcionDirectaPartidasService;
@@ -106,6 +107,7 @@ class ObraCivilRequisicionTest extends TestCase
                 $table->decimal($field, 12, 2)->nullable();
             }
         });
+        (require database_path('migrations/2026_12_03_000600_mark_purchase_items_outside_civil_explosion.php'))->up();
         Schema::create('producto_proveedor', function (Blueprint $table) {
             $table->unsignedBigInteger('producto_id');
             $table->unsignedBigInteger('proveedor_id');
@@ -171,7 +173,7 @@ class ObraCivilRequisicionTest extends TestCase
             'precio_unitario' => 50, 'notas' => 'Merma de obra',
         ]), $orden->id);
         $capturaCompra->store(StoreOrdenCompraDetalleRequest::create('/', 'POST', [
-            'fuente_material' => 'catalogo', 'producto_id' => 1,
+            'fuente_material' => 'catalogo', 'producto_id' => 1, 'fuera_explosion_civil' => true,
             'descripcion' => 'Producto del almacen', 'unidad' => 'PZA', 'cantidad' => 4,
             'precio_unitario' => 80, 'notas' => 'Material complementario',
         ]), $orden->id);
@@ -180,11 +182,20 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertNull($adicionalCivil->producto_id);
         $this->assertNull($adicionalCatalogo->obra_requisicion_detalle_id);
         $this->assertSame(1, $adicionalCatalogo->producto_id);
+        $this->assertTrue($adicionalCatalogo->fuera_explosion_civil);
+        $balances = app(ObraCivilInsumoBalanceService::class);
+        $this->assertEquals(0.0, $balances->extrasUsadosPorObra($obra->id));
+        $this->assertSame($adicionalCatalogo->descripcion, $balances->extrasPorObra($obra->id)->sole()->descripcion);
         $this->assertSame('2.000', $detalle->fresh()->cantidad);
 
         $detalle->update(['precio_unitario' => 50, 'importe' => 100]);
         $ordenes->autorizar(Request::create('/', 'POST'), $orden->id, $notificaciones);
         $this->assertSame('AUTORIZADA', $orden->fresh()->estado, (string) session('error'));
+        $this->mock(ObraCivilMaterialRequestIndexService::class)->shouldReceive('pendingQuantitiesByInsumo')->once()->andReturn(collect());
+        $pantalla = app(ObraCivilController::class)->insumos(Request::create('/', 'GET'), $obra)->getData();
+        $this->assertEquals(320.0, $pantalla['insumoStats']['extras_usados']);
+        $this->assertEquals(570.0, $pantalla['insumoStats']['usado_total']);
+        $this->assertSame('Material complementario', $pantalla['insumosExtras']->first()->notas);
         $pendientes = app(CompraRecepcionDirectaPartidasService::class)->pendientes($orden->fresh());
         $this->assertTrue($pendientes->firstWhere('id', $detalle->id)['es_insumo_civil']);
 

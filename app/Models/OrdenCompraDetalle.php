@@ -79,6 +79,7 @@ class OrdenCompraDetalle extends Model
         'tipo_cambio' => 'decimal:4',
         'civil_concept_snapshot' => 'array',
         'obra_civil_insumo_id' => 'integer',
+        'fuera_explosion_civil' => 'boolean',
         'obra_civil_insumo_snapshot' => 'array',
         'obra_civil_material_request_item_id' => 'integer',
         'huentitan_orden_fabricacion_material_id' => 'integer',

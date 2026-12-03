@@ -16,6 +16,7 @@ class StoreOrdenCompraDetalleRequest extends FormRequest
     {
         return [
             'fuente_material' => ['nullable', 'in:explosion,catalogo'],
+            'fuera_explosion_civil' => ['sometimes', 'boolean'],
             'obra_requisicion_detalle_id' => ['nullable', 'integer', 'exists:obra_requisicion_detalles,id'],
             'producto_id' => [
                 'nullable',

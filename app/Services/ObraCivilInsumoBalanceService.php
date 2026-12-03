@@ -3,12 +3,47 @@
 namespace App\Services;
 
 use App\Models\ObraCivilInsumo;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ObraCivilInsumoBalanceService
 {
     public const BALANCE_STATES = ['AUTORIZADA', 'VERIFICADA'];
+
+    // El presupuesto de la explosión se lleva en pesos y las partidas usan el importe neto.
+    private const IMPORTE_MXN = "ROUND(COALESCE(d.importe, 0) * CASE
+        WHEN oc.moneda IN ('USD', 'EUR') AND oc.tipo_cambio > 0 THEN oc.tipo_cambio ELSE 1 END, 2)";
+
+    private function extrasQuery(int $obraId): Builder
+    {
+        return DB::table('orden_compra_detalles as d')
+            ->join('ordenes_compra as oc', 'oc.id', '=', 'd.orden_compra_id')
+            ->where('oc.obra_id', $obraId)
+            ->where('d.fuera_explosion_civil', true)
+            ->whereNull('d.obra_civil_insumo_id')
+            ->whereNull('d.obra_requisicion_detalle_id')
+            ->whereNull('d.civil_concept_id')
+            ->whereNotNull('d.producto_id');
+    }
+
+    public function extrasPorObra(int $obraId): Builder
+    {
+        return $this->extrasQuery($obraId)
+            ->whereRaw("UPPER(oc.estado) <> 'CANCELADA'")
+            ->select('d.descripcion', 'd.unidad', 'd.cantidad', 'd.cantidad_recibida', 'd.notas',
+                'd.orden_compra_id', 'oc.folio', 'oc.estado')
+            ->selectRaw(self::IMPORTE_MXN.' as importe_mxn')
+            ->orderByDesc('d.id');
+    }
+
+    public function extrasUsadosPorObra(int $obraId): float
+    {
+        return (float) $this->extrasQuery($obraId)
+            ->whereIn(DB::raw('UPPER(oc.estado)'), self::BALANCE_STATES)
+            ->selectRaw('COALESCE(SUM('.self::IMPORTE_MXN.'), 0) as total')
+            ->value('total');
+    }
 
     public function summary(ObraCivilInsumo|int $insumo, ?int $excludeOrdenCompraId = null, ?int $excludeDetalleId = null): array
     {
@@ -55,7 +90,7 @@ class ObraCivilInsumoBalanceService
                 COALESCE(SUM(CASE
                     WHEN UPPER(TRIM(d.unidad)) = \'KG\' AND UPPER(TRIM(i.unidad)) IN (\'TON\', \'T\', \'TONS\', \'TONELADA\', \'TONELADAS\')
                     THEN d.cantidad / 1000.0 ELSE d.cantidad END), 0) as used_quantity,
-                COALESCE(SUM(d.importe), 0) as used_amount,
+                COALESCE(SUM('.self::IMPORTE_MXN.'), 0) as used_amount,
                 COUNT(DISTINCT oc.id) as ordenes_count
             ')
             ->groupBy('d.obra_civil_insumo_id')

@@ -123,7 +123,7 @@
             </form>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-6">
+        <div class="grid grid-cols-2 gap-4 p-5 md:grid-cols-4 xl:grid-cols-7">
             <div>
                 <div class="text-xs font-semibold uppercase text-slate-500">Insumos activos</div>
                 <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($insumoStats['total'] ?? 0) }}</div>
@@ -145,8 +145,13 @@
                 <div class="mt-1 text-xl font-bold text-slate-900">${{ number_format((float) ($insumoStats['importe_materiales'] ?? 0), 2) }}</div>
             </div>
             <div>
+                <div class="text-xs font-semibold uppercase text-slate-500">Extras</div>
+                <div class="mt-1 text-xl font-bold text-slate-900">${{ number_format($insumoStats['extras_usados'], 2) }}</div>
+            </div>
+            <div>
                 <div class="text-xs font-semibold uppercase text-slate-500">Usado</div>
                 <div class="mt-1 text-xl font-bold text-red-700">${{ number_format((float) ($insumoStats['usado_total'] ?? 0), 2) }}</div>
+                <div class="text-xs text-slate-500">Incluye extras</div>
             </div>
         </div>
     </section>
@@ -264,6 +269,53 @@
                 </tbody>
             </table>
         </div>
+    </section>
+
+    <section id="insumos-extras" class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 class="text-lg font-semibold text-slate-900">Insumos extras</h2>
+            <p class="mt-1 text-sm text-slate-500">Materiales fuera de la explosión. Solo las órdenes autorizadas o verificadas suman al importe usado.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-[#0B265A] text-xs uppercase text-white">
+                    <tr>
+                        <th scope="col" class="px-4 py-3 text-left">Material</th>
+                        <th scope="col" class="px-4 py-3 text-left">Unidad</th>
+                        <th scope="col" class="px-4 py-3 text-right">Cantidad OC</th>
+                        <th scope="col" class="px-4 py-3 text-right">Recibido</th>
+                        <th scope="col" class="px-4 py-3 text-right">Importe sin IVA (MXN)</th>
+                        <th scope="col" class="px-4 py-3 text-left">Orden y estado</th>
+                        <th scope="col" class="px-4 py-3 text-left">Motivo</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($insumosExtras as $extra)
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-4 py-3 font-semibold text-slate-900">{{ $extra->descripcion }}</td>
+                            <td class="px-4 py-3">{{ $extra->unidad ?: '—' }}</td>
+                            <td class="px-4 py-3 text-right">{{ number_format((float) $extra->cantidad, 3) }}</td>
+                            <td class="px-4 py-3 text-right">{{ number_format((float) $extra->cantidad_recibida, 3) }}</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right">${{ number_format((float) $extra->importe_mxn, 2) }}</td>
+                            <td class="px-4 py-3">
+                                @canany(['ordenes_compra.edit.access', 'ordenes de compra.access'])
+                                    <a class="whitespace-nowrap font-semibold text-[#0B265A] hover:underline" href="{{ route('ordenes_compra.edit', $extra->orden_compra_id) }}">{{ $extra->folio }}</a>
+                                @else
+                                    <div class="whitespace-nowrap font-semibold">{{ $extra->folio }}</div>
+                                @endcanany
+                                <div class="text-xs text-slate-500">{{ ucfirst(strtolower($extra->estado)) }}</div>
+                            </td>
+                            <td class="px-4 py-3 text-slate-600">{{ $extra->notas ?: '—' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">Sin insumos extras registrados.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($insumosExtras->hasPages())
+            <div class="border-t border-slate-200 px-5 py-4">{{ $insumosExtras->links() }}</div>
+        @endif
     </section>
 
     <section class="rounded-lg border border-slate-200 bg-white shadow-sm">

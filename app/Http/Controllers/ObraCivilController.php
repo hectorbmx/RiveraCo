@@ -297,7 +297,11 @@ class ObraCivilController extends Controller
             ->where('is_active', true);
 
         $allActiveInsumos = (clone $activeInsumosQuery)->get();
-        $allInsumoBalances = app(ObraCivilInsumoBalanceService::class)->summaries($allActiveInsumos->pluck('id'));
+        $balances = app(ObraCivilInsumoBalanceService::class);
+        $allInsumoBalances = $balances->summaries($allActiveInsumos->pluck('id'));
+        $insumosExtras = $balances->extrasPorObra($obra->id)
+            ->paginate(10, ['*'], 'extras_pagina')->withQueryString()->fragment('insumos-extras');
+        $extrasUsados = $balances->extrasUsadosPorObra($obra->id);
 
         $insumosQuery = (clone $activeInsumosQuery)
             ->when($search !== '', function ($query) use ($search) {
@@ -333,10 +337,11 @@ class ObraCivilController extends Controller
             'equipo_herramienta' => $allActiveInsumos->where('tipo', 'equipo_herramienta')->count(),
             'importe_materiales' => $allActiveInsumos->where('tipo', 'material')->sum(fn ($item) => (float) $item->importe_importado),
             'importe_total' => $allActiveInsumos->sum(fn ($item) => (float) $item->importe_importado),
-            'usado_total' => $allInsumoBalances->sum(fn ($balance) => (float) ($balance['used_amount'] ?? 0)),
+            'extras_usados' => $extrasUsados,
+            'usado_total' => $allInsumoBalances->sum('used_amount') + $extrasUsados,
         ];
 
-        return view('obra_civil.insumos.index', compact('obra', 'insumoImports', 'activeInsumoImport', 'insumos', 'insumoStats', 'insumoBalances', 'requestedPendingQuantities', 'requisicionesCiviles', 'search'));
+        return view('obra_civil.insumos.index', compact('obra', 'insumoImports', 'activeInsumoImport', 'insumos', 'insumoStats', 'insumoBalances', 'requestedPendingQuantities', 'requisicionesCiviles', 'insumosExtras', 'search'));
     }
 
     public function destroyInsumoImport(Obra $obra, ObraCivilInsumoImport $import)

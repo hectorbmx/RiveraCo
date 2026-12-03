@@ -430,10 +430,10 @@
     <form method="POST" action="{{ route('ordenes_compra.detalles.store',$oc->id) }}"
           class="grid grid-cols-1 md:grid-cols-12 gap-2 mb-4" data-loading-form data-loading-message="Agregando producto a la orden...">
         @csrf
-        @if($errors->hasAny(['fuente_material', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas']))
+        @if($errors->hasAny(['fuente_material', 'fuera_explosion_civil', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas']))
             <ul role="alert" class="md:col-span-12 rounded-lg bg-red-50 p-3 text-sm text-red-700">
                 @foreach($errors->getMessages() as $campo => $mensajes)
-                    @if(in_array($campo, ['fuente_material', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas'], true))
+                    @if(in_array($campo, ['fuente_material', 'fuera_explosion_civil', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas'], true))
                         @foreach($mensajes as $mensaje)<li>{{ $mensaje }}</li>@endforeach
                     @endif
                 @endforeach
@@ -466,6 +466,10 @@
                     <option value="explosion" @selected(old('fuente_material', 'explosion') === 'explosion')>Explosión de insumos de esta obra</option>
                     <option value="catalogo" @selected(old('fuente_material') === 'catalogo')>Catálogo de inventario</option>
                 </select>
+                <label id="campo_fuera_explosion" class="mt-2 items-center gap-2 text-sm text-slate-700 {{ old('fuente_material') === 'catalogo' ? 'inline-flex' : 'hidden' }}">
+                    <input type="checkbox" id="fuera_explosion_civil" name="fuera_explosion_civil" value="1" @checked(old('fuera_explosion_civil')) @disabled(old('fuente_material') !== 'catalogo')>
+                    El material no estaba en la explosión de insumos
+                </label>
                 <p id="fuente_material_error" role="alert" class="mt-1 hidden text-sm text-red-700"></p>
             </div>
         @endif
@@ -616,7 +620,9 @@
     <tr>
         <td class="p-2 text-center">
             <div>{{ $d->descripcion }}</div>
-            @if($requisicionOrigen && !$d->obra_requisicion_detalle_id && ($d->obra_civil_insumo_id || $d->producto_id))
+            @if($d->fuera_explosion_civil)
+                <div class="text-xs text-slate-500">Insumo extra · Fuera de la explosión</div>
+            @elseif($requisicionOrigen && !$d->obra_requisicion_detalle_id && ($d->obra_civil_insumo_id || $d->producto_id))
                 <div class="text-xs text-slate-500">Adicional de Compras · {{ $d->obra_civil_insumo_id ? 'Explosión de insumos' : 'Catálogo de inventario' }}</div>
             @endif
 
@@ -1188,6 +1194,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const fuenteMaterial = document.getElementById('fuente_material');
     const fuenteError = document.getElementById('fuente_material_error');
+    const extra = document.getElementById('fuera_explosion_civil');
+    const campoExtra = document.getElementById('campo_fuera_explosion');
     const urlProductos = "{{ route('productos.buscar') }}";
     const urlInsumosObra = "{{ route('ordenes_compra.insumos_obra.buscar', $oc->id) }}";
 
@@ -1287,6 +1295,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function actualizarFuente() {
         const explosion = fuenteMaterial?.value === 'explosion';
+        if (extra && campoExtra) {
+            campoExtra.classList.toggle('hidden', explosion);
+            campoExtra.classList.toggle('inline-flex', !explosion);
+            extra.disabled = explosion;
+            if (explosion) extra.checked = false;
+        }
         input.placeholder = explosion ? 'Buscar insumo por nombre o código' : 'Buscar producto por nombre o SKU';
     }
 
