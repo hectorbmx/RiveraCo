@@ -68,7 +68,7 @@ class CompraRequisicionSaldoService
             $this->error('Configura la conversión de compra a la unidad base del producto.');
         }
         $this->comprobar($orden, $compra, $partida, $base);
-        $cantidad = (float) $compra->cantidad * $factor;
+        $cantidad = $compra->cantidadImputableRequisicion((float) $compra->cantidad) * $factor;
         $this->comprobarSaldo($partida, $cantidad);
         $compras = $this->comprasActivas(collect([$partida->id]), true, $compra->id);
         if ($cantidad > $this->saldoPendienteCompra($partida, $producto, $compras->get($partida->id, collect())) + 0.000001) {
@@ -93,7 +93,9 @@ class CompraRequisicionSaldoService
             $mismaUnidad = !$detalle->unidad || UnidadMedidaCatalogo::equivalente($detalle->unidad) === $unidad;
             $factor = $mismaUnidad ? 1 : (float) $producto?->cantidad_por_unidad_compra;
 
-            return max(0, (float) $detalle->cantidad - (float) $detalle->cantidad_recibida) * $factor;
+            $imputable = $detalle->cantidadImputableRequisicion((float) $detalle->cantidad);
+
+            return max(0, $imputable - (float) $detalle->cantidad_recibida) * $factor;
         });
 
         return round((float) $partida->cantidad_autorizada - (float) $partida->cantidad_surtida - $comprometido, 3);
@@ -101,18 +103,33 @@ class CompraRequisicionSaldoService
 
     public function aplicarEntrega(OrdenCompra $orden, Collection $lineas): void
     {
-        $vinculadas = $lineas->filter(fn ($linea) => $linea['detalle']->obra_requisicion_detalle_id);
+        $vinculadas = $lineas->filter(fn ($linea) => $linea['detalle']->obra_requisicion_detalle_id)
+            ->map(function ($linea) {
+                $detalle = $linea['detalle'];
+                $antes = (float) $detalle->cantidad_recibida;
+                $linea['cantidad_imputable'] = $this->diferenciaImputable($detalle, $antes, $antes + $linea['cantidad'], $linea['factor_inventario']);
+
+                return $linea;
+            })->filter(fn ($linea) => $linea['cantidad_imputable'] > 0);
         if ($vinculadas->isEmpty()) return;
         $partidas = $this->bloquear($vinculadas->pluck('detalle.obra_requisicion_detalle_id')->unique());
         foreach ($vinculadas->groupBy(fn ($linea) => $linea['detalle']->obra_requisicion_detalle_id) as $id => $grupo) {
             $partida = $partidas->get($id);
             foreach ($grupo as $linea) $this->comprobar($orden, $linea['detalle'], $partida, $linea['unidad_inventario']);
-            $cantidad = round((float) $grupo->sum('cantidad_inventario'), 3);
+            $cantidad = round((float) $grupo->sum('cantidad_imputable'), 3);
             $this->comprobarSaldo($partida, $cantidad);
             $partida->cantidad_surtida = round((float) $partida->cantidad_surtida + $cantidad, 3);
             $partida->estado = (float) $partida->cantidad_surtida >= (float) $partida->cantidad_autorizada ? 'surtida' : 'surtida_parcial';
             $partida->save();
         }
+    }
+
+    public function diferenciaImputable(OrdenCompraDetalle $detalle, float $desde, float $hasta, float $factor): float
+    {
+        $antes = round($detalle->cantidadImputableRequisicion($desde) * $factor, 3);
+        $despues = round($detalle->cantidadImputableRequisicion($hasta) * $factor, 3);
+
+        return round($despues - $antes, 3);
     }
 
     private function comprobarSaldo(ObraRequisicionDetalle $partida, float $cantidad): void

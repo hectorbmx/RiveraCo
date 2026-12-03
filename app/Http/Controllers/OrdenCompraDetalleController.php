@@ -49,7 +49,7 @@ class OrdenCompraDetalleController extends Controller
 
         $cantidad = (float) $request->cantidad;
         $precio = (float) $request->precio_unitario;
-        $importes = $this->calcularImportesPartida($request, $cantidad, $precio);
+        $importes = $this->calcularImportesPartida($cantidad, $precio, (float) $request->descuento_porcentaje, $request->filled('importe') ? (float) $request->importe : null);
         $descuentoPorcentaje = $importes['descuento_porcentaje'];
         $descuentoImporte = $importes['descuento_importe'];
         $importe = $importes['importe'];
@@ -345,19 +345,13 @@ class OrdenCompraDetalleController extends Controller
             'importe_calculado' => (float) $insumo->importe_calculado,
         ];
     }
-    private function calcularImportesPartida(Request $request, float $cantidad, float $precio): array
+    private function calcularImportesPartida(float $cantidad, float $precio, float $descuentoPorcentaje, ?float $importeCapturado = null): array
     {
         $bruto = round($cantidad * $precio, 2);
-        $descuentoPorcentaje = $request->filled('descuento_porcentaje')
-            ? (float) $request->descuento_porcentaje
-            : 0.0;
-
         $descuentoPorcentaje = min(100, max(0, $descuentoPorcentaje));
         $descuentoImporte = round($bruto * ($descuentoPorcentaje / 100), 2);
 
-        $importe = $request->filled('importe')
-            ? (float) $request->importe
-            : round($bruto - $descuentoImporte, 2);
+        $importe = $importeCapturado ?? round($bruto - $descuentoImporte, 2);
 
         return [
             'bruto' => $bruto,
@@ -454,6 +448,50 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
     }
 }
 
+    public function ajustarCantidad(Request $request, int $orden, int $detalle)
+    {
+        abort_unless(auth()->user()?->canAny(['ordenes_compra.edit.access', 'ordenes de compra.access']), 403);
+
+        $datos = $request->validate([
+            'cantidad_ajuste' => ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:99999999999.999'],
+            'motivo_ajuste_cantidad' => ['required', 'string', 'max:255'],
+        ], [], ['cantidad_ajuste' => 'cantidad de compra', 'motivo_ajuste_cantidad' => 'motivo del ajuste']);
+
+        DB::transaction(function () use ($orden, $detalle, $datos) {
+            $oc = OrdenCompra::whereKey($orden)->lockForUpdate()->firstOrFail();
+            $partida = $oc->detalles()->whereKey($detalle)->lockForUpdate()->firstOrFail();
+            if (in_array($oc->estado_normalizado, ['autorizada', 'verificada', 'cancelada'], true)
+                || !$partida->obra_requisicion_detalle_id || (float) $partida->cantidad_recibida > 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cantidad_ajuste' => 'Solo se puede ajustar una partida requisitada de una orden en borrador que aún no se ha recibido.',
+                ]);
+            }
+
+            $cantidad = (float) $datos['cantidad_ajuste'];
+            if ($cantidad === (float) $partida->cantidad) {
+                return;
+            }
+
+            $partida->cantidad_antes_ajuste ??= $partida->cantidad;
+            $partida->cantidad = $cantidad;
+            $partida->motivo_ajuste_cantidad = $datos['motivo_ajuste_cantidad'];
+            $importes = $this->calcularImportesPartida($cantidad, (float) $partida->precio_unitario, (float) $partida->descuento_porcentaje);
+            $partida->descuento_importe = $importes['descuento_importe'];
+            $partida->importe = $importes['importe'];
+            $partida->retenciones = round($importes['importe'] * (float) $partida->retencion_porcentaje / 100, 2);
+
+            try {
+                app(\App\Services\Compras\CompraRequisicionSaldoService::class)->validarVinculo($oc, $partida);
+            } catch (\Illuminate\Validation\ValidationException $error) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['cantidad_ajuste' => $error->validator->errors()->first()]);
+            }
+            $partida->save();
+            OrdenCompraTotalesService::recalcular($oc);
+        }, 3);
+
+        return back()->with('success', 'Cantidad de compra actualizada.');
+    }
+
     public function update(UpdateOrdenCompraDetalleRequest $request, $ordenCompraId, $detalleId)
     {
         $oc = OrdenCompra::findOrFail($ordenCompraId);
@@ -485,16 +523,18 @@ private function syncProductoProveedorDesdeDetalle(OrdenCompra $oc, OrdenCompraD
                 $detalle->obra_requisicion_detalle_id = $request->input('obra_requisicion_detalle_id');
             }
             $vinculadoAInsumoRequisitado = $detalle->obra_civil_insumo_id && $detalle->getOriginal('obra_requisicion_detalle_id');
-            if ($vinculadoAInsumoRequisitado && ($detalle->isDirty('obra_requisicion_detalle_id')
+            if (($vinculadoAInsumoRequisitado || $detalle->cantidad_antes_ajuste !== null) && ($detalle->isDirty('obra_requisicion_detalle_id')
                 || UnidadMedidaCatalogo::equivalente($request->unidad) !== UnidadMedidaCatalogo::equivalente($detalle->unidad))) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'unidad' => 'Conserva la partida de requisición y su unidad para recibir el insumo de obra.',
                 ]);
             }
 
-            $cantidad = (float)$request->cantidad;
-            $precio   = (float)$request->precio_unitario;
-            $importes = $this->calcularImportesPartida($request, $cantidad, $precio);
+            $partidaRequisitada = (bool) $detalle->getOriginal('obra_requisicion_detalle_id');
+            $cantidad = $partidaRequisitada ? (float) $detalle->cantidad : (float) $request->cantidad;
+            $precio = (float) $request->precio_unitario;
+            $importeCapturado = !$partidaRequisitada && $request->filled('importe') ? (float) $request->importe : null;
+            $importes = $this->calcularImportesPartida($cantidad, $precio, (float) $request->descuento_porcentaje, $importeCapturado);
             $descuentoPorcentaje = $importes['descuento_porcentaje'];
             $descuentoImporte = $importes['descuento_importe'];
             $importe = $importes['importe'];

@@ -26,6 +26,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\BuildsCompraRecepcionDirectaDatabase;
 use Tests\TestCase;
 
@@ -254,7 +255,9 @@ class ObraCivilRequisicionTest extends TestCase
         $primera = $this->varilla($grupo, 'VAR-3', 'Varilla #3 de 12 m', 6.72);
         $segunda = $this->varilla($grupo, 'VAR-4', 'Varilla #4 de 12 m', 11.88);
         $obra = Obra::findOrFail(41);
-        $this->actingAs($this->buyer());
+        $buyer = $this->buyer();
+        $buyer->shouldReceive('canAny')->andReturn(true);
+        $this->actingAs($buyer);
         $controller = app(ObraRequisicionController::class);
         $catalogo = $controller->catalogo(Request::create('/', 'GET', ['tipo_id' => 1, 'desde_insumos' => 1]), $obra)->getData(true);
         $this->assertSame([$primera, $segunda], array_column($catalogo['items'][0]['presentaciones'], 'id'));
@@ -304,8 +307,48 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame('53.760', $detalle->fresh()->cantidad);
         $this->assertEqualsWithDelta(873.60, (float) $detalle->fresh()->importe, 0.0001);
 
+        $controllerCompra = app(OrdenCompraDetalleController::class);
+        try {
+            $controllerCompra->ajustarCantidad(Request::create('/', 'PATCH', ['cantidad_ajuste' => '86.290']), $orden->id, $detalle->id);
+            $this->fail('Debe pedir un motivo del ajuste.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('motivo_ajuste_cantidad', $error->errors());
+        }
+        $this->assertSame('53.760', $detalle->fresh()->cantidad);
+
+        $ajusteMenor = Request::create('/', 'PATCH', ['cantidad_ajuste' => '45.000', 'motivo_ajuste_cantidad' => 'Menor peso cotizado']);
+        $controllerCompra->ajustarCantidad($ajusteMenor, $orden->id, $detalle->id);
+        $this->assertSame('45.000', $detalle->fresh()->cantidad);
+        $this->assertEqualsWithDelta(8.76, $compras->solicitudesPendientes()->sole()['materiales']->sole()['cantidad'], 0.00001);
+
+        $ajuste = Request::create('/', 'PATCH', ['cantidad_ajuste' => '86.290', 'motivo_ajuste_cantidad' => 'Peso de la cotización']);
+        $controllerCompra->ajustarCantidad($ajuste, $orden->id, $detalle->id);
+        $ajustada = $detalle->fresh();
+        $this->assertSame('86.290', $ajustada->cantidad);
+        $this->assertSame('53.760', $ajustada->cantidad_antes_ajuste);
+        $this->assertSame('Peso de la cotización', $ajustada->motivo_ajuste_cantidad);
+        $this->assertSame('1402.21', $ajustada->importe);
+        $this->assertSame(8.0, $ajustada->presentacionCotizacion()['piezas']);
+        $this->assertTrue($compras->solicitudesPendientes()->isEmpty());
+
         $orden->update(['estado' => 'AUTORIZADA']);
-        $this->assertEqualsWithDelta(0.11316, app(ObraCivilInsumoBalanceService::class)->summary($insumo)['used_quantity'], 0.00001);
+        $this->assertEqualsWithDelta(0.14569, app(ObraCivilInsumoBalanceService::class)->summary($insumo)['used_quantity'], 0.00001);
+        $recepciones = app(CompraRecepcionDirectaService::class);
+        $recibo = $this->receiptInput(53.76);
+        $recibo['partidas'][0]['orden_compra_detalle_id'] = $detalle->id;
+        $primeraEntrega = $recepciones->confirmar($orden, $recibo, $buyer);
+        $sobrante = $this->receiptInput(32.53);
+        $sobrante['partidas'][0]['orden_compra_detalle_id'] = $detalle->id;
+        $segundaEntrega = $recepciones->confirmar($orden, $sobrante, $buyer);
+        $this->assertSame('86.290', $detalle->fresh()->cantidad_recibida);
+        $this->assertSame('53.760', $partidas[0]->fresh()->cantidad_surtida);
+        $this->assertSame('53.760', $partidas[0]->fresh()->cantidad_autorizada);
+
+        $reversion = app(CompraRecepcionDirectaReversionService::class);
+        $reversion->revertir($primeraEntrega, $buyer, 'Correccion del primer recibo');
+        $this->assertSame('32.530', $partidas[0]->fresh()->cantidad_surtida);
+        $reversion->revertir($segundaEntrega, $buyer, 'Correccion del segundo recibo');
+        $this->assertSame('0.000', $partidas[0]->fresh()->cantidad_surtida);
     }
 
     private function varilla(int $grupo, string $sku, string $descripcion, float $peso): int

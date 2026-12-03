@@ -57,8 +57,17 @@ class CompraRecepcionDirectaReversionService
                 if ($movs->count() !== 2 || ! $movs->contains(fn ($m) => (int) $m->documento_id === (int) $entrada->id && $m->tipo_movimiento === 'in' && abs((float) $m->cantidad - (float) $linea->cantidad_inventario) < 0.000001)
                     || ! $movs->contains(fn ($m) => (int) $m->documento_id === (int) $salida->id && $m->tipo_movimiento === 'out' && abs((float) $m->cantidad - (float) $linea->cantidad_inventario) < 0.000001)) $this->error('Los movimientos originales no coinciden con la recepción.');
             }
+            $saldos = app(CompraRequisicionSaldoService::class);
             foreach ($detalles->whereNotNull('obra_requisicion_detalle_id')->groupBy('obra_requisicion_detalle_id') as $id => $grupo) {
-                $req = $reqs->get($id); $cantidad = (float) $grupo->sum('cantidad_inventario');
+                $cantidad = $grupo->sum(function ($linea) use ($detallesOc, $saldos) {
+                    $oc = $detallesOc->get($linea->orden_compra_detalle_id);
+                    $antes = (float) $oc->cantidad_recibida;
+                    $restante = max(0, $antes - (float) $linea->cantidad_recibida);
+
+                    return $saldos->diferenciaImputable($oc, $restante, $antes, (float) $linea->factor_inventario);
+                });
+                if ($cantidad <= 0) continue;
+                $req = $reqs->get($id);
                 if (! $req || in_array($req->estado, ['cancelada', 'rechazada'], true) || (float) $req->cantidad_surtida + 0.000001 < $cantidad) $this->error('El estado o saldo surtido de requisición no permite esta reversión.');
                 $req->cantidad_surtida = round((float) $req->cantidad_surtida - $cantidad, 3);
                 $req->estado = (float) $req->cantidad_surtida > 0 ? 'surtida_parcial' : 'pendiente';

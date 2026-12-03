@@ -641,7 +641,7 @@
         </td>
 
         <td class="p-2 text-center">
-            @if(!$bloqueado && !$detailShowsCommercial)
+            @if(!$bloqueado && !$detailShowsCommercial && !$d->obra_requisicion_detalle_id)
                 <input form="formEncabezadoOc"
                        name="detalles[{{ $d->id }}][cantidad]"
                        type="number"
@@ -676,13 +676,38 @@
             @else
                 <div>{{ number_format($detailDisplayQuantity, 4) }} {{ $detailDisplayUnit }}</div>
                 @if($cotizacion && $compraEnKg)
-                    <div class="text-xs text-slate-500">{{ number_format($cotizacion['piezas']) }} PZA</div>
+                    <div class="text-xs text-slate-500">{{ number_format($cotizacion['piezas']) }} PZA de la requisición</div>
                 @elseif($cotizacion)
                     <div class="text-xs text-slate-500">{{ $cotizacion['descripcion'] }}</div>
                     <div class="text-xs text-slate-500">
                         {{ number_format($cotizacion['piezas'], 4) }} PZA / {{ number_format($cotizacion['kg'], 4) }} KG
                     </div>
                 @endif
+            @endif
+            @if($d->cantidad_antes_ajuste !== null)
+                <div class="mt-1 text-xs text-slate-500">Cantidad original {{ number_format((float) $d->cantidad_antes_ajuste, 3) }} {{ $d->unidad }}</div>
+                <div class="mt-1 text-xs text-slate-700">Ajuste: {{ $d->motivo_ajuste_cantidad }}</div>
+            @endif
+            @if(!$bloqueado && $d->obra_requisicion_detalle_id && (float) $d->cantidad_recibida <= 0)
+                @php($errorAjuste = (int) old('partida_ajuste') === (int) $d->id && $errors->hasAny(['cantidad_ajuste', 'motivo_ajuste_cantidad']))
+                <details class="mx-auto mt-2 max-w-56" @if($errorAjuste) open @endif>
+                    <summary class="cursor-pointer text-xs font-semibold text-[#0B265A]">Ajustar cantidad</summary>
+                    <form method="POST" action="{{ route('ordenes_compra.detalles.ajustar_cantidad', [$oc->id, $d->id]) }}" class="mt-2 space-y-2 text-left" data-loading-form>
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="partida_ajuste" value="{{ $d->id }}">
+                        <label for="cantidad-ajuste-{{ $d->id }}" class="block text-xs">Cantidad de compra ({{ $d->unidad }})</label>
+                        <input id="cantidad-ajuste-{{ $d->id }}" name="cantidad_ajuste" type="number" required min="0.001" step="0.001"
+                               value="{{ $errorAjuste ? old('cantidad_ajuste') : $d->cantidad }}" class="w-full rounded border p-1.5 text-right">
+                        <label for="motivo-ajuste-{{ $d->id }}" class="block text-xs">Motivo del ajuste</label>
+                        <textarea id="motivo-ajuste-{{ $d->id }}" name="motivo_ajuste_cantidad" required maxlength="255" rows="2"
+                                  class="w-full rounded border p-1.5 text-xs">{{ $errorAjuste ? old('motivo_ajuste_cantidad') : '' }}</textarea>
+                        @if($errorAjuste)
+                            <p role="alert" class="text-xs text-red-700">{{ $errors->first('cantidad_ajuste') ?: $errors->first('motivo_ajuste_cantidad') }}</p>
+                        @endif
+                        <button type="submit" class="rounded bg-[#0B265A] px-2 py-1 text-xs font-semibold text-white">Guardar ajuste</button>
+                    </form>
+                </details>
             @endif
         </td>
 

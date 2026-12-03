@@ -957,6 +957,7 @@ Route::middleware('auth','verified')->group(function () {
     Route::post('ordenes_compra/{orden}/detalles', [OrdenCompraDetalleController::class, 'store'])->name('ordenes_compra.detalles.store');
 
     Route::put('ordenes_compra/{orden}/detalles/{detalle}', [OrdenCompraDetalleController::class, 'update'])->name('ordenes_compra.detalles.update');
+    Route::patch('ordenes_compra/{orden}/detalles/{detalle}/cantidad', [OrdenCompraDetalleController::class, 'ajustarCantidad'])->name('ordenes_compra.detalles.ajustar_cantidad');
 
     Route::delete('ordenes_compra/{orden}/detalles/{detalle}', [OrdenCompraDetalleController::class, 'destroy'])->name('ordenes_compra.detalles.destroy');
     Route::get('ordenes_compra/{orden_compra}/print', [OrdenCompraController::class, 'print'])->name('ordenes_compra.print');

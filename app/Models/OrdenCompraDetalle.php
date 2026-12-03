@@ -64,6 +64,7 @@ class OrdenCompraDetalle extends Model
     protected $casts = [
         'cantidad' => 'decimal:3',
         'cantidad_recibida' => 'decimal:3',
+        'cantidad_antes_ajuste' => 'decimal:3',
         'precio_unitario' => 'decimal:4',
         'precio_tope' => 'decimal:4',
         'sobreprecio_autorizado_por' => 'integer',
@@ -187,10 +188,15 @@ class OrdenCompraDetalle extends Model
             'factor' => $factor,
             'cantidad' => round((float) $this->cantidad * $factor, 4),
             'precio' => (float) $this->precio_unitario / $factor,
-            'piezas' => round((float) $this->cantidad * $piezasPorUnidad, ($snapshot['presentacion_por_piezas'] ?? false) ? 0 : 4),
+            'piezas' => ($snapshot['presentacion_por_piezas'] ?? false) ? round($piezasSolicitud) : round((float) $this->cantidad * $piezasPorUnidad, 4),
             'kg' => round((float) $this->cantidad * $kgPorUnidad, 4),
             'descripcion' => $linea['descripcion'] ?? $this->descripcion,
         ];
+    }
+
+    public function cantidadImputableRequisicion(float $cantidad): float
+    {
+        return min($cantidad, (float) ($this->cantidad_antes_ajuste ?? $this->cantidad));
     }
 
     public function getCantidadPendienteAttribute(): float

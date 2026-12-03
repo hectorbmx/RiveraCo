@@ -1611,7 +1611,10 @@ foreach ($oc->detalles as $detalle) {
             $desc .= "\n" . $cotizacion['descripcion'];
         }
         if ($displayUni === 'KG') {
-            $desc .= "\nEquivalente a " . rtrim(rtrim(number_format($cotizacion['piezas'], 4), '0'), '.') . " piezas";
+            $piezas = rtrim(rtrim(number_format($cotizacion['piezas'], 4), '0'), '.');
+            $desc .= $detalle->cantidad_antes_ajuste !== null
+                ? "\nPiezas de referencia de la requisición: {$piezas}"
+                : "\nEquivalente a {$piezas} piezas";
         }
         $articuloProveedor = $detalle->obra_civil_insumo_snapshot['cotizacion_proveedor']['articulo'] ?? null;
         if ($articuloProveedor) {
