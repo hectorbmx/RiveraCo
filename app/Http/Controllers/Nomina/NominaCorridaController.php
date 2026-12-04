@@ -122,6 +122,7 @@ class NominaCorridaController extends Controller
                 + (float) $ex;
         });
         $totalDeducciones = $corrida->recibos->sum('total_deducciones');
+        $totalInfonavit = $corrida->recibos->sum('infonavit_legacy');
         $totalNeto = $corrida->recibos->sum('sueldo_neto');
         $totalHorasExtra = (float) $corrida->recibos->sum('horas_extra');
         $totalEmpleados = $corrida->recibos->where('sueldo_neto', '>', 0)->count() ?: $corrida->recibos->count();
@@ -132,7 +133,7 @@ class NominaCorridaController extends Controller
             ->get(['id','clave_obra','nombre']);
 
         return view('nomina.corridas.show', compact(
-            'corrida','totalBruto','totalDeducciones','totalNeto','totalHorasExtra','totalEmpleados','obras'
+            'corrida','totalBruto','totalDeducciones','totalInfonavit','totalNeto','totalHorasExtra','totalEmpleados','obras'
         ));
     }
 
@@ -663,6 +664,7 @@ class NominaCorridaController extends Controller
                 'kpis' => [
                     'total_bruto'       => $totalBruto,
                     'total_deducciones' => $totalDeducciones,
+                    'total_infonavit'   => $corrida->recibos->sum('infonavit_legacy'),
                     'total_neto'        => $totalNeto,
                     'total_horas_extra' => $totalHorasExtra,
                     'total_empleados'   => $totalEmpleados,

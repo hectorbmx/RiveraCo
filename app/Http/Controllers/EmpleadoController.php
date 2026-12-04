@@ -30,6 +30,7 @@ public function index(Request $request)
     $estatus = in_array($estatus, ['activo', 'baja', 'todos'], true) ? $estatus : 'activo';
     $area    = $request->get('area');    // id de area
     $areaCodigo = $request->get('area_codigo');
+    $sinFoto = $request->boolean('sin_foto');
     $documentosSort = $request->get('documentos_sort');
     $documentosSort = in_array($documentosSort, ['asc', 'desc'], true) ? $documentosSort : null;
     $perPage = (int) $request->get('per_page', 15);
@@ -79,6 +80,7 @@ public function index(Request $request)
             $q->where('Estatus', 2);
         })
 
+        ->when($sinFoto, fn ($q) => $q->sinFoto())
         ->when($area, function ($q) use ($area) {
             $q->where('Area', $area);
         });
@@ -139,6 +141,8 @@ public function index(Request $request)
             'estatus' => $estatus,
             'area' => $area,
             'documentos_sort' => $documentosSort,
+            'sin_foto' => $sinFoto ? 1 : null,
+            'per_page' => $perPage,
         ]);
 
     return view('empleados.index', 
@@ -151,6 +155,7 @@ public function index(Request $request)
         'documentosObligatorios',
         'documentosSort',
         'perPage',
+        'sinFoto',
         'resumenCaptura',
         ));
 }
@@ -224,7 +229,7 @@ public function store(Request $request)
     | puesto_base
     |--------------------------------------------------------------------------
     | Si no viene puesto_base lo tomamos del Puesto
-    | y lo normalizamos en MAYÃšSCULAS
+ | y lo normalizamos en MAYÚSCULAS
     */
     if (empty($data['puesto_base']) && !empty($data['Puesto'])) {
         $data['puesto_base'] = $data['Puesto'];
@@ -432,7 +437,7 @@ if ($tab === 'epp') {
 
 
     /**
-     * ValidaciÃ³n centralizada
+ * Validación centralizada
      */
     protected function validateData(Request $request, bool $isCreate = true): array
     {
@@ -501,6 +506,7 @@ if ($tab === 'epp') {
             ->when($estatus === 'activo', fn ($q) => $q->where('Estatus', 1))
             ->when($estatus === 'baja', fn ($q) => $q->where('Estatus', 2))
             ->when($area, fn ($q) => $q->where('Area', $area))
+            ->when($request->boolean('sin_foto'), fn ($q) => $q->sinFoto())
             ->orderByRaw('LOWER(TRIM(COALESCE(Apellidos, ""))) ASC')
             ->orderByRaw('LOWER(TRIM(COALESCE(Nombre, ""))) ASC');
 

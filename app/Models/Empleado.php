@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Obra;
 use App\Models\Area;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Empleado extends Model
@@ -67,6 +68,10 @@ class Empleado extends Model
         return 'id_Empleado';
     }
 
+    public function scopeSinFoto(Builder $query): Builder
+    {
+        return $query->where(fn ($empleados) => $empleados->whereNull('foto')->orWhereRaw("TRIM(foto) = ''"));
+    }
 
     public function listaRayaPrincipal()
     {

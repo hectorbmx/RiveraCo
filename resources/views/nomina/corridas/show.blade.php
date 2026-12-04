@@ -194,37 +194,46 @@
         </div>
     @endunless
 
-    {{-- KPIs (5 tarjetas ajustadas en 1 sola fila) --}}
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between">
+    {{-- KPIs de la corrida --}}
+    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #1a3a5c">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total bruto</div>
             <div class="mt-1.5 text-xl font-bold text-slate-900 truncate">
                 $<span id="kpi-bruto">{{ number_format($totalBruto ?? 0, 2) }}</span>
             </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between">
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #4f46e5">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Horas extra</div>
             <div class="mt-1.5 text-xl font-bold text-indigo-600 truncate">
                 $<span id="kpi-horas-extra">{{ number_format($totalHorasExtra ?? 0, 2) }}</span>
             </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between">
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #e11d48">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Deducciones</div>
             <div class="mt-1.5 text-xl font-bold text-rose-600 truncate">
                 $<span id="kpi-deducciones">{{ number_format($totalDeducciones ?? 0, 2) }}</span>
             </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between">
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #d97706">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {{ $corrida->estaPagada() ? 'Total Infonavit pagado' : 'Total Infonavit retenido' }}
+            </div>
+            <div class="mt-1.5 text-xl font-bold text-amber-700 break-words">
+                $<span id="kpi-infonavit">{{ number_format($totalInfonavit, 2) }}</span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #10b981">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total neto</div>
             <div class="mt-1.5 text-xl font-bold text-emerald-600 truncate">
                 $<span id="kpi-neto">{{ number_format($totalNeto ?? 0, 2) }}</span>
             </div>
         </div>
 
-        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between">
+        <div class="bg-white rounded-xl shadow-sm p-3.5 border border-slate-100 flex flex-col justify-between" style="border-left: 4px solid #0284c7">
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Empleados pagados</div>
             <div class="mt-1.5 text-xl font-bold text-slate-900 truncate">
                 <span id="kpi-empleados">{{ $totalEmpleados ?? $corrida->recibos->count() }}</span> <span class="text-xs font-normal text-slate-400">empleados</span>
@@ -669,6 +678,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const kpiBruto      = document.getElementById('kpi-bruto');
   const kpiDeds       = document.getElementById('kpi-deducciones');
+  const kpiInfonavit  = document.getElementById('kpi-infonavit');
   const kpiNeto       = document.getElementById('kpi-neto');
   const kpiHorasExtra = document.getElementById('kpi-horas-extra');
   const kpiEmpleados  = document.getElementById('kpi-empleados');
@@ -795,6 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (resData.kpis) {
         if (kpiBruto)      kpiBruto.textContent      = money(parseFloat(resData.kpis.total_bruto));
         if (kpiDeds)       kpiDeds.textContent       = money(parseFloat(resData.kpis.total_deducciones));
+        if (kpiInfonavit)  kpiInfonavit.textContent  = money(Number(resData.kpis.total_infonavit ?? 0));
         if (kpiNeto)       kpiNeto.textContent       = money(parseFloat(resData.kpis.total_neto));
         if (kpiHorasExtra) kpiHorasExtra.textContent = money(parseFloat(resData.kpis.total_horas_extra || 0));
         if (kpiEmpleados)  kpiEmpleados.textContent  = resData.kpis.total_empleados;
@@ -824,17 +835,19 @@ document.addEventListener('DOMContentLoaded', () => {
   window.queueAutosave = queueAutosave;
 
   const recalcularKpis = () => {
-    let sumBruto = 0, sumDeds = 0, sumNeto = 0, sumHE = 0, countPagados = 0;
+    let sumBruto = 0, sumDeds = 0, sumNeto = 0, sumHE = 0, sumInfonavit = 0, countPagados = 0;
     filas.forEach(f => {
       const b = parseFloat(f.querySelector('.js-bruto')?.textContent || '0') || 0;
       const d = parseFloat(f.querySelector('.js-deducciones')?.textContent || '0') || 0;
       const n = parseFloat(f.querySelector('.js-neto')?.textContent || '0') || 0;
       const he = parseFloat(f.querySelector('[name*="[horas_extra]"]')?.value || '0') || 0;
       sumBruto += b; sumDeds += d; sumNeto += n; sumHE += he;
+      sumInfonavit += numVal(f.querySelector('[name$="[infonavit]"]'));
       if (n > 0) countPagados++;
     });
     if (kpiBruto)      kpiBruto.textContent      = money(sumBruto);
     if (kpiDeds)       kpiDeds.textContent       = money(sumDeds);
+    if (kpiInfonavit)  kpiInfonavit.textContent  = money(sumInfonavit);
     if (kpiNeto)       kpiNeto.textContent       = money(sumNeto);
     if (kpiHorasExtra) kpiHorasExtra.textContent = money(sumHE);
     if (kpiEmpleados)  kpiEmpleados.textContent  = countPagados || filas.length;

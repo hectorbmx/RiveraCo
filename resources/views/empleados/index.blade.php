@@ -19,9 +19,19 @@
         $documentosSortUrl = route('empleados.index', array_merge(request()->except('page'), ['documentos_sort' => $documentosNextSort]));
         $perPageActual = $perPage ?? (int) request('per_page', 15);
         $perPageOpciones = [15, 25, 50, 100];
+        $filtrosFoto = request()->except(['page', 'sin_foto']);
+        if (!$sinFoto) {
+            $filtrosFoto['sin_foto'] = 1;
+        }
     @endphp
 
     <x-filters.card action="{{ route('empleados.index') }}" class="mb-6">
+        @if($sinFoto)
+            <input type="hidden" name="sin_foto" value="1">
+        @endif
+        @if($perPageActual !== 15)
+            <input type="hidden" name="per_page" value="{{ $perPageActual }}">
+        @endif
         @if($documentosSortActual)
             <input type="hidden" name="documentos_sort" value="{{ $documentosSortActual }}">
         @endif
@@ -53,6 +63,13 @@
                 submit-label="Filtrar"
                 clear-url="{{ route('empleados.index') }}"
                 class="flex-1" />
+
+            <a href="{{ route('empleados.index', $filtrosFoto) }}"
+               aria-label="{{ $sinFoto ? 'Quitar filtro Sin foto' : 'Filtrar empleados sin foto' }}"
+               class="whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-semibold shadow-sm transition
+                      {{ $sinFoto ? 'border-[#FFC107] bg-[#FFC107] text-[#0B265A]' : 'border-white/25 bg-white/10 text-white hover:bg-white/20' }}">
+                {{ $sinFoto ? 'Sin foto activo' : 'Sin foto' }}
+            </a>
 
             <a href="{{ route('usuarios.export', request()->query()) }}"
                title="Exportar a Excel"

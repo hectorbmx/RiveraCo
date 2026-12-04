@@ -86,8 +86,14 @@ class NominaCostoSueldoObraTest extends TestCase
                 'empleado_id' => $ultimo + $indice, 'obra_id' => $obra->id, 'periodo_label' => $corrida->periodo_label,
                 'fecha_inicio' => $corrida->fecha_inicio, 'fecha_fin' => $corrida->fecha_fin,
                 'total_percepciones' => 1500, 'horas_extra' => 200, 'comisiones_monto' => 300,
+                'infonavit_legacy' => $indice * 100,
                 'sueldo_neto' => 1900, 'status' => 'pendiente',
             ]));
+            $this->get(route('nomina.corridas.show', $corrida))->assertOk()
+                ->assertSee('Total Infonavit retenido')
+                ->assertSee('<span id="kpi-infonavit">600.00</span>', false);
+            $this->postJson(route('nomina.corridas.recibos.autosave', [$corrida, $recibos[1]]), ['infonavit' => 250])
+                ->assertOk()->assertJsonPath('kpis.total_infonavit', 650);
             $reporte = app(ReporteObrasService::class);
             $cerrar = route('nomina.corridas.cerrar', $corrida);
             $this->assertSame(2000.0, $reporte->indicadores($obra)['gastado']);
@@ -115,6 +121,9 @@ class NominaCostoSueldoObraTest extends TestCase
             $this->post($cerrar)->assertRedirect()->assertSessionHas('success');
             $this->post($cerrar)->assertRedirect()->assertSessionHas('error');
             $this->post(route('nomina.corridas.pagar', $corrida))->assertRedirect()->assertSessionHas('success');
+            $this->get(route('nomina.corridas.show', $corrida))->assertOk()
+                ->assertSee('Total Infonavit pagado')
+                ->assertSee('<span id="kpi-infonavit">650.00</span>', false);
             $this->assertSame(2100.0, $reporte->indicadores($obra)['gastado']);
             $this->assertEquals($alternativo->id, $recibos[0]->fresh()->costo_obra_concepto_id);
         } finally {
