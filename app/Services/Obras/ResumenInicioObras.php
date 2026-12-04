@@ -64,17 +64,18 @@ class ResumenInicioObras
                 })->sortBy('nombre');
 
             $facturasObra = $facturasRegistradas->get($obra->id);
-            $montoObra = $obra->monto_modificado ?? $obra->monto_contratado ?? 0;
+            $montoObra = $obra->monto_modificado ?? $obra->monto_contratado;
 
             return [
                 'obra' => $obra,
+                'monto_obra' => $montoObra,
                 'maquinas' => $obra->asignacionesMaquina->pluck('maquina.nombre')->filter()->unique(),
                 'residentes' => $personal->where('residente', true)->pluck('nombre')->filter()->unique(),
                 'personal' => $personal,
                 'avance' => $avance,
                 'base_avance' => $esCivil ? 'Estimaciones confirmadas' : 'Perforaciones ejecutadas',
-                'facturado' => $this->porcentaje($facturasSat[$obra->id] ?? $facturasObra?->facturado ?? 0, $montoObra),
-                'cobrado' => $this->porcentaje($cobros[$obra->id] ?? $facturasObra?->cobrado ?? 0, $montoObra),
+                'facturado' => $this->porcentaje($facturasSat[$obra->id] ?? $facturasObra?->facturado ?? 0, $montoObra ?? 0),
+                'cobrado' => $this->porcentaje($cobros[$obra->id] ?? $facturasObra?->cobrado ?? 0, $montoObra ?? 0),
                 'gastos' => $gastos[$obra->id],
             ];
         });

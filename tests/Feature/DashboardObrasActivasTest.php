@@ -53,6 +53,15 @@ class DashboardObrasActivasTest extends TestCase
                 'clave_obra' => 'DASH-T-'.$cliente->id,
                 'estatus_nuevo' => Obra::ESTATUS_TERMINADA,
             ]);
+            $obrasPorTipo = ['civil' => $activa];
+            foreach (['pilas', 'pozos'] as $tipo) {
+                $obrasPorTipo[$tipo] = Obra::create([
+                    'nombre' => 'Prueba Dashboard '.$tipo,
+                    'clave_obra' => 'DASH-'.strtoupper($tipo).'-'.$cliente->id,
+                    'estatus_nuevo' => Obra::ESTATUS_EJECUCION,
+                    'tipo_obra' => strtoupper($tipo),
+                ] + $datos);
+            }
 
             $catalogo = CivilCatalogImport::create([
                 'obra_id' => $activa->id, 'filename' => 'prueba.xlsx', 'status' => 'imported', 'total_amount' => 1000,
@@ -78,8 +87,11 @@ class DashboardObrasActivasTest extends TestCase
             $this->assertSame('/dashboard', RouteServiceProvider::HOME);
             $this->actingAs($administrador)->get('/dashboard')
                 ->assertOk()
-                ->assertSee($activa->clave_obra)
+                ->assertSeeInOrder([$activa->clave_obra, $activa->nombre, '$2,000.00 MXN'])
+                ->assertSee($obrasPorTipo['pilas']->clave_obra)
+                ->assertSee($obrasPorTipo['pozos']->clave_obra)
                 ->assertDontSee($terminada->clave_obra)
+                ->assertDontSee('Reporte diario de maquinaria')
                 ->assertSeeInOrder(['Avance de obra', '40%', 'Avance facturado', '60%', 'Avance cobrado', '25%'])
                 ->assertSee('$1,750.00');
 
@@ -102,6 +114,18 @@ class DashboardObrasActivasTest extends TestCase
 
             $this->get('/dashboard')->assertOk()
                 ->assertSeeInOrder(['Avance facturado', '80%', 'Avance cobrado', '25%']);
+
+            foreach ($obrasPorTipo as $tipo => $obra) {
+                $respuesta = $this->get(route('dashboard', ['tipo_obra' => $tipo]))
+                    ->assertOk()
+                    ->assertViewHas('tipo', $tipo)
+                    ->assertSee('data-tipo="'.strtoupper($obra->tipo_obra).'"', false)
+                    ->assertSee($obra->clave_obra)
+                    ->assertDontSee($terminada->clave_obra);
+                foreach (array_diff_key($obrasPorTipo, [$tipo => true]) as $otraObra) {
+                    $respuesta->assertDontSee($otraObra->clave_obra);
+                }
+            }
 
             $this->actingAs(User::factory()->create())->get('/dashboard')
                 ->assertOk()
