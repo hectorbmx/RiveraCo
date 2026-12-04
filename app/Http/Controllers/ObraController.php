@@ -357,41 +357,9 @@ private function usuarioActualEsResidente(): bool
 
 private function aplicarVisibilidadObras($query): void
 {
-    $user = auth()->user();
-
-    if (!$user || $user->hasAnyRole(['super-admin', 'admin-rivera'])) {
-        return;
+    if ($user = auth()->user()) {
+        $query->visiblePara($user);
     }
-
-    $empleado = $this->empleadoUsuarioActual();
-
-    if (!$empleado) {
-        $query->whereRaw('1 = 0');
-        return;
-    }
-
-    if ($this->usuarioActualEsResidente()) {
-        $empleadoId = $empleado->id_Empleado;
-
-        $query->where(function ($q) use ($empleadoId) {
-            $q->where('responsable_id', $empleadoId)
-                ->orWhereHas('empleadosAsignados', function ($asignacion) use ($empleadoId) {
-                    $asignacion->where('empleado_id', $empleadoId)
-                        ->where('activo', true);
-                });
-        });
-
-        return;
-    }
-
-    $areaUsuarioId = $this->areaUsuarioActualId();
-
-    if ($areaUsuarioId) {
-        $query->where('area_id', $areaUsuarioId);
-        return;
-    }
-
-    $query->whereRaw('1 = 0');
 }
 
     private function tiposObraDisponibles(): array

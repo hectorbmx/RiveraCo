@@ -2,21 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Cliente;
 use App\Models\Obra;
+use App\Services\Obras\ResumenInicioObras;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-      public function index()
+    public function index(Request $request, ResumenInicioObras $resumen): View
     {
-        return view('dashboard.index', [
-            'totalClientes'   => Cliente::count(),
+        $obras = Obra::query()
+            ->visiblePara($request->user())
+            ->where('estatus_nuevo', Obra::ESTATUS_EJECUCION)
+            ->with([
+                'asignacionesMaquina' => fn ($asignaciones) => $asignaciones->abiertas()->with('maquina')->latest('fecha_inicio'),
+                'empleadosAsignados' => fn ($asignaciones) => $asignaciones->where('activo', true)->with(['empleado', 'rol']),
+            ])
+            ->orderByDesc('fecha_inicio_real')
+            ->orderByDesc('id')
+            ->paginate(12);
 
-            // obras en ejecución (estatus_nuevo = 2)
-            'obrasActivas'    => Obra::where('estatus_nuevo',Obra::ESTATUS_EJECUCION)->count(),
+        $obras->setCollection($resumen->tarjetas($obras->getCollection()));
 
-            // obras terminadas (estatus_nuevo = 4)
-            'obrasTerminadas' => Obra::where('estatus_nuevo', Obra::ESTATUS_TERMINADA)->count(),
-        ]);
+        return view('dashboard.index', compact('obras'));
     }
 }

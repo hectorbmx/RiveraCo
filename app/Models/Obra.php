@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -114,6 +115,32 @@ class Obra extends Model
     'usa_bentonita'           => 'boolean',
 ];
 
+
+    public function scopeVisiblePara(Builder $query, User $usuario): Builder
+    {
+        if ($usuario->hasAnyRole(['super-admin', 'admin-rivera'])) {
+            return $query;
+        }
+
+        $empleado = $usuario->empleado;
+        if (! $empleado) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $puesto = mb_strtoupper(trim((string) ($empleado->puesto_base ?: $empleado->Puesto)));
+        if (str_contains($puesto, 'RESIDENTE')) {
+            return $query->where(function (Builder $obras) use ($empleado) {
+                $obras->where('responsable_id', $empleado->id_Empleado)
+                    ->orWhereHas('empleadosAsignados', fn (Builder $asignaciones) => $asignaciones
+                        ->where('empleado_id', $empleado->id_Empleado)
+                        ->where('activo', true));
+            });
+        }
+
+        return $empleado->area_id
+            ? $query->where('area_id', (int) $empleado->area_id)
+            : $query->whereRaw('1 = 0');
+    }
 
     // Relación con Cliente
     public function cliente()
