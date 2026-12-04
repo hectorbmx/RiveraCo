@@ -54,19 +54,19 @@
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #1a3a5c">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $stats['total'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #d97706">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pendientes</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $stats['pendientes'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #10b981">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Autorizadas</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $stats['autorizadas'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #0284c7">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">En surtido</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $stats['en_surtido'] ?? 0 }}</p>
         </div>

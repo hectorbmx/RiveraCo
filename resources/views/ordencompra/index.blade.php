@@ -331,6 +331,7 @@
 @endif
 <div class="bg-white rounded-2xl shadow overflow-hidden">
     @php
+        $facturacion = app(\App\Services\Compras\FacturaOrdenCompraService::class);
         $estadoBadge = function ($estado) {
             $estado = strtolower(trim((string) $estado));
 
@@ -363,6 +364,13 @@
             </thead>
             <tbody>
             @foreach($ordenes as $oc)
+                @php
+                    $facturable = $facturacion->esFacturable($oc);
+                    $facturaPendiente = !$facturable || $oc->tiene_pago_sin_factura ? null : $oc->facturasProveedor->first(fn ($factura) =>
+                        $factura->fecha_emision && strtoupper($factura->moneda ?: 'MXN') === strtoupper($oc->moneda ?: 'MXN')
+                        && $facturacion->saldoProgramable($factura) > 0);
+                    $diasCredito = (int) ($oc->proveedor?->dias_credito ?? 0);
+                @endphp
                 <tr class="border-b hover:bg-slate-50 transition">
                                         <td class="py-3 px-4 text-center font-medium">
                         <div>{{ $oc->folio }}</div>
@@ -410,13 +418,11 @@
                     </td>
                     <td class="py-3 px-4 text-center text-slate-600">{{ $oc->fecha->format('d/m/Y') }}</td>
                     <td class="py-3 px-4 text-center text-slate-600">
-                        @if($oc->proveedor && $oc->fecha)
-                            @php
-                                $diasCredito = (int) ($oc->proveedor->dias_credito ?? 0);
-                                $fechaPagoSugerida = $oc->fecha->copy()->addDays($diasCredito);
-                            @endphp
-                            <div class="font-semibold text-slate-800">{{ $fechaPagoSugerida->format('d/m/Y') }}</div>
-                            <div class="text-[11px] text-slate-400">{{ $diasCredito }} dias credito</div>
+                        @if($facturaPendiente)
+                            <div class="font-semibold text-slate-800">{{ $facturaPendiente->fecha_emision->copy()->addDays($diasCredito)->format('d/m/Y') }}</div>
+                            <div class="text-[11px] text-slate-500">{{ $diasCredito }} días desde factura</div>
+                        @elseif($facturable && $oc->facturasProveedor->isEmpty())
+                            <span class="text-xs text-slate-500">Pendiente de factura</span>
                         @else
                             <span class="text-slate-400">-</span>
                         @endif
@@ -460,6 +466,11 @@
                                 @endcanany
 
                             {{-- Abrir --}}
+                            @if($facturable)
+                                @canany(['ordenes_compra.edit.access', 'ordenes de compra.access'])
+                                    @include('ordencompra.partials.adjuntar-factura', ['etiqueta' => $oc->facturasProveedor->isEmpty() ? 'Adjuntar factura' : 'Ver o adjuntar facturas'])
+                                @endcanany
+                            @endif
                             <a href="{{ route('ordenes_compra.edit',$oc->id) }}"
                             class="text-blue-600 hover:text-blue-800 font-medium text-sm transition">
                                 Editar
@@ -478,10 +489,10 @@
                                 @endcan
                             @endif
 
-                            @if(! $oc->es_caja_chica && $oc->estado_normalizado === 'autorizada' && !$oc->pagoProveedorActivo && auth()->user()?->can('pagos_proveedores.schedule.access'))
+                            @if($facturaPendiente && auth()->user()?->can('pagos_proveedores.schedule.access'))
                                 <a href="{{ route('pagos-proveedores.create', ['orden_compra_id' => $oc->id]) }}"
                                    class="text-amber-600 hover:text-amber-800 font-medium text-sm transition">
-                                    Pagar
+                                    Programar pago
                                 </a>
                             @endif
 

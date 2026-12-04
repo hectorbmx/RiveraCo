@@ -22,19 +22,19 @@
     @endphp
 
     <div class="mb-6 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #10b981">
             <p class="text-xs font-semibold uppercase text-slate-500">Sueldo activos</p>
             <p class="mt-1 text-xl font-bold text-[#0B265A]">${{ number_format((float) ($resumenSueldo['activos'] ?? 0), 2) }}</p>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #0284c7">
             <p class="text-xs font-semibold uppercase text-slate-500">Sueldo historico</p>
             <p class="mt-1 text-xl font-bold text-[#0B265A]">${{ number_format((float) ($resumenSueldo['historico'] ?? 0), 2) }}</p>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #1a3a5c">
             <p class="text-xs font-semibold uppercase text-slate-500">Total estimado</p>
             <p class="mt-1 text-xl font-bold text-[#0B265A]">${{ number_format((float) ($resumenSueldo['total'] ?? 0), 2) }}</p>
         </div>
-        <div class="rounded-xl border {{ ($resumenSueldo['sin_tipo_sueldo'] ?? 0) > 0 ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50' }} p-4">
+        <div class="rounded-xl border {{ ($resumenSueldo['sin_tipo_sueldo'] ?? 0) > 0 ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50' }} p-4" style="border-left: 4px solid #d97706">
             <p class="text-xs font-semibold uppercase {{ ($resumenSueldo['sin_tipo_sueldo'] ?? 0) > 0 ? 'text-amber-700' : 'text-slate-500' }}">Sin tipo de sueldo</p>
             <p class="mt-1 text-xl font-bold {{ ($resumenSueldo['sin_tipo_sueldo'] ?? 0) > 0 ? 'text-amber-700' : 'text-[#0B265A]' }}">{{ $resumenSueldo['sin_tipo_sueldo'] ?? 0 }}</p>
         </div>

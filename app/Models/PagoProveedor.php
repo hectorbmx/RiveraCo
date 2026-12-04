@@ -6,10 +6,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class PagoProveedor extends Model
 {
+    public const ESTATUS_COMPROMETIDOS = ['programado', 'autorizado', 'pagado'];
+
     protected $table = 'pagos_proveedores';
 
     protected $fillable = [
         'orden_compra_id',
+        'sat_cfdi_id',
         'proveedor_id',
         'cuenta_banco_empresa_id',
         'fecha_programada',
@@ -38,6 +41,11 @@ class PagoProveedor extends Model
     public function ordenCompra()
     {
         return $this->belongsTo(OrdenCompra::class, 'orden_compra_id');
+    }
+
+    public function factura()
+    {
+        return $this->belongsTo(SatCfdi::class, 'sat_cfdi_id');
     }
 
     public function proveedor()

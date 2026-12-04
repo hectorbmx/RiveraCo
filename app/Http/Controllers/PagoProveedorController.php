@@ -5,9 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\CuentaBancoEmpresa;
 use App\Models\OrdenCompra;
 use App\Models\PagoProveedor;
+use App\Models\SatCfdi;
+use App\Services\Compras\FacturaOrdenCompraService;
 use App\Services\OrdenCompraNotificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PagoProveedorController extends Controller
 {
@@ -64,6 +68,7 @@ class PagoProveedorController extends Controller
             'ordenCompra.centroCosto',
             'ordenCompra.registradoPor',
             'ordenCompra.autorizadoPor',
+            'factura',
             'proveedor',
             'cuentaBancoEmpresa',
             'programadoPor',
@@ -165,66 +170,79 @@ class PagoProveedorController extends Controller
             'total' => $pagos->sum('monto'),
         ]);
     }
-    public function create(Request $request)
+    public function create(Request $request, FacturaOrdenCompraService $facturacion)
     {
         $this->authorizePermission('pagos_proveedores.schedule.access');
-        $ordenes = $this->ordenesProgramables()->get();
-        $ordenSeleccionada = $request->orden_compra_id
-            ? $ordenes->firstWhere('id', (int) $request->orden_compra_id)
-            : null;
+        $seleccion = $request->validate([
+            'orden_compra_id' => ['nullable', 'integer'],
+            'sat_cfdi_id' => ['nullable', 'integer'],
+        ]);
+        $ordenes = $this->ordenesProgramables()->with([
+            'proveedor', 'obra', 'centroCosto',
+            'facturasProveedor' => fn ($relacion) => $facturacion->conSaldos($relacion->getQuery())->orderBy('fecha_emision')->orderBy('id'),
+        ])->get();
 
-        $cuentasBanco = CuentaBancoEmpresa::where('activa', true)
-            ->orderByDesc('principal')
-            ->orderBy('banco')
-            ->get();
+        $facturasPorOrden = $ordenes->mapWithKeys(fn (OrdenCompra $oc) => [$oc->id => $oc->facturasProveedor
+            ->filter(fn (SatCfdi $factura) => $facturacion->esProgramable($oc, $factura))
+            ->map(function (SatCfdi $factura) use ($oc, $facturacion) {
+                $dias = (int) ($oc->proveedor->dias_credito ?? 0);
+                $sugerida = $factura->fecha_emision->copy()->addDays($dias);
 
-        return view('pagos_proveedores.create', compact('ordenes', 'ordenSeleccionada', 'cuentasBanco'));
+                return [
+                    'id' => $factura->id, 'folio' => trim($factura->serie.' '.$factura->folio) ?: $factura->uuid,
+                    'emision' => $factura->fecha_emision->format('d/m/Y'),
+                    'sugerida' => $sugerida->toDateString(), 'sugerida_texto' => $sugerida->format('d/m/Y'),
+                    'saldo' => $facturacion->saldoProgramable($factura), 'moneda' => $factura->moneda ?: 'MXN',
+                    'dias' => $dias,
+                ];
+            })->values()])->filter(fn ($facturas) => $facturas->isNotEmpty());
+        $ordenes = $ordenes->filter(fn (OrdenCompra $oc) => $facturasPorOrden->has($oc->id));
+        $ordenSeleccionada = (int) old('orden_compra_id', $seleccion['orden_compra_id'] ?? 0);
+        $facturaSeleccionada = (int) old('sat_cfdi_id', $seleccion['sat_cfdi_id'] ?? 0);
+        $cuentasBanco = CuentaBancoEmpresa::where('activa', true)->orderByDesc('principal')->orderBy('banco')->get();
+
+        return view('pagos_proveedores.create', compact('ordenes', 'ordenSeleccionada', 'facturaSeleccionada', 'facturasPorOrden', 'cuentasBanco'));
     }
 
-    public function store(Request $request, OrdenCompraNotificationService $notifications)
+    public function store(Request $request, OrdenCompraNotificationService $notifications, FacturaOrdenCompraService $facturacion)
     {
         $this->authorizePermission('pagos_proveedores.schedule.access');
         $data = $request->validate([
             'orden_compra_id' => ['required', 'integer', 'exists:ordenes_compra,id'],
+            'sat_cfdi_id' => ['required', 'integer', 'exists:sat_cfdis,id'],
             'fecha_programada' => ['required', 'date'],
             'cuenta_banco_empresa_id' => ['nullable', 'integer', 'exists:cuentas_banco_empresa,id'],
-            'monto' => ['required', 'numeric', 'min:0.01'],
+            'monto' => ['required', 'numeric', 'decimal:0,2', 'between:0.01,999999999999.99'],
             'metodo_pago' => ['nullable', 'string', 'max:50'],
             'referencia' => ['nullable', 'string', 'max:255'],
             'observaciones' => ['nullable', 'string'],
         ]);
 
-        $oc = $this->ordenesProgramables()
-            ->whereKey($data['orden_compra_id'])
-            ->first();
+        $pago = DB::transaction(function () use ($data, $facturacion) {
+            $oc = $this->ordenesProgramables()->lockForUpdate()->find($data['orden_compra_id']);
+            if (!$oc || !$facturacion->esFacturable($oc)) {
+                throw ValidationException::withMessages(['orden_compra_id' => 'La OC no está disponible para programar el pago.']);
+            }
 
-        if (! $oc || ! $oc->proveedor_id || ! $oc->proveedor) {
-            return back()
-                ->withInput()
-                ->with('error', 'La orden seleccionada no tiene un proveedor válido. No se puede programar el pago.');
-        }
+            $factura = $oc->facturasProveedor()->lockForUpdate()->find($data['sat_cfdi_id']);
+            if (!$factura) {
+                throw ValidationException::withMessages(['sat_cfdi_id' => 'Selecciona una factura relacionada con esta orden.']);
+            }
+            $factura = $facturacion->conSaldos(SatCfdi::query())->findOrFail($factura->id);
+            if (!$facturacion->esProgramable($oc, $factura)) {
+                throw ValidationException::withMessages(['sat_cfdi_id' => 'La factura debe coincidir con la OC y tener saldo disponible para programar.']);
+            }
+            if ((float) $data['monto'] > $facturacion->saldoProgramable($factura)) {
+                throw ValidationException::withMessages(['monto' => 'El monto excede el saldo por programar de la factura.']);
+            }
 
-        $existe = PagoProveedor::where('orden_compra_id', $oc->id)
-            ->whereIn('estatus', ['programado', 'autorizado', 'pagado'])
-            ->exists();
-
-        if ($existe) {
-            return back()->withInput()->with('error', 'Esta orden ya tiene un pago activo o pagado.');
-        }
-
-        $pago = PagoProveedor::create([
-            'orden_compra_id' => $oc->id,
-            'proveedor_id' => $oc->proveedor_id,
-            'cuenta_banco_empresa_id' => $data['cuenta_banco_empresa_id'] ?? null,
-            'fecha_programada' => $data['fecha_programada'],
-            'monto' => $data['monto'],
-            'moneda' => $oc->moneda ?? 'MXN',
-            'metodo_pago' => $data['metodo_pago'] ?? null,
-            'referencia' => $data['referencia'] ?? null,
-            'observaciones' => $data['observaciones'] ?? null,
-            'estatus' => 'programado',
-            'programado_by' => auth()->id(),
-        ]);
+            return PagoProveedor::create($data + [
+                'proveedor_id' => $oc->proveedor_id,
+                'moneda' => $factura->moneda ?: 'MXN',
+                'estatus' => 'programado',
+                'programado_by' => auth()->id(),
+            ]);
+        }, 3);
 
         $notifications->pagoProgramado($pago);
 
@@ -295,8 +313,7 @@ class PagoProveedorController extends Controller
     private function ordenesProgramables()
     {
         return OrdenCompra::query()
-            ->with(['proveedor', 'obra', 'centroCosto'])
-            ->where('estado', 'AUTORIZADA')
+            ->whereIn('estado', ['AUTORIZADA', 'VERIFICADA'])
             ->where(function ($q) {
                 $q->whereNull('es_caja_chica')
                     ->orWhere('es_caja_chica', false);
@@ -308,7 +325,7 @@ class PagoProveedorController extends Controller
             ->whereNotNull('proveedor_id')
             ->whereHas('proveedor')
             ->whereDoesntHave('pagosProveedor', function ($q) {
-                $q->whereIn('estatus', ['programado', 'autorizado', 'pagado']);
+                $q->whereNull('sat_cfdi_id')->whereIn('estatus', PagoProveedor::ESTATUS_COMPROMETIDOS);
             })
             ->orderByDesc('fecha')
             ->orderByDesc('id');

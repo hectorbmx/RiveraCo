@@ -148,6 +148,11 @@ class OrdenCompra extends Model
         return $this->belongsTo(User::class, 'verificado_por');
     }
 
+    public function facturasProveedor()
+    {
+        return $this->hasMany(SatCfdi::class, 'orden_compra_id');
+    }
+
     public function pagosProveedor()
     {
         return $this->hasMany(PagoProveedor::class, 'orden_compra_id');

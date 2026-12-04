@@ -109,6 +109,11 @@ public function estadoPago()
     {
         return $this->belongsTo(OrdenCompra::class, 'orden_compra_id');
     }
+
+    public function pagosProveedor(): HasMany
+    {
+        return $this->hasMany(PagoProveedor::class, 'sat_cfdi_id');
+    }
     public function programaciones()
     {
         return $this->hasMany(SatCfdiProgramacion::class, 'sat_cfdi_id');

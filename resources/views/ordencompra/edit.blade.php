@@ -27,6 +27,9 @@
         </div>
 
         <div class="space-x-2">
+            @if(app(\App\Services\Compras\FacturaOrdenCompraService::class)->esFacturable($oc))
+                @include('ordencompra.partials.adjuntar-factura', ['etiqueta' => 'Ver o adjuntar facturas'])
+            @endif
             @if($oc->modalidad_entrega === 'obra_directa' && strtoupper((string) $oc->estado) === 'AUTORIZADA' && $oc->detalles->contains(fn ($detalle) => round((float) $detalle->cantidad - (float) $detalle->cantidad_recibida, 3) > 0))
                 @can(\App\Models\CompraRecepcionDirecta::PERMISO_CONFIRMAR)
                     <a href="{{ route('ordenes_compra.recepciones_directas.create', $oc) }}" class="inline-flex rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Recibir directo en obra</a>

@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Models\DocumentoFirmante;
 use App\Services\CivilConceptBalanceService;
 use App\Services\Compras\CompraDesdeRequisicionService;
+use App\Services\Compras\FacturaOrdenCompraService;
 use App\Services\ObraCivilInsumoBalanceService;
 use App\Services\ObraCivil\ObraCivilMaterialRequestOrderService;
 use App\Services\OrdenCompraNotificationService;
@@ -121,6 +122,7 @@ class OrdenCompraController extends Controller
         trim((string) $request->query('area_codigo'))
     );
 
+    $facturacion = app(FacturaOrdenCompraService::class);
     $q = OrdenCompra::query()
         ->with([
             'proveedor',
@@ -129,7 +131,11 @@ class OrdenCompraController extends Controller
             'areaCatalogo',
             'detalles',
             'pagoProveedorActivo',
+            'facturasProveedor' => fn ($relacion) => $facturacion->conSaldos($relacion->getQuery())
+                ->orderBy('fecha_emision')->orderBy('id'),
         ])
+        ->withExists(['pagosProveedor as tiene_pago_sin_factura' => fn ($pagos) => $pagos
+            ->whereNull('sat_cfdi_id')->whereIn('estatus', \App\Models\PagoProveedor::ESTATUS_COMPROMETIDOS)])
         ->when($search, function ($query, $search) {
             $query->whereHas(
                 'proveedor',

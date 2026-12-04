@@ -57,19 +57,19 @@
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #1a3a5c">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Gastos</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $statsCajaChica['total'] ?? 0 }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #0284c7">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Registrado</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">${{ number_format((float) ($statsCajaChica['registrado'] ?? 0), 2) }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #10b981">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Autorizado</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">${{ number_format((float) ($statsCajaChica['autorizado'] ?? 0), 2) }}</p>
         </div>
-        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" style="border-left: 4px solid #d97706">
             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pendientes / rechazados</p>
             <p class="mt-2 text-2xl font-bold text-[#0B265A]">{{ $statsCajaChica['pendientes'] ?? 0 }} / {{ $statsCajaChica['rechazados'] ?? 0 }}</p>
         </div>

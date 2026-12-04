@@ -933,6 +933,9 @@ Route::middleware('auth','verified')->group(function () {
         Route::get('/horas-extras/{horaExtra}', [GiraldaController::class, 'redirectHoraExtra'])->name('horas-extras.redirect');
     });
     Route::resource('ordenes_compra', OrdenCompraController::class)->except(['show']);
+    Route::get('ordenes_compra/{ordenCompra}/facturas', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'index'])->name('ordenes_compra.facturas.index');
+    Route::post('ordenes_compra/{ordenCompra}/facturas', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'store'])->name('ordenes_compra.facturas.store');
+    Route::get('ordenes_compra/{ordenCompra}/facturas/{factura}/xml', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'xml'])->name('ordenes_compra.facturas.xml');
     Route::get('ordenes_compra/{ordenCompra}/recepciones-directas/create', [\App\Http\Controllers\CompraRecepcionDirectaController::class, 'create'])
         ->middleware(['auth', 'permission:ordenes_compra.direct_receipts.confirm.access'])
         ->name('ordenes_compra.recepciones_directas.create');

@@ -904,8 +904,8 @@
 
             <div class="border rounded-xl overflow-hidden">
                 <table class="w-full text-sm">
-                    <thead class="bg-slate-50">
-                        <tr class="border-b text-slate-500">
+                    <thead class="bg-[#0B265A] text-white">
+                        <tr>
                             <th class="py-2 px-3 text-left">Nombre</th>
                             <th class="py-2 px-3 text-left">Tipo</th>
                             <th class="py-2 px-3 text-left">Fecha firma</th>
@@ -1115,8 +1115,8 @@
 
             <div class="border rounded-xl overflow-hidden">
                 <table class="w-full text-sm">
-                    <thead class="bg-slate-50">
-                        <tr class="border-b text-slate-500">
+                    <thead class="bg-[#0B265A] text-white">
+                        <tr>
                             <th class="py-2 px-3 text-left">Nombre</th>
                             <th class="py-2 px-3 text-left">Categoría</th>
                             <th class="py-2 px-3 text-left">Versión</th>
@@ -1568,19 +1568,19 @@
 
         <div class="p-4 border-b border-slate-200 bg-white">
             <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div class="rounded-xl border border-slate-200 p-4">
+                <div class="rounded-xl border border-slate-200 p-4" style="border-left: 4px solid #1a3a5c">
                     <p class="text-xs font-bold uppercase text-slate-400">Total Solicitudes</p>
                     <p class="text-2xl font-bold text-slate-800 mt-1">{{ $solicitudesStats['total'] }}</p>
                 </div>
-                <div class="rounded-xl border border-yellow-200 p-4 bg-yellow-50">
+                <div class="rounded-xl border border-yellow-200 p-4 bg-yellow-50" style="border-left: 4px solid #d97706">
                     <p class="text-xs font-bold uppercase text-yellow-600">Pendientes</p>
                     <p class="text-2xl font-bold text-yellow-700 mt-1">{{ $solicitudesStats['solicitadas'] }}</p>
                 </div>
-                <div class="rounded-xl border border-blue-200 p-4 bg-blue-50">
+                <div class="rounded-xl border border-blue-200 p-4 bg-blue-50" style="border-left: 4px solid #0284c7">
                     <p class="text-xs font-bold uppercase text-blue-600">Autorizadas</p>
                     <p class="text-2xl font-bold text-blue-700 mt-1">{{ $solicitudesStats['autorizadas'] }}</p>
                 </div>
-                <div class="rounded-xl border border-green-200 p-4 bg-green-50">
+                <div class="rounded-xl border border-green-200 p-4 bg-green-50" style="border-left: 4px solid #10b981">
                     <p class="text-xs font-bold uppercase text-green-600">Pagadas</p>
                     <p class="text-2xl font-bold text-green-700 mt-1">{{ $solicitudesStats['pagadas'] }}</p>
                 </div>
