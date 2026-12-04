@@ -35,7 +35,7 @@ class ObraRequisicionController extends Controller
 
     public function create(Request $request, Obra $obra)
     {
-        $desdeInsumos = $request->boolean('desde_insumos');
+        $desdeInsumos = $this->esObraCivil($obra);
         $tiposRequisicion = EmpresaRequisicionTipo::query()
             ->when($desdeInsumos, fn ($query) => $query->where('origen_catalogo', 'giralda')
                 ->where('item_type', 'producto')->where('requiere_catalogo', true))
@@ -44,7 +44,6 @@ class ObraRequisicionController extends Controller
             ->get();
         $partidasAnteriores = collect();
         if ($desdeInsumos) {
-            abort_unless($this->esObraCivil($obra), 404);
             $tipoAnterior = $tiposRequisicion->find((int) $request->old('tipo_requisicion_id'));
             $lineasAnteriores = collect($request->old('partidas', []))->filter(fn ($linea) => is_array($linea));
             if ($tipoAnterior && $lineasAnteriores->isNotEmpty()) {
@@ -96,9 +95,9 @@ class ObraRequisicionController extends Controller
             'page' => (int) ($data['page'] ?? 1),
         ];
 
-        $desdeInsumos = $request->boolean('desde_insumos');
+        $desdeInsumos = $this->esObraCivil($obra);
         if ($desdeInsumos) {
-            abort_unless($this->esObraCivil($obra) && $this->esCatalogoMaterialesGiralda($tipo) && $tipo->requiere_catalogo, 404);
+            abort_unless($this->esCatalogoMaterialesGiralda($tipo) && $tipo->requiere_catalogo, 404);
         }
         $items = $desdeInsumos
             ? $this->catalogoInsumosCiviles($obra, $catalogoOptions)
@@ -171,8 +170,8 @@ class ObraRequisicionController extends Controller
             ->firstOrFail();
 
         $lineasEntrada = $this->lineasEntrada($data);
-        $desdeInsumos = $request->boolean('desde_insumos');
-        if ($desdeInsumos && (!$this->esObraCivil($obra) || !$this->esCatalogoMaterialesGiralda($tipoSeleccionado) || !$tipoSeleccionado->requiere_catalogo)) {
+        $desdeInsumos = $this->esObraCivil($obra);
+        if ($desdeInsumos && (!$this->esCatalogoMaterialesGiralda($tipoSeleccionado) || !$tipoSeleccionado->requiere_catalogo)) {
             throw ValidationException::withMessages(['tipo_requisicion_id' => 'Selecciona un catálogo de productos para requisitar insumos de esta obra civil.']);
         }
 
