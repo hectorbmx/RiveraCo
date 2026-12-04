@@ -4,20 +4,21 @@ namespace App\Services\Obras;
 
 use App\Models\CivilCatalogImport;
 use App\Models\CivilEstimation;
-use App\Models\NominaRecibo;
 use App\Models\Obra;
 use App\Models\ObraEmpleado;
 use App\Models\ObraFactura;
 use App\Models\ObraFacturaPago;
 use App\Models\ObraPila;
-use App\Models\OrdenCompra;
-use App\Models\ReposicionCajaChicaGasto;
 use App\Models\SatCfdi;
 use App\Models\SatFactura;
 use Illuminate\Support\Collection;
 
 class ResumenInicioObras
 {
+    public function __construct(private CostosObraService $costos)
+    {
+    }
+
     public function tarjetas(Collection $obras): Collection
     {
         if ($obras->isEmpty()) {
@@ -42,7 +43,7 @@ class ResumenInicioObras
             ->selectRaw("obra_id, SUM(monto) as facturado, SUM(CASE WHEN estado = 'pagada' THEN monto ELSE 0 END) as cobrado")
             ->groupBy('obra_id')->get()->keyBy('obra_id');
         $facturasSat = $this->facturacionSatPorObra($ids);
-        $gastos = $this->gastosRegistrados($ids);
+        $gastos = $this->costos->porObra($ids);
 
         return $obras->map(function (Obra $obra) use ($pilas, $estimado, $presupuestoCivil, $cobros, $facturasRegistradas, $facturasSat, $gastos) {
             $perforaciones = $pilas->get($obra->id, collect());
@@ -76,7 +77,7 @@ class ResumenInicioObras
                 'base_avance' => $esCivil ? 'Estimaciones confirmadas' : 'Perforaciones ejecutadas',
                 'facturado' => $this->porcentaje($facturasSat[$obra->id] ?? $facturasObra?->facturado ?? 0, $montoObra ?? 0),
                 'cobrado' => $this->porcentaje($cobros[$obra->id] ?? $facturasObra?->cobrado ?? 0, $montoObra ?? 0),
-                'gastos' => $gastos[$obra->id],
+                'costos' => $gastos[$obra->id],
             ];
         });
     }
@@ -98,25 +99,6 @@ class ResumenInicioObras
                 ->unique(fn ($factura) => strtoupper(trim($factura->uuid)))
                 ->reject(fn ($factura) => in_array($factura->estado, ['cancelada', 'borrador', 'error'], true))
                 ->sum('total'));
-    }
-
-    private function gastosRegistrados(Collection $ids): Collection
-    {
-        $ordenes = [];
-        $ordenesRegistradas = OrdenCompra::query()->whereIn('obra_id', $ids)
-            ->whereNotIn('estado', ['CANCELADA', 'CANCELADO', 'cancelada', 'cancelado'])
-            ->select(['obra_id', 'total', 'moneda', 'tipo_cambio'])->cursor();
-        foreach ($ordenesRegistradas as $orden) {
-            $ordenes[$orden->obra_id] = ($ordenes[$orden->obra_id] ?? 0) + $orden->importePlaneacionMxn();
-        }
-        $caja = ReposicionCajaChicaGasto::query()->whereIn('obra_id', $ids)->where('destino', 'obra')
-            ->whereIn('estado_autorizacion', ['autorizado', 'autorizado_parcial'])
-            ->selectRaw('obra_id, SUM(importe_autorizado) as importe')->groupBy('obra_id')->pluck('importe', 'obra_id');
-        $nomina = NominaRecibo::query()->whereIn('costo_obra_id', $ids)
-            ->whereHas('corrida', fn ($corrida) => $corrida->whereIn('status', ['cerrada', 'pagada']))
-            ->selectRaw('costo_obra_id, SUM(costo_obra_sueldo) as importe')->groupBy('costo_obra_id')->pluck('importe', 'costo_obra_id');
-
-        return $ids->mapWithKeys(fn ($id) => [$id => ($ordenes[$id] ?? 0) + ($caja[$id] ?? 0) + ($nomina[$id] ?? 0)]);
     }
 
     private function esCivil(Obra $obra): bool

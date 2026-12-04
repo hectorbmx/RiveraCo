@@ -133,9 +133,21 @@
                             @endforeach
                         </div>
 
-                        <div class="border-t border-slate-200 pt-3">
-                            <p class="text-xs text-slate-600">Gastos registrados · MXN</p>
-                            <p class="break-words text-lg font-bold text-[#0B265A]">${{ number_format($tarjeta['gastos'], 2) }}</p>
+                        <div class="space-y-3 border-t border-slate-200 pt-3">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-xs text-slate-600">Otros gastos</p>
+                                    <p class="break-words text-base font-semibold text-[#0B265A]">${{ number_format($tarjeta['costos']['otros_gastos'], 2) }}</p>
+                                </div>
+                                <div class="min-w-0 text-right">
+                                    <p class="text-xs text-slate-600">Nómina acumulada</p>
+                                    @include('obras.partials.nomina-acumulada', ['costos' => $tarjeta['costos']])
+                                </div>
+                            </div>
+                            <div class="border-t border-slate-200 pt-2">
+                                <p class="text-xs text-slate-600">Costo acumulado · MXN</p>
+                                <p class="break-words text-lg font-bold text-[#0B265A]">${{ number_format($tarjeta['costos']['gastado'], 2) }}</p>
+                            </div>
                         </div>
                     </div>
 

@@ -144,12 +144,18 @@ class ObraController extends Controller
         }
 
         $obrasParaResumen = (clone $consultaObras)->setEagerLoads([])->get(['id', 'estatus_nuevo', 'tipo_obra']);
-        $kpisObras = app(\App\Services\Obras\ReporteObrasService::class)->resumen($obrasParaResumen);
+        $reporte = app(\App\Services\Obras\ReporteObrasService::class);
+        $kpisObras = $reporte->resumen($obrasParaResumen);
 
         $obras = $consultaObras->paginate(20)
             ->withQueryString();
 
-        return view('obras.index', compact('obras', 'search', 'status', 'areaId', 'kpisObras', 'areas'));
+        $costos = app(\App\Services\Obras\CostosObraService::class)->porObra($obras->getCollection()->pluck('id'));
+        $indicadoresObras = $obras->getCollection()->mapWithKeys(fn (Obra $obra) => [
+            $obra->id => $reporte->indicadores($obra, $costos->get($obra->id)),
+        ]);
+
+        return view('obras.index', compact('obras', 'search', 'status', 'areaId', 'kpisObras', 'areas', 'indicadoresObras'));
     }
 
     public function create()
@@ -794,22 +800,15 @@ $presupuestosDisponibles = Presupuesto::whereNull('version_aprobada_id')->whereD
     $asignaciones->each(function (ObraEmpleado $asignacion) {
         $empleado = $asignacion->empleado;
         $tipoSueldo = $empleado?->tipoSueldo;
-        $diasPeriodo = (int) ($tipoSueldo?->dias_periodo ?? 0);
+        ['base' => $sueldoBase, 'dias_periodo' => $diasPeriodo, 'diario' => $sueldoDiario]
+            = \App\Services\Obras\CostosObraService::datosSueldo($empleado);
         $diasAsignados = (int) ($asignacion->dias_trabajados ?? 0);
-        $sueldoReal = (float) ($empleado?->Sueldo_real ?? 0);
-        $sueldoBase = $sueldoReal > 0
-            ? $sueldoReal
-            : (float) ($empleado?->Sueldo ?? 0) + (float) ($empleado?->Complemento ?? 0);
-        $faltaTipoSueldo = ! $tipoSueldo || $diasPeriodo <= 0;
-        $sueldoDiario = (! $faltaTipoSueldo && $sueldoBase > 0)
-            ? round($sueldoBase / $diasPeriodo, 2)
-            : null;
 
         $asignacion->sueldo_base_calculo = $sueldoBase;
         $asignacion->sueldo_tipo_nombre = $tipoSueldo?->nombre;
         $asignacion->sueldo_dias_periodo = $diasPeriodo > 0 ? $diasPeriodo : null;
         $asignacion->sueldo_dias_asignados = $diasAsignados;
-        $asignacion->falta_tipo_sueldo = $faltaTipoSueldo;
+        $asignacion->falta_tipo_sueldo = $diasPeriodo <= 0;
         $asignacion->sueldo_diario_estimado = $sueldoDiario;
         $asignacion->sueldo_generado_estimado = $sueldoDiario !== null
             ? round($sueldoDiario * $diasAsignados, 2)

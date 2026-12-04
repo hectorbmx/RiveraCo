@@ -5,14 +5,16 @@ namespace App\Services\Obras;
 use App\Models\Obra;
 use App\Models\ObraFactura;
 use App\Models\ObraFacturaPago;
-use App\Models\NominaRecibo;
-use App\Models\ReposicionCajaChicaGasto;
 use App\Models\SatCfdi;
 use App\Models\SatFactura;
 use Illuminate\Support\Collection;
 
 class ReporteObrasService
 {
+    public function __construct(private CostosObraService $costos)
+    {
+    }
+
     public function resumen(Collection $obras): array
     {
         $resumen = [
@@ -53,7 +55,7 @@ class ReporteObrasService
         return $resumen;
     }
 
-    public function indicadores(Obra $obra): array
+    public function indicadores(Obra $obra, ?array $costos = null): array
     {
         $valorObra = (float) ($obra->monto_contratado ?? 0);
 
@@ -89,15 +91,7 @@ class ReporteObrasService
             ->where('estado', '!=', 'cancelada')
             ->sum('monto') + $facturasSat + $cfdisSat;
         $cobrado = (float) \App\Models\ObraFacturaPago::where('obra_id', $obra->id)->sum('monto');
-        $gastado = (float) \App\Models\OrdenCompra::where('obra_id', $obra->id)
-            ->whereNotIn('estado', ['cancelada'])
-            ->sum('total');
-        $gastado += (float) ReposicionCajaChicaGasto::query()
-            ->where('destino', 'obra')
-            ->where('obra_id', $obra->id)
-            ->whereIn('estado_autorizacion', ['autorizado', 'autorizado_parcial'])
-            ->sum('importe_autorizado');
-        $gastado += (float) NominaRecibo::conCostoDeObra($obra->id)->sum('costo_obra_sueldo');
+        $costos ??= $this->costos->porObra(collect([$obra->id]))->get($obra->id);
         $porFacturar = max(0, $valorObra - $facturado);
         $porCobrar = max(0, $facturado - $cobrado);
         $avancePct = $valorObra > 0 ? min(100, round(($facturado / $valorObra) * 100)) : 0;
@@ -111,6 +105,6 @@ class ReporteObrasService
             ? min(100, round(($pilasEjecutadas / $pilasProgramadas) * 100))
             : 0;
 
-        return compact('valorObra', 'facturado', 'cobrado', 'gastado', 'porFacturar', 'pilasProgramadas', 'pilasEjecutadas', 'avancePct', 'avancePilasPct');
+        return $costos + compact('valorObra', 'facturado', 'cobrado', 'porFacturar', 'pilasProgramadas', 'pilasEjecutadas', 'avancePct', 'avancePilasPct');
     }
 }

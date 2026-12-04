@@ -115,7 +115,8 @@
         <th class="py-3 px-3 text-right">Valor obra</th>
         <th class="py-3 px-3 text-right">Facturado</th>
         <th class="py-3 px-3 text-right">Cobrado</th>
-        <th class="py-3 px-3 text-right">Gastado</th>
+        <th class="py-3 px-3 text-right">Nómina acumulada</th>
+        <th class="py-3 px-3 text-right" title="Incluye la nómina acumulada">Gastado</th>
         <th class="py-3 px-3 text-right">Por facturar</th>
         <th class="py-3 px-3 text-center">Perforaciones</th>
 
@@ -162,7 +163,7 @@
                             'porFacturar' => $porFacturar, 'avancePct' => $avancePct,
                             'pilasProgramadas' => $pilasProgramadas, 'pilasEjecutadas' => $pilasEjecutadas,
                             'avancePilasPct' => $avancePilasPct,
-                        ] = app(\App\Services\Obras\ReporteObrasService::class)->indicadores($obra);
+                        ] = $indicadoresObras[$obra->id];
 
                         $money = fn ($value) => '$' . number_format((float) $value, 2);
                     @endphp
@@ -234,6 +235,9 @@
                             {{ $money($cobrado) }}
                         </td>
 
+                        <td class="py-3 px-2 text-right">
+                            @include('obras.partials.nomina-acumulada', ['costos' => $indicadoresObras[$obra->id]])
+                        </td>
                         <td class="py-3 px-2 text-right font-medium text-orange-600">
                             {{ $money($gastado) }}
                         </td>
@@ -292,7 +296,7 @@
 
                 @empty
                     <tr>
-                        <td colspan="13" class="py-6 text-center text-slate-500">
+                        <td colspan="14" class="py-6 text-center text-slate-500">
                             No hay obras registradas aún.
                         </td>
                     </tr>

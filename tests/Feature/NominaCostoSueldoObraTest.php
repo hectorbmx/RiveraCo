@@ -6,11 +6,13 @@ use App\Models\CatalogoRol;
 use App\Models\Cliente;
 use App\Models\Empleado;
 use App\Models\NominaCorrida;
+use App\Models\NominaTipoSueldo;
 use App\Models\Obra;
 use App\Models\ObraEmpleado;
 use App\Models\ObraPlaneacionGasto;
 use App\Models\User;
 use App\Services\Obras\ReporteObrasService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -25,6 +27,7 @@ class NominaCostoSueldoObraTest extends TestCase
 
         DB::beginTransaction();
         try {
+            $this->travelTo(Carbon::parse('2026-11-23 12:00:00'));
             $usuario = User::factory()->create();
             $usuario->assignRole(Role::findOrCreate('super-admin', 'web'));
             foreach (['nomina.corridas.close.access', 'nomina.corridas.reopen.access', 'nomina.corridas.pay.access', 'obras.empleados.rol.edit.access'] as $permiso) {
@@ -55,7 +58,12 @@ class NominaCostoSueldoObraTest extends TestCase
                     'Puesto' => 'RESIDENTE', 'Estatus' => 1,
                 ]);
             }
-            $datos = ['empleado_id' => $ultimo + 1, 'rol_id' => $rol->id, 'fecha_alta' => '2026-11-01'];
+            $tipoSueldo = NominaTipoSueldo::create([
+                'codigo' => 'PRUEBA-COSTO', 'nombre' => 'Semanal de prueba', 'dias_periodo' => 7,
+            ]);
+            Empleado::findOrFail($ultimo + 1)->update(['Sueldo_real' => 1400, 'Sueldo_tipo' => $tipoSueldo->id]);
+
+            $datos = ['empleado_id' => $ultimo + 1, 'rol_id' => $rol->id, 'fecha_alta' => '2026-11-14'];
             $rutaAsignacion = route('obras.empleados.store', $obra);
             $this->postJson($rutaAsignacion, $datos + ['concepto_sueldo_id' => $ajeno->id])
                 ->assertUnprocessable()->assertJsonValidationErrors('concepto_sueldo_id');
@@ -82,9 +90,16 @@ class NominaCostoSueldoObraTest extends TestCase
             ]));
             $reporte = app(ReporteObrasService::class);
             $cerrar = route('nomina.corridas.cerrar', $corrida);
-            $this->assertSame(0.0, $reporte->indicadores($obra)['gastado']);
+            $this->assertSame(2000.0, $reporte->indicadores($obra)['gastado']);
+            $this->get(route('obras.index', ['search' => $obra->clave_obra]))
+                ->assertOk()->assertSeeInOrder(['Nómina acumulada', '$2,000.00', 'Estimada']);
             $this->post($cerrar)->assertRedirect()->assertSessionHas('success');
-            $this->assertSame(1500.0, $reporte->indicadores($obra)['gastado']);
+            $indicadores = $reporte->indicadores($obra);
+            $this->assertSame(2100.0, $indicadores['gastado']);
+            $this->assertSame(600.0, $indicadores['nomina_estimada']);
+            $this->assertSame(1500.0, $indicadores['nomina_confirmada']);
+            $this->get(route('dashboard'))->assertOk()
+                ->assertSeeInOrder(['Nómina acumulada', '$2,100.00', 'Estimada', '$600.00', 'Confirmada', '$1,500.00', 'Costo acumulado · MXN', '$2,100.00']);
             $this->assertSame('1500.00', $recibos[0]->fresh()->costo_obra_sueldo);
             $this->assertNotNull($recibos[1]->fresh()->costo_obra_revision);
             $this->assertNotNull($recibos[2]->fresh()->costo_obra_revision);
@@ -96,13 +111,14 @@ class NominaCostoSueldoObraTest extends TestCase
             $this->assertEquals($concepto->id, $recibos[0]->fresh()->costo_obra_concepto_id);
 
             $this->post(route('nomina.corridas.reabrir', $corrida))->assertRedirect()->assertSessionHas('success');
-            $this->assertSame(0.0, $reporte->indicadores($obra)['gastado']);
+            $this->assertSame(2000.0, $reporte->indicadores($obra)['gastado']);
             $this->post($cerrar)->assertRedirect()->assertSessionHas('success');
             $this->post($cerrar)->assertRedirect()->assertSessionHas('error');
             $this->post(route('nomina.corridas.pagar', $corrida))->assertRedirect()->assertSessionHas('success');
-            $this->assertSame(1500.0, $reporte->indicadores($obra)['gastado']);
+            $this->assertSame(2100.0, $reporte->indicadores($obra)['gastado']);
             $this->assertEquals($alternativo->id, $recibos[0]->fresh()->costo_obra_concepto_id);
         } finally {
+            $this->travelBack();
             DB::rollBack();
         }
     }
