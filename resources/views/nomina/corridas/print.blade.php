@@ -6,8 +6,8 @@
     <title>Nomina - {{ $corrida->periodo_label ?? ('Corrida #'.$corrida->id) }}</title>
     <style>
         @page {
-            size: letter landscape;
-            margin: 10mm;
+            size: letter portrait;
+            margin: 8mm;
         }
 
         * {
@@ -22,7 +22,7 @@
             font-size: 11px;
         }
 
-        .toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 12px; background: #f8fafc; border-bottom: 1px solid #e5e7eb; position: fixed; bottom: 22px; right: max(22px, calc((100vw - 11in) / 2 + 22px)); z-index: 20; }
+        .toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 12px; background: #f8fafc; border-bottom: 1px solid #e5e7eb; position: fixed; bottom: 22px; right: max(22px, calc((100vw - 8.5in) / 2 + 22px)); z-index: 20; }
 
         .toolbar button {
             border: 1px solid #cbd5e1;
@@ -34,7 +34,7 @@
             cursor: pointer;
         }
 
-        .document { background: #fff; box-shadow: 0 8px 24px rgba(15,23,42,.16); margin: 24px auto; min-height: 8.5in; padding: 14px; width: 11in; }
+        .document { background: #fff; box-shadow: 0 8px 24px rgba(15,23,42,.16); margin: 24px auto; min-height: 11in; padding: 14px; width: 8.5in; }
 
         .header {
             display: flex;
@@ -85,11 +85,6 @@
 
         .lista {
             margin-top: 14px;
-            page-break-inside: avoid;
-        }
-
-        .lista + .lista {
-            page-break-before: always;
         }
 
         .lista-head {
@@ -155,21 +150,27 @@
             font-weight: 700;
         }
 
-        .w-employee { width: 20%; }
-        .w-id { width: 5%; }
-        .w-money { width: 8%; }
-        .w-notes { width: 15%; }
+        .w-employee { width: 19%; }
+        .w-money { width: 7.2%; }
+        .w-notes { width: 9%; }
 
         @media print {
             .toolbar {
                 display: none;
             }
 
-            .document { box-shadow: none; margin: 0; padding: 0; width: 11in; }
+            .document { box-shadow: none; margin: 0; padding: 0; min-height: 0; width: 100%; }
 
             body {
-                font-size: 10px;
+                font-size: 9px;
             }
+
+            .lista + .lista { break-before: page; }
+            .lista-head { break-after: avoid; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
+            th, td { padding: 3px; }
+            th { font-size: 8px; }
         }
     </style>
 </head>
@@ -226,7 +227,6 @@
                 <thead>
                     <tr>
                         <th class="w-employee">Empleado</th>
-                        <th class="w-id">ID</th>
                         <th class="num w-money">IMSS</th>
                         <th class="num w-money">Complemento</th>
                         <th class="num w-money">Sueldo real</th>
@@ -244,15 +244,21 @@
                     @foreach($grupo->recibos as $recibo)
                         @php
                             $extras = (float) $recibo->pagosExtra->sum('monto');
+                            $obraRecibo = $recibo->obra
+                                ? trim(($recibo->obra->clave_obra ? $recibo->obra->clave_obra . ' - ' : '') . $recibo->obra->nombre)
+                                : null;
+                            $obraListaId = $recibo->listaRaya?->obra_id;
+                            $obraEnCabecera = $obraRecibo && $grupo->tipo === 'obra' && ($obraListaId
+                                ? (int) $obraListaId === (int) $recibo->obra_id
+                                : strcasecmp($obraRecibo, trim($grupo->nombre)) === 0);
                         @endphp
                         <tr>
                             <td>
                                 <div class="employee">{{ trim(($recibo->empleado?->Nombre ?? '') . ' ' . ($recibo->empleado?->Apellidos ?? '')) }}</div>
-                                @if($recibo->obra)
-                                    <div class="muted">{{ trim(($recibo->obra->clave_obra ? $recibo->obra->clave_obra . ' - ' : '') . ($recibo->obra->nombre ?? '')) }}</div>
+                                @if($obraRecibo && !$obraEnCabecera)
+                                    <div class="muted">{{ $obraRecibo }}</div>
                                 @endif
                             </td>
-                            <td>{{ $recibo->empleado_id }}</td>
                             <td class="num">${{ number_format((float) ($recibo->sueldo_imss_snapshot ?? 0), 2) }}</td>
                             <td class="num">${{ number_format((float) ($recibo->complemento_snapshot ?? 0), 2) }}</td>
                             <td class="num">${{ number_format((float) ($recibo->total_percepciones ?? 0), 2) }}</td>
@@ -267,7 +273,7 @@
                         </tr>
                     @endforeach
                     <tr class="subtotal">
-                        <td colspan="9">Subtotal {{ $grupo->nombre }}</td>
+                        <td colspan="8">Subtotal {{ $grupo->nombre }}</td>
                         <td class="num">${{ number_format($grupo->total_bruto, 2) }}</td>
                         <td class="num">${{ number_format($grupo->total_deducciones, 2) }}</td>
                         <td class="num">${{ number_format($grupo->total_neto, 2) }}</td>
