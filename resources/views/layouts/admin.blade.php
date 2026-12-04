@@ -28,7 +28,10 @@
 
             {{-- Logo --}}
             
-            <div class="flex items-center px-6 py-6 gap-3 border-b border-white/10">
+            <a href="{{ route('dashboard') }}"
+               aria-label="Rivera Construcciones, ir al Dashboard"
+               @if(request()->routeIs('dashboard')) aria-current="page" @endif
+               class="flex items-center px-6 py-6 gap-3 border-b border-white/10 hover:bg-white/10 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-white">
                 <div class="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden">
                     <img 
                         src="{{ asset('images/logo.png') }}" 
@@ -40,7 +43,7 @@
                 <div class="font-semibold text-lg leading-tight sidebar-text">
                     Rivera<br>Construcciones
                 </div>
-            </div>
+            </a>
 
 
             {{-- MENU: production icons are intentional; preserve UTF-8 and do not normalize them. --}}
