@@ -65,7 +65,7 @@
 
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
-                <thead class="bg-slate-50 text-slate-500">
+                <thead class="bg-[#0B265A] text-white">
                     <tr>
                         <th class="text-left p-3">Fecha</th>
                         <th class="text-left p-3">Horario</th>
@@ -109,12 +109,12 @@
 
                                                 <div x-show="editOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 text-left">
                                                     <div @click.away="editOpen = false" class="w-full max-w-xl rounded-lg bg-white shadow-xl">
-                                                        <div class="flex items-center justify-between border-b p-4">
+                                                        <div class="flex items-center justify-between rounded-t-lg bg-[#0B265A] p-4 text-white">
                                                             <div>
-                                                                <h3 class="font-semibold text-[#0B265A]">Editar horas extra</h3>
-                                                                <p class="text-xs text-slate-500">{{ $empleado->nombre_completo }}</p>
+                                                                <h3 class="font-semibold">Editar horas extra</h3>
+                                                                <p class="text-xs text-slate-200">{{ $empleado->nombre_completo }}</p>
                                                             </div>
-                                                            <button type="button" @click="editOpen = false" class="text-slate-400 hover:text-slate-700">X</button>
+                                                            <button type="button" @click="editOpen = false" aria-label="Cerrar" class="text-white hover:text-slate-200">X</button>
                                                         </div>
 
                                                         <form method="POST" action="{{ route('giralda.horas-extras.update', ['horaExtra' => $registro, 'semana' => $semana]) }}" class="space-y-3 p-4" x-data="horasExtraEditModal({ inicio: @js(substr($registro->hora_inicio, 0, 5)), fin: @js(substr($registro->hora_fin, 0, 5)), total: @js(number_format((float) $registro->total_horas, 2, '.', '')) })">
