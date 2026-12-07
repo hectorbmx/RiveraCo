@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Obras\ReporteObrasService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -89,17 +90,37 @@ class NominaCostoSueldoObraTest extends TestCase
                 'infonavit_legacy' => $indice * 100,
                 'sueldo_neto' => 1900, 'status' => 'pendiente',
             ]));
-            $this->get(route('nomina.corridas.show', $corrida))->assertOk()
-                ->assertSee('Total Infonavit retenido')
-                ->assertSee('<span id="kpi-infonavit">600.00</span>', false);
-            $this->postJson(route('nomina.corridas.recibos.autosave', [$corrida, $recibos[1]]), ['infonavit' => 250])
-                ->assertOk()->assertJsonPath('kpis.total_infonavit', 650);
+            $rutaCorrida = route('nomina.corridas.show', $corrida);
+            URL::forceRootUrl('http://localhost/v2/public');
+            try {
+                $this->get($rutaCorrida)->assertOk()
+                    ->assertSee('Total Infonavit retenido')
+                    ->assertSee('<span id="kpi-infonavit">600.00</span>', false)
+                    ->assertSee('data-autosave-url="http://localhost/v2/public/nomina/corridas/'.$corrida->id.'/recibos/'.$recibos[1]->id.'/autosave"', false);
+            } finally {
+                URL::forceRootUrl(null);
+            }
+            $this->postJson(route('nomina.corridas.recibos.autosave', [$corrida, $recibos[1]]), [
+                'infonavit' => 250,
+                'horas_extra' => 400,
+                'faltas' => 50,
+                'descuentos' => 25,
+            ])
+                ->assertOk()->assertJsonPath('kpis.total_infonavit', 650)
+                ->assertJsonPath('kpis.total_deducciones', 75)
+                ->assertJsonPath('kpis.total_neto', 6125);
+            $this->assertSame(400.0, (float) $recibos[1]->fresh()->horas_extra);
+            $this->assertSame('250.00', $recibos[1]->fresh()->infonavit_legacy);
+            $this->assertSame('2125.00', $recibos[1]->fresh()->sueldo_neto);
+            $this->get(route('nomina.corridas.imprimir', $corrida))->assertOk()
+                ->assertSeeInOrder(['Total neto', '$6,125.00']);
             $reporte = app(ReporteObrasService::class);
             $cerrar = route('nomina.corridas.cerrar', $corrida);
             $this->assertSame(2000.0, $reporte->indicadores($obra)['gastado']);
             $this->get(route('obras.index', ['search' => $obra->clave_obra]))
                 ->assertOk()->assertSeeInOrder(['Nómina acumulada', '$2,000.00', 'Estimada']);
             $this->post($cerrar)->assertRedirect()->assertSessionHas('success');
+            $this->assertSame('2000.00', $recibos[0]->fresh()->sueldo_neto);
             $indicadores = $reporte->indicadores($obra);
             $this->assertSame(2100.0, $indicadores['gastado']);
             $this->assertSame(600.0, $indicadores['nomina_estimada']);

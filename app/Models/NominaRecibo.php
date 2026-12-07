@@ -102,6 +102,21 @@ class NominaRecibo extends Model
         return $this->belongsTo(NominaCorrida::class, 'corrida_id');
     }
 
+    public function deduccionesParaNeto(): float
+    {
+        return (float) ($this->faltas ?? 0) + (float) ($this->descuentos ?? 0);
+    }
+
+    public function brutoConExtras(float $extras): float
+    {
+        return (float) ($this->total_percepciones ?? 0)
+            + (float) ($this->horas_extra ?? 0)
+            + (float) ($this->metros_lin_monto ?? 0)
+            + (float) ($this->comisiones_monto ?? 0)
+            + $extras;
+    }
+
+
     public function scopeConCostoDeObra(Builder $query, int $obraId): Builder
     {
         return $query->where('costo_obra_id', $obraId)

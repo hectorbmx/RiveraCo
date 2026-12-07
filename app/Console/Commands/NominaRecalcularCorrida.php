@@ -52,16 +52,8 @@ class NominaRecalcularCorrida extends Command
                         ->where('recibo_id', $recibo->id)
                         ->sum('monto');
 
-                    $base = (float) ($recibo->total_percepciones ?? 0);
-                    $bruto = $base
-                        + (float) ($recibo->horas_extra ?? 0)
-                        + (float) ($recibo->metros_lin_monto ?? 0)
-                        + (float) ($recibo->comisiones_monto ?? 0)
-                        + $extraMonto;
-
-                    $deducciones = (float) ($recibo->infonavit_legacy ?? 0)
-                        + (float) ($recibo->faltas ?? 0)
-                        + (float) ($recibo->descuentos ?? 0);
+                    $bruto = $recibo->brutoConExtras($extraMonto);
+                    $deducciones = $recibo->deduccionesParaNeto();
 
                     $recibo->lista_raya_id = $listaRaya?->id;
                     $recibo->lista_raya_nombre = $listaRaya?->nombre;

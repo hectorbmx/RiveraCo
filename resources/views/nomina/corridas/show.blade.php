@@ -338,12 +338,13 @@
     $extraMonto  = (float)$r->pagosExtra->sum('monto');
 
     $bruto = $sueldoReal + $horasExtra + $metrosMonto + $comisiones + $extraMonto;
-    $deds  = $infonavit + $faltas + $descuentos;
+    $deds  = $r->deduccionesParaNeto();
     $neto  = max(0, $bruto - $deds);
   @endphp
 
   <tr class="hover:bg-slate-50 fila-recibo"
       data-recibo-id="{{ $r->id }}"
+      data-autosave-url="{{ route('nomina.corridas.recibos.autosave', [$corrida, $r]) }}"
       data-sueldo-real="{{ $sueldoReal }}">
 
     {{-- EMPLEADO --}}
@@ -537,7 +538,6 @@
 </div>
 @endsection
 <script>
-const corridaId = {{ $corrida->id }};
 const isEditable = @json($isEditable);
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -696,9 +696,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (status === 'saving') {
       indicator.textContent = 'Guardando...';
+      indicator.removeAttribute('title');
       indicator.className = 'js-status-indicator text-[10px] text-amber-500 font-semibold';
     } else if (status === 'saved') {
       indicator.textContent = 'Guardado';
+      indicator.removeAttribute('title');
       indicator.className = 'js-status-indicator text-[10px] text-slate-400';
     } else if (status === 'error') {
       indicator.textContent = 'Error';
@@ -742,11 +744,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const saveRecibo = async (reciboId) => {
     if (!isEditable) return;
-    inFlightSaves.add(reciboId);
-    updateStatusIndicator(reciboId, 'saving');
-
     const fila = document.querySelector(`tr.fila-recibo[data-recibo-id="${reciboId}"]`);
     if (!fila) return;
+
+    inFlightSaves.add(reciboId);
+    updateStatusIndicator(reciboId, 'saving');
 
     const getVal = (namePattern) => {
       const el = fila.querySelector(`[name*="${namePattern}"]`);
@@ -768,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     try {
-      const response = await fetch(`/nomina/corridas/${corridaId}/recibos/${reciboId}/autosave`, {
+      const response = await fetch(fila.dataset.autosaveUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -778,10 +780,11 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify(data)
       });
 
-      const resData = await response.json();
+      const esJson = response.headers.get('content-type')?.includes('application/json');
+      const resData = esJson ? await response.json() : null;
 
-      if (!response.ok || !resData.success) {
-        throw new Error(resData.message || 'Error en el servidor');
+      if (!response.ok || !resData?.success) {
+        throw new Error(resData?.message || `No se pudo guardar el recibo (HTTP ${response.status}).`);
       }
 
       updateStatusIndicator(reciboId, 'saved');
@@ -861,7 +864,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const sueldoReal = parseFloat(fila.dataset.sueldoReal || '0') || 0;
     const q = (needle) => fila.querySelector(`[name*="[${needle}]"]`);
 
-    const infonavit  = numVal(q('infonavit'));
     const faltas     = numVal(q('faltas'));
     const descuentos = numVal(q('descuentos'));
     const horasExtra = numVal(q('horas_extra'));
@@ -870,7 +872,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const extraTotal = sumExtrasMonto(reciboId);
 
     const bruto = sueldoReal + horasExtra + metros + comisiones + extraTotal;
-    const deds  = infonavit + faltas + descuentos;
+    const deds  = faltas + descuentos;
     let neto = bruto - deds;
     if (neto < 0) neto = 0;
 

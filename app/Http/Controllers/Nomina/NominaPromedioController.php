@@ -264,8 +264,7 @@ class NominaPromedioController extends Controller
 
                 $deducciones = (float) ($recibo->faltas ?? 0)
                     + (float) ($recibo->descuentos ?? 0)
-                    + (float) ($recibo->descuentos_legacy ?? 0)
-                    + (float) ($recibo->infonavit_legacy ?? $recibo->infonavit_snapshot ?? 0);
+                    + (float) ($recibo->descuentos_legacy ?? 0);
 
                 $percepciones = $base + $variable;
                 $neto = max(0, $percepciones - $deducciones);

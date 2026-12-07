@@ -113,19 +113,13 @@ class NominaCorridaController extends Controller
     {
         $corrida->load(['creador', 'cerrador', 'pagadoPor', 'recibos.empleado', 'recibos.obra', 'recibos.listaRaya', 'recibos.pagosExtra']);
 
-        $totalBruto = $corrida->recibos->sum(function ($recibo) {
-            $ex = $recibo->pagosExtra->sum('monto');
-            return (float) ($recibo->total_percepciones ?? 0)
-                + (float) ($recibo->horas_extra ?? 0)
-                + (float) ($recibo->metros_lin_monto ?? 0)
-                + (float) ($recibo->comisiones_monto ?? 0)
-                + (float) $ex;
-        });
-        $totalDeducciones = $corrida->recibos->sum('total_deducciones');
+        $totales = $this->totalesRecibos($corrida);
+        $totalBruto = $totales['total_bruto'];
+        $totalDeducciones = $totales['total_deducciones'];
         $totalInfonavit = $corrida->recibos->sum('infonavit_legacy');
-        $totalNeto = $corrida->recibos->sum('sueldo_neto');
+        $totalNeto = $totales['total_neto'];
         $totalHorasExtra = (float) $corrida->recibos->sum('horas_extra');
-        $totalEmpleados = $corrida->recibos->where('sueldo_neto', '>', 0)->count() ?: $corrida->recibos->count();
+        $totalEmpleados = $totales['total_empleados'];
 
         $obras = \App\Models\Obra::query()
             ->where('estatus_nuevo', '!=', \App\Models\Obra::ESTATUS_CANCELADA)
@@ -135,6 +129,29 @@ class NominaCorridaController extends Controller
         return view('nomina.corridas.show', compact(
             'corrida','totalBruto','totalDeducciones','totalInfonavit','totalNeto','totalHorasExtra','totalEmpleados','obras'
         ));
+    }
+
+    private function totalesRecibos(NominaCorrida $corrida): array
+    {
+        $totalBruto = $totalDeducciones = $totalNeto = 0.0;
+        $empleados = 0;
+
+        foreach ($corrida->recibos as $recibo) {
+            $bruto = $recibo->brutoConExtras((float) $recibo->pagosExtra->sum('monto'));
+            $deducciones = $recibo->deduccionesParaNeto();
+            $neto = max(0, $bruto - $deducciones);
+            $totalBruto += $bruto;
+            $totalDeducciones += $deducciones;
+            $totalNeto += $neto;
+            $empleados += (int) ($neto > 0);
+        }
+
+        return [
+            'total_bruto' => $totalBruto,
+            'total_deducciones' => $totalDeducciones,
+            'total_neto' => $totalNeto,
+            'total_empleados' => $empleados ?: $corrida->recibos->count(),
+        ];
     }
 
     public function imprimir(NominaCorrida $corrida)
@@ -175,16 +192,8 @@ class NominaCorridaController extends Controller
 
         return $corrida->recibos
             ->map(function ($recibo) {
-                $extraMonto = (float) $recibo->pagosExtra->sum('monto');
-                $bruto = (float) ($recibo->total_percepciones ?? 0)
-                    + (float) ($recibo->horas_extra ?? 0)
-                    + (float) ($recibo->metros_lin_monto ?? 0)
-                    + (float) ($recibo->comisiones_monto ?? 0)
-                    + $extraMonto;
-
-                $deducciones = (float) ($recibo->infonavit_legacy ?? 0)
-                    + (float) ($recibo->faltas ?? 0)
-                    + (float) ($recibo->descuentos ?? 0);
+                $bruto = $recibo->brutoConExtras((float) $recibo->pagosExtra->sum('monto'));
+                $deducciones = $recibo->deduccionesParaNeto();
 
                 $recibo->print_bruto = $bruto;
                 $recibo->print_deducciones = $deducciones;
@@ -366,7 +375,7 @@ class NominaCorridaController extends Controller
                 $descuentos = 0;
 
                 $bruto = $base + $horasExtra + $metrosLinMonto + $comisionesMonto;
-                $dedu  = $faltas + $descuentos + $infonavitEmpleado;
+                $dedu  = $faltas + $descuentos;
                 $neto  = max(0, $bruto - $dedu);
 
                 $where = [
@@ -463,9 +472,7 @@ class NominaCorridaController extends Controller
                     + (float) ($recibo->comisiones_monto ?? 0)
                     + $extraMontoTotal;
 
-                $deducciones = (float) ($recibo->infonavit_legacy ?? 0)
-                    + (float) ($recibo->faltas ?? 0)
-                    + (float) ($recibo->descuentos ?? 0);
+                $deducciones = $recibo->deduccionesParaNeto();
 
                 $recibo->total_deducciones = $deducciones;
                 $recibo->sueldo_neto = max(0, $bruto - $deducciones);
@@ -537,9 +544,7 @@ class NominaCorridaController extends Controller
                     + (float)($recibo->comisiones_monto ?? 0)
                     + $extraMontoTotal;
 
-                $deds = (float)($recibo->infonavit_legacy ?? 0)
-                    + (float)($recibo->faltas ?? 0)
-                    + (float)($recibo->descuentos ?? 0);
+                $deds = $recibo->deduccionesParaNeto();
 
                 $neto = max(0, $bruto - $deds);
 
@@ -615,9 +620,7 @@ class NominaCorridaController extends Controller
                     + (float)($recibo->comisiones_monto ?? 0)
                     + $extraMontoTotal;
 
-                $deds = (float)($recibo->infonavit_legacy ?? 0)
-                    + (float)($recibo->faltas ?? 0)
-                    + (float)($recibo->descuentos ?? 0);
+                $deds = $recibo->deduccionesParaNeto();
 
                 $neto = max(0.0, $bruto - $deds);
 
@@ -628,18 +631,7 @@ class NominaCorridaController extends Controller
 
             // Recalcular KPIs globales
             $corrida->load('recibos.pagosExtra');
-            $totalBruto = $corrida->recibos->sum(function ($r) {
-                $ex = $r->pagosExtra->sum('monto');
-                return (float)($r->total_percepciones ?? 0)
-                    + (float)($r->horas_extra ?? 0)
-                    + (float)($r->metros_lin_monto ?? 0)
-                    + (float)($r->comisiones_monto ?? 0)
-                    + (float)$ex;
-            });
-            $totalDeducciones = $corrida->recibos->sum('total_deducciones');
-            $totalNeto        = $corrida->recibos->sum('sueldo_neto');
-            $totalHorasExtra  = (float) $corrida->recibos->sum('horas_extra');
-            $totalEmpleados   = $corrida->recibos->where('sueldo_neto', '>', 0)->count() ?: $corrida->recibos->count();
+            $totales = $this->totalesRecibos($corrida);
 
             $recibo->refresh();
             $currentExtras = DB::table('nomina_pagos_extra')->where('recibo_id', $recibo->id)->get();
@@ -661,13 +653,9 @@ class NominaCorridaController extends Controller
                         'notas' => $ex->notas,
                     ]),
                 ],
-                'kpis' => [
-                    'total_bruto'       => $totalBruto,
-                    'total_deducciones' => $totalDeducciones,
+                'kpis' => $totales + [
                     'total_infonavit'   => $corrida->recibos->sum('infonavit_legacy'),
-                    'total_neto'        => $totalNeto,
-                    'total_horas_extra' => $totalHorasExtra,
-                    'total_empleados'   => $totalEmpleados,
+                    'total_horas_extra' => (float) $corrida->recibos->sum('horas_extra'),
                 ]
             ]);
 
@@ -863,6 +851,15 @@ class NominaCorridaController extends Controller
             if (!$corrida->recibos()->exists()) {
                 return ['error', 'No hay recibos para cerrar.'];
             }
+
+            $corrida->recibos()->withSum('pagosExtra as importe_extras', 'monto')
+                ->chunkById(200, function ($recibos) {
+                    foreach ($recibos as $recibo) {
+                        $recibo->total_deducciones = $recibo->deduccionesParaNeto();
+                        $recibo->sueldo_neto = max(0, $recibo->brutoConExtras((float) $recibo->importe_extras) - $recibo->total_deducciones);
+                        $recibo->save();
+                    }
+                });
 
             $costos->registrarCierre($corrida);
             $corrida->update([
