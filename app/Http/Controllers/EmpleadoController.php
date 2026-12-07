@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Empleado;
+use App\Models\EmpleadoHoraExtraTarifa;
 use App\Models\Area;
 use App\Models\CatalogoRol;
 use App\Models\EmpleadoNota;
@@ -16,6 +17,7 @@ use App\Services\Empleados\EmpleadoKardexService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -491,7 +493,14 @@ if ($tab === 'epp') {
             $area = Area::where('codigo', $areaCodigo)->value('id');
         }
 
-        $query = Empleado::with(['areaRef'])
+        $hoy = today()->toDateString();
+        $query = Empleado::with('areaRef');
+        if (Schema::hasTable('empleado_hora_extra_tarifas')) {
+            $query->with(['horaExtraTarifas' => fn ($tarifas) => $tarifas
+                ->whereDate('vigente_desde', '<=', $hoy)
+                ->where(fn ($vigencia) => $vigencia->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', $hoy))]);
+        }
+        $query
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($q) use ($search) {
                     $q->where('Nombre', 'like', "%{$search}%")
@@ -546,6 +555,7 @@ if ($tab === 'epp') {
                     'Puesto',
                     'Sueldo',
                     'Estatus',
+                    'Horas extras',
                 ]);
 
                 $exportados = 0;
@@ -558,6 +568,11 @@ if ($tab === 'epp') {
                             $emp->Puesto ?? '-',
                             $emp->Sueldo_real ?? $emp->Sueldo ?? 0,
                             (int) $emp->Estatus === 2 ? 'Baja' : 'Activo',
+                            match ($emp->relationLoaded('horaExtraTarifas') ? $emp->horaExtraTarifas->first()?->modalidad : null) {
+                                EmpleadoHoraExtraTarifa::MODALIDAD_CUOTA_FIJA => 'Fijo',
+                                EmpleadoHoraExtraTarifa::MODALIDAD_AUTOMATICA => 'Por sueldo',
+                                default => 'Sin configurar',
+                            },
                         ]);
 
                         $exportados++;
