@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Area;
 use App\Models\CatalogoRol;
 use App\Models\Cliente;
 use App\Models\Empleado;
@@ -52,11 +53,13 @@ class NominaCostoSueldoObraTest extends TestCase
             $alternativo = $crearConcepto($obra, 'Segurista');
             $ajeno = $crearConcepto($otra, 'Sueldo Residentes');
             $rol = CatalogoRol::firstOrCreate(['rol_key' => 'RESIDENTE'], ['nombre' => 'RESIDENTE']);
+            $areaPilas = Area::firstOrCreate(['codigo' => 'PILAS'], ['nombre' => 'Pilas']);
+            $areaAdministracion = Area::firstOrCreate(['codigo' => 'ADM'], ['nombre' => 'Administración']);
             $ultimo = (int) Empleado::max('id_Empleado');
             foreach ([1, 2, 3] as $indice) {
                 Empleado::create([
                     'id_Empleado' => $ultimo + $indice, 'Nombre' => 'Empleado', 'Apellidos' => 'Prueba',
-                    'Puesto' => 'RESIDENTE', 'Estatus' => 1,
+                    'Puesto' => 'RESIDENTE', 'Estatus' => 1, 'Area' => $areaPilas->id,
                 ]);
             }
             $tipoSueldo = NominaTipoSueldo::create([
@@ -66,6 +69,18 @@ class NominaCostoSueldoObraTest extends TestCase
 
             $datos = ['empleado_id' => $ultimo + 1, 'rol_id' => $rol->id, 'fecha_alta' => '2026-11-14'];
             $rutaAsignacion = route('obras.empleados.store', $obra);
+            $operador = Empleado::create([
+                'id_Empleado' => $ultimo + 4, 'Nombre' => 'Operador', 'Apellidos' => 'Prueba de área',
+                'Puesto' => 'OPERADOR RETRO', 'puesto_base' => 'OPERADOR RETRO', 'Estatus' => 1,
+                'Area' => $areaAdministracion->id,
+            ]);
+            $datosOperador = array_replace($datos, ['empleado_id' => $operador->id_Empleado]);
+            $rutaEmpleados = route('obras.edit', ['obra' => $obra, 'tab' => 'empleados']);
+            $this->get($rutaEmpleados)->assertOk()->assertDontSee('Prueba de área');
+            $this->postJson($rutaAsignacion, $datosOperador)
+                ->assertUnprocessable()->assertJsonValidationErrors('empleado_id');
+            $operador->update(['Area' => $areaPilas->id]);
+            $this->get($rutaEmpleados)->assertOk()->assertSee('Prueba de área');
             $this->postJson($rutaAsignacion, $datos + ['concepto_sueldo_id' => $ajeno->id])
                 ->assertUnprocessable()->assertJsonValidationErrors('concepto_sueldo_id');
             $this->post($rutaAsignacion, $datos + ['concepto_sueldo_id' => $concepto->id])->assertRedirect();

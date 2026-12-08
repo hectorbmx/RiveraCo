@@ -1998,6 +1998,9 @@ function cuentasBancoTab() {
                      ALERTAS
                 ======================= --}}
                 <div x-show="tab === 'alertas'" x-cloak class="space-y-6">
+                    @if (auth()->user()->hasAnyRole(['admin', 'super-admin']))
+                        @include('empresa_config.partials.notificaciones-campana')
+                    @endif
                     <div>
                         <h2 class="text-lg font-semibold text-gray-900">Alertas</h2>
                         <p class="text-sm text-gray-600">Notificaciones del sistema (internas o futuras integraciones).</p>

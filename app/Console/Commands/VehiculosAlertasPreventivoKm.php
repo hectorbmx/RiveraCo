@@ -61,6 +61,7 @@ class VehiculosAlertasPreventivoKm extends Command
             ->filter()
             ->unique('id')
             ->values();
+        $usuarios = app(\App\Services\NotificationRecipients::class)->resolve('vehiculo_servicio_preventivo', $usuarios);
 
         if ($emails === [] && $usuarios->isEmpty()) {
             $this->warn('No hay destinatarios activos configurados para alertas de vehiculos.');

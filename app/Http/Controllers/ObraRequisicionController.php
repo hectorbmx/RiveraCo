@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\EnviarAvisoRequisicionMaterial;
 use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\DocumentoFirmante;
@@ -14,7 +15,9 @@ use App\Models\ObraRequisicion;
 use App\Models\ObraPlaneacionGasto;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\ObraRequisicionFolio;
+use App\Models\User;
 use App\Models\Vehiculo;
+use App\Notifications\ObraRequisicionCreada;
 use App\Services\ObraCivil\ObraCivilMaterialGroupResolver;
 use App\Support\Inventario\UnidadMedidaCatalogo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
 
 class ObraRequisicionController extends Controller
 {
@@ -278,6 +282,22 @@ class ObraRequisicionController extends Controller
 
             foreach ($detallesSeleccionados as $item) {
                 $this->crearDetalleDesdeCatalogo($requisicion, $item, (float) ($item['cantidad_solicitada'] ?? 1));
+            }
+
+            $permiso = Permission::query()->where('name', 'requisiciones.autorizar.access')
+                ->where('guard_name', 'web')->first();
+            $autorizadores = $permiso
+                ? User::permission($permiso)
+                    ->whereKeyNot($requisicion->solicitado_por)
+                    ->whereDoesntHave('deniedPermissions', fn ($query) => $query->whereKey($permiso->id))
+                    ->get()
+                : collect();
+            app(\App\Services\NotificationRecipients::class)->send('obra_requisicion_creada', $autorizadores,
+                new ObraRequisicionCreada($obra, $requisicion), (int) $requisicion->solicitado_por);
+
+            if ($requisicion->detalles()->whereIn('item_type', ObraRequisicionDetalle::TIPOS_COMPRABLES)->exists()) {
+                // La cola de base de datos confirma el aviso junto con la requisición.
+                EnviarAvisoRequisicionMaterial::dispatch($requisicion->id);
             }
 
             return $requisicion;

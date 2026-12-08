@@ -2,6 +2,7 @@
 
 namespace App\Console;
 
+use App\Jobs\EnviarAvisoRequisicionMaterial;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -16,6 +17,13 @@ class Kernel extends ConsoleKernel
         $schedule->command('app:check-insurance-expirations')->dailyAt('08:00');
         $schedule->command('vehiculos:alertas-preventivo-km')->dailyAt('08:15');
         $schedule->command('maquinas:alertas-preventivo')->dailyAt('08:30')->withoutOverlapping();
+        $schedule->command('queue:work', [
+            'database',
+            '--queue' => EnviarAvisoRequisicionMaterial::COLA,
+            '--stop-when-empty',
+            '--max-time' => 50,
+            '--timeout' => 55,
+        ])->everyMinute()->withoutOverlapping(5);
     }
 
     /**

@@ -325,7 +325,7 @@
                                             </span>
                                         </div>
                                         <p class="text-xs text-gray-500">{{ $item['detalle'] }}</p>
-                                        <p class="text-[10px] text-blue-500 font-medium mt-1">{{ $item['tipo'] }} â€” {{ \Carbon\Carbon::parse($item['fecha'])->format('d/m/Y H:i') }}</p>
+                                                <p class="text-[10px] text-blue-500 font-medium mt-1">{{ $item['tipo'] }} · {{ \Carbon\Carbon::parse($item['fecha'])->format('d/m/Y H:i') }}</p>
                                     </div>
                                 </div>
                             @empty
@@ -479,6 +479,11 @@
 
                     {{-- TAB: PERMISOS --}}
                     <div x-show="tab === 'permisos'" x-transition>
+                        @if (auth()->user()->hasAnyRole(['admin', 'super-admin']))
+                            <div class="mb-6">
+                                @include('usuarios.partials.notificaciones-campana')
+                            </div>
+                        @endif
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
                             <div>
                                 <h3 class="font-semibold text-gray-800">Permisos del usuario</h3>

@@ -6,7 +6,6 @@ use App\Models\OrdenCompra;
 use App\Models\PagoProveedor;
 use App\Models\User;
 use App\Notifications\OrdenCompraFlujoNotification;
-use Illuminate\Support\Facades\Notification;
 
 class OrdenCompraNotificationService
 {
@@ -14,13 +13,15 @@ class OrdenCompraNotificationService
     {
         $orden->loadMissing(['proveedor', 'obra']);
 
-        $destinatarios = User::permission('ordenes_compra.authorize.access')->get();
+        $avisos = app(NotificationRecipients::class);
+        $destinatarios = $avisos->usersWithPermission('ordenes_compra.authorize.access');
 
         if ($destinatarios->isEmpty()) {
-            $destinatarios = User::permission('ordenes_compra.autorizar')->get();
+            $destinatarios = $avisos->usersWithPermission('ordenes_compra.autorizar');
         }
 
-        $this->send($destinatarios, new OrdenCompraFlujoNotification($orden, 'creada'));
+        $avisos->send('orden_compra_creada', $destinatarios,
+            new OrdenCompraFlujoNotification($orden, 'creada'));
     }
 
     public function autorizada(OrdenCompra $orden): void
@@ -28,12 +29,11 @@ class OrdenCompraNotificationService
         $orden->loadMissing(['proveedor', 'obra', 'registradoPor']);
 
         $creador = $this->creatorFor($orden);
-        if ($creador) {
-            $creador->notify(new OrdenCompraFlujoNotification($orden, 'autorizada'));
-        }
+        $avisos = app(NotificationRecipients::class);
+        $avisos->send('orden_compra_autorizada', [$creador], new OrdenCompraFlujoNotification($orden, 'autorizada'));
 
-        $programadores = User::permission('pagos_proveedores.schedule.access')->get();
-        $this->send($programadores, new OrdenCompraFlujoNotification($orden, 'lista_pago'));
+        $programadores = $avisos->usersWithPermission('pagos_proveedores.schedule.access');
+        $avisos->send('orden_compra_lista_pago', $programadores, new OrdenCompraFlujoNotification($orden, 'lista_pago'));
     }
 
     public function pagoProgramado(PagoProveedor $pago): void
@@ -57,7 +57,8 @@ class OrdenCompraNotificationService
             $pago->programadoPor,
         ])->filter();
 
-        $this->send($destinatarios, new OrdenCompraFlujoNotification($orden, 'pago_programado', $pago));
+        app(NotificationRecipients::class)->send('pago_programado', $destinatarios,
+            new OrdenCompraFlujoNotification($orden, 'pago_programado', $pago));
     }
 
     private function creatorFor(OrdenCompra $orden): ?User
@@ -75,19 +76,5 @@ class OrdenCompraNotificationService
             ->where('name', $usuarioRegistro)
             ->orWhere('email', $usuarioRegistro)
             ->first();
-    }
-
-    private function send(iterable $users, OrdenCompraFlujoNotification $notification): void
-    {
-        $destinatarios = collect($users)
-            ->filter()
-            ->unique('id')
-            ->values();
-
-        if ($destinatarios->isEmpty()) {
-            return;
-        }
-
-        Notification::send($destinatarios, $notification);
     }
 }

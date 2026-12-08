@@ -73,6 +73,12 @@ class Empleado extends Model
         return $query->where(fn ($empleados) => $empleados->whereNull('foto')->orWhereRaw("TRIM(foto) = ''"));
     }
 
+    public function scopeAsignableAObra(Builder $query): Builder
+    {
+        return $query->where('Estatus', 1)
+            ->whereHas('areaRef', fn (Builder $area) => $area->where('codigo', '<>', 'ADM'));
+    }
+
     public function listaRayaPrincipal()
     {
         return $this->belongsTo(\App\Models\NominaListaRaya::class, 'lista_raya_principal_id');

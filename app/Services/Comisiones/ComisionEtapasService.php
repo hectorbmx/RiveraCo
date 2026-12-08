@@ -18,7 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification;
+use App\Services\NotificationRecipients;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -558,15 +558,12 @@ class ComisionEtapasService
             $comision->loadMissing(['pila']);
             $etapa->loadMissing(['pila']);
 
-            $destinatarios = User::role(['super-admin', 'admin-rivera'])
-                ->whereKeyNot($user->id)
+            $destinatarios = User::whereHas('roles', fn ($query) => $query->where('guard_name', 'web')
+                ->whereIn('name', ['super-admin', 'admin-rivera']))
                 ->get();
 
-            if ($destinatarios->isEmpty()) {
-                return;
-            }
-
-            Notification::send($destinatarios, new ObraOperacionNotification($obra, $comision, $etapa, $user));
+            app(NotificationRecipients::class)->send('obra_operacion', $destinatarios,
+                new ObraOperacionNotification($obra, $comision, $etapa, $user), (int) $user->id);
         } catch (\Throwable $e) {
             Log::warning('No se pudo enviar notificacion de operacion de obra.', [
                 'obra_id' => $obra->id,

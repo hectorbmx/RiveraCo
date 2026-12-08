@@ -14,13 +14,15 @@ class MicrosoftGraphMailService
     /**
      * @param array<int, string> $destinatarios
      * @param array<int, array<string, mixed>> $attachments
+     * @param array<string, string> $headers
      */
     public function sendHtml(
         string $subject,
         string $html,
         array $destinatarios,
         ?string $graphUser = null,
-        array $attachments = []
+        array $attachments = [],
+        array $headers = [],
     ): void {
         $destinatarios = $this->normalizeRecipients($destinatarios);
 
@@ -42,6 +44,10 @@ class MicrosoftGraphMailService
             ],
             'saveToSentItems' => true,
         ];
+
+        foreach ($headers as $name => $value) {
+            $payload['message']['internetMessageHeaders'][] = ['name' => $name, 'value' => $value];
+        }
 
         $response = Http::withToken($this->accessToken($graphUser))
             ->acceptJson()

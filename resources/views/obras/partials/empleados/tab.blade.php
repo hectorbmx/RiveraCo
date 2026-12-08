@@ -45,7 +45,7 @@
 
         @if($empleadosAsignables->isEmpty())
             <p class="text-sm text-slate-500">
-                No hay empleados disponibles sin asignación activa.
+                No hay empleados activos con un área distinta de Administración.
             </p>
         @else
             <form id="form-asignar-empleado"

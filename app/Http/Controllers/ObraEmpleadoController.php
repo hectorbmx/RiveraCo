@@ -27,8 +27,14 @@ class ObraEmpleadoController extends Controller
         ]);
 
         $this->validarConceptoSueldo($obra, $data['concepto_sueldo_id'] ?? null);
+        $empleado = Empleado::query()->asignableAObra()->find($data['empleado_id']);
+        if (! $empleado) {
+            throw ValidationException::withMessages([
+                'empleado_id' => 'Selecciona un empleado activo con un área distinta de Administración.',
+            ]);
+        }
+
         $nombreRol = \DB::table('catalogo_roles')->where('id', $data['rol_id'])->value('nombre');
-        $empleado = Empleado::findOrFail($data['empleado_id']);
         $puestoEmpleado = mb_strtoupper(trim((string) $empleado->Puesto));
         $puestoBaseEmpleado = mb_strtoupper(trim((string) $empleado->puesto_base));
         $esResidente = str_contains($puestoEmpleado, 'RESIDENTE')

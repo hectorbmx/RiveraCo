@@ -26,6 +26,7 @@ class MaquinasAlertasPreventivo extends Command
             ->where('empresa_config_id', $config->id)->modulo('maquinaria')
             ->where('activo', true)->where('notificar_sistema', true)->get()
             ->pluck('user')->filter()->unique('id')->values();
+        $usuarios = app(\App\Services\NotificationRecipients::class)->resolve('maquina_servicio_preventivo', $usuarios);
         if ($usuarios->isEmpty()) {
             $this->warn('No hay destinatarios activos para alertas de maquinaria.');
             return self::SUCCESS;

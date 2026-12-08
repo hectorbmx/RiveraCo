@@ -58,16 +58,13 @@ class CheckInsuranceExpirations extends Command
             ->with('user')->where('empresa_config_id', $config->id)->modulo('seguros')
             ->where('activo', true)->where('notificar_sistema', true)->get()
             ->pluck('user')->filter() : collect();
-        if ($admins->isEmpty() && $configurados->isEmpty()) {
-            $this->warn('No hay destinatarios activos para alertas de seguros.');
-            return self::SUCCESS;
-        }
-
+        $avisos = app(\App\Services\NotificationRecipients::class);
+        $generales = $avisos->resolve('vencimiento_seguro', $admins);
+        $equipo = $avisos->resolve('vencimiento_seguro', $admins->concat($configurados));
         foreach ($seguros as $seguro) {
-            $destinatarios = $admins;
-            if ($seguro->asegurable instanceof Maquina || $seguro->asegurable instanceof Vehiculo) {
-                $destinatarios = $destinatarios->concat($configurados)->unique('id')->values();
-            }
+            $destinatarios = $seguro->asegurable instanceof Maquina || $seguro->asegurable instanceof Vehiculo
+                ? $equipo
+                : $generales;
             if ($destinatarios->isEmpty()) {
                 continue;
             }

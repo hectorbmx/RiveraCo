@@ -363,6 +363,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/{usuario}/edit', [UsuarioController::class, 'edit'])->name('edit');
         Route::put('/{usuario}', [UsuarioController::class, 'update'])->name('update');
         Route::put('/{usuario}/permisos', [UsuarioController::class, 'syncPermissions'])->name('permissions.sync');
+        Route::put('/{usuario}/notificaciones', [\App\Http\Controllers\NotificationRecipientController::class, 'saveOverrides'])
+            ->middleware(['auth', 'role:admin|super-admin'])->name('notifications.update');
         Route::put('/{usuario}/firmas-impresas', [UsuarioController::class, 'syncFirmasImpresas'])->name('firmas-impresas.sync');
 
     });
@@ -692,6 +694,9 @@ Route::middleware('auth','verified')->group(function () {
 
 
         Route::middleware(['role:admin|super-admin'])->prefix('configuracion-empresa')->name('empresa_config.')->group(function () {
+
+        Route::put('/notificaciones/{event}', [\App\Http\Controllers\NotificationRecipientController::class, 'saveRule'])
+            ->middleware('auth')->name('notifications.update');
 
         // Roles
         Route::post('/roles', [EmpresaSecurityController::class, 'roleStore'])->name('roles.store');

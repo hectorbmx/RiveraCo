@@ -73,10 +73,10 @@ class ObraSolicitudGastoController extends Controller
             $solicitud->update(['total' => $total]);
 
             // NOTIFICACIÓN: Enviar a administradores (ajustar roles según sea necesario)
-            $admins = User::role('administrador')->get();
-            if ($admins->isNotEmpty()) {
-                \Illuminate\Support\Facades\Notification::send($admins, new SolicitudGastoCreada($solicitud));
-            }
+            $admins = User::whereHas('roles', fn ($query) => $query
+                ->where('name', 'administrador')->where('guard_name', 'web'))->get();
+            app(\App\Services\NotificationRecipients::class)->send('solicitud_gasto_creada', $admins,
+                new SolicitudGastoCreada($solicitud));
 
             DB::commit();
 

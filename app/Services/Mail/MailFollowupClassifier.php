@@ -37,6 +37,7 @@ class MailFollowupClassifier
         $autoSubmitted = strtolower(trim(explode(';', $headers['auto-submitted'] ?? 'no', 2)[0]));
 
         return ($autoSubmitted !== '' && $autoSubmitted !== 'no')
+            || ($headers['x-rivera-notification'] ?? '') === 'requisicion-material'
             || (bool) preg_match('/^\s*(?:respuesta autom[aá]tica|automatic reply|out of office|undeliverable|no se pudo entregar|delivery status notification|mail delivery failed)\b/iu', $subject);
     }
 

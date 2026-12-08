@@ -57,7 +57,7 @@ use App\Services\Mobile\AppMobileContextService;
 use App\Services\Image\InterventionImageOptimizer;
 use App\Support\PlaneacionVersionObra;
 use App\Support\PerforacionesVersionObra;
-use Illuminate\Support\Facades\Notification;
+use App\Services\NotificationRecipients;
 use Illuminate\Support\Facades\Storage;
 
 
@@ -733,29 +733,6 @@ $planeacion = \App\Models\ObraPlaneacionSemanal::query()
 
 
 
-    // Puestos BASE que se pueden asignar a una obra
-    // (estos son los grupos normalizados en la columna puesto_base)
-    $puestosBaseAsignables = [
-        'AYUDANTE PERFORADOR',
-        'AYUDANTE GENERAL',
-        'RESIDENTE',
-        'INGENIERO',
-        'COLADOR',
-        'ARQUITECTO',
-        'OPERADOR',
-        'OFICIAL',
-        'AYUDANTE',
-        'TUBERO',
-        'SOLDADOR',
-        'PERFORADOR',
-        'MECANICO',
-        'CHOFER',
-        'SUPERVISOR',
-        'SUPERVISOR_OBRA',
-        'OPERADOR GRUA',
-        'AXILAR'
-    ];
-
     // Cargar relaciones principales de la obra
     $obra->load([
         'cliente',
@@ -1185,12 +1162,7 @@ if ($tab === 'caja-chica') {
                     ->with('obra:id,nombre,clave_obra');
             },
         ])
-        ->where('Estatus', 1)
-        ->where(function ($query) use ($puestosBaseAsignables) {
-            $query->whereIn('puesto_base', $puestosBaseAsignables)
-                ->orWhere('puesto_base', 'like', '%RESIDENTE%')
-                ->orWhere('Puesto', 'like', '%RESIDENTE%');
-        })
+        ->asignableAObra()
         ->orderBy('Apellidos')
         ->orderBy('Nombre')
         ->get([
@@ -3075,11 +3047,10 @@ public function storeFacturaBorrador(Request $request, Obra $obra)
     ]);
 
     $borrador->load(['obra', 'cliente', 'creador']);
-    $revisores = User::permission('obra_factura_borradores.authorize.access')->get();
-
-    if ($revisores->isNotEmpty()) {
-        Notification::send($revisores, new FacturaBorradorCreado($borrador));
-    }
+    $avisos = app(NotificationRecipients::class);
+    $revisores = $avisos->usersWithPermission('obra_factura_borradores.authorize.access');
+    $avisos->send('factura_borrador_creado', $revisores,
+        new FacturaBorradorCreado($borrador));
 
     return redirect()
         ->route('obras.edit', ['obra' => $obra->id, 'tab' => 'facturacion'])
@@ -3251,14 +3222,12 @@ public function autorizarFacturaBorrador(Obra $obra, ObraFacturaBorrador $borrad
     ]);
 
     $borrador->load(['obra', 'cliente', 'creador', 'autorizador']);
-    $borrador->creador?->notify(new FacturaBorradorAutorizado($borrador));
-    $facturadores = User::permission('obra_factura_borradores.invoice.access')
-        ->whereKeyNot($borrador->creado_por)
-        ->get();
+    $avisos = app(NotificationRecipients::class);
+    $avisos->send('factura_borrador_autorizado', [$borrador->creador], new FacturaBorradorAutorizado($borrador));
+    $facturadores = $avisos->usersWithPermission('obra_factura_borradores.invoice.access');
 
-    if ($facturadores->isNotEmpty()) {
-        Notification::send($facturadores, new FacturaBorradorListoParaFacturar($borrador));
-    }
+    $avisos->send('factura_borrador_listo', $facturadores, new FacturaBorradorListoParaFacturar($borrador),
+        (int) $borrador->creado_por);
 
     return redirect()
         ->route('obras.factura-borradores.show', [$obra, $borrador])
@@ -3307,7 +3276,8 @@ public function rechazarFacturaBorrador(Request $request, Obra $obra, ObraFactur
     ]);
 
     $borrador->load(['obra', 'cliente', 'creador', 'rechazador']);
-    $borrador->creador?->notify(new FacturaBorradorRechazado($borrador));
+    app(NotificationRecipients::class)->send('factura_borrador_rechazado', [$borrador->creador],
+        new FacturaBorradorRechazado($borrador));
 
     return redirect()
         ->route('obras.factura-borradores.show', [$obra, $borrador])

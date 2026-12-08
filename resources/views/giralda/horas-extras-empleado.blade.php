@@ -6,7 +6,8 @@
 @php
     $puedeEditarHe = auth()->user()?->can('giralda.horas_extras.edit.access');
     $puedeEliminarHe = auth()->user()?->can('giralda.horas_extras.delete.access');
-    $mostrarAccionesHe = $puedeEditarHe || $puedeEliminarHe;
+    $puedeAutorizarHe = auth()->user()?->can('giralda.horas_extras.authorize.access');
+    $mostrarAccionesHe = $puedeEditarHe || $puedeEliminarHe || $puedeAutorizarHe;
     $fechaHorasExtraMin = now()->startOfWeek(\Carbon\Carbon::MONDAY)->subWeek()->toDateString();
     $fechaHorasExtraMax = now()->endOfWeek(\Carbon\Carbon::SUNDAY)->toDateString();
     $autorizadoresHorasExtras = \App\Models\User::role('gerente-almacen')->orderBy('name')->get();
@@ -102,8 +103,15 @@
                             </td>
                             @if($mostrarAccionesHe)
                                 <td class="p-3 text-right">
-                                    @if($esSemanaHorasExtrasEditable)
-                                        <div class="flex justify-end gap-3" x-data="{ editOpen: false }">
+                                    <div class="flex flex-wrap items-center justify-end gap-3" x-data="{ editOpen: false }">
+                                        @if($puedeAutorizarHe && $registro->estado === 'pendiente')
+                                            <form method="POST" action="{{ route('giralda.horas-extras.autorizar', $registro) }}" class="inline">
+                                                @csrf
+                                                <button type="submit" class="font-semibold text-green-700 hover:underline">Autorizar</button>
+                                            </form>
+                                        @endif
+
+                                        @if($esSemanaHorasExtrasEditable)
                                             @if($puedeEditarHe)
                                                 <button type="button" @click="editOpen = true" class="text-blue-600 hover:underline">Editar</button>
 
@@ -193,10 +201,10 @@
                                                     <button class="text-red-600 hover:underline">Eliminar</button>
                                                 </form>
                                             @endif
-                                        </div>
-                                    @else
-                                        <span class="text-xs text-slate-400">Cerrado</span>
-                                    @endif
+                                        @elseif($puedeEditarHe || $puedeEliminarHe)
+                                            <span class="text-xs text-slate-400">Cerrado</span>
+                                        @endif
+                                    </div>
                                 </td>
                             @endif
                         </tr>

@@ -8,12 +8,14 @@ use App\Http\Controllers\OrdenCompraController;
 use App\Http\Controllers\OrdenCompraDetalleController;
 use App\Http\Requests\StoreOrdenCompraDetalleRequest;
 use App\Http\Requests\UpdateOrdenCompraDetalleRequest;
+use App\Jobs\EnviarAvisoRequisicionMaterial;
 use App\Models\Obra;
 use App\Models\ObraCivilInsumo;
 use App\Models\ObraCivilInsumoImport;
 use App\Models\ObraRequisicion;
 use App\Models\ObraRequisicionDetalle;
 use App\Models\OrdenCompra;
+use App\Models\User;
 use App\Services\OrdenCompraNotificationService;
 use App\Services\ObraCivilInsumoBalanceService;
 use App\Services\ObraCivil\ObraCivilMaterialRequestIndexService;
@@ -23,11 +25,17 @@ use App\Services\Compras\CompraRecepcionDirectaPartidasService;
 use App\Services\Compras\CompraRecepcionDirectaReversionService;
 use App\Services\Mantenimiento\MantenimientoCompraEstadoService;
 use App\Services\Requisiciones\AutorizarRequisicionService;
+use App\Services\Mail\MailFollowupClassifier;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\Concerns\BuildsCompraRecepcionDirectaDatabase;
 use Tests\TestCase;
 
@@ -75,6 +83,10 @@ class ObraCivilRequisicionTest extends TestCase
             $table->decimal('cantidad_solicitada', 12, 3);
         });
         foreach ([
+            '2025_11_24_190700_create_permission_tables.php',
+            '2026_03_04_195453_create_jobs_table.php',
+            '2026_06_17_173101_create_notifications_table.php',
+            '2026_07_22_120000_create_user_permission_overrides_table.php',
             '2026_08_18_000001_create_obra_civil_insumos_tables.php',
             '2026_08_26_000001_create_obra_civil_material_groups_table.php',
             '2026_08_26_000002_create_obra_civil_commercial_materials_table.php',
@@ -82,6 +94,7 @@ class ObraCivilRequisicionTest extends TestCase
             '2026_12_03_000100_link_obra_requisicion_detalles_to_civil_insumos.php',
             '2026_12_03_000200_add_origen_to_obra_requisiciones.php',
             '2026_12_03_000300_add_presentacion_comercial_to_requisicion_detalles.php',
+            '2026_12_08_000000_create_notification_routing_tables.php',
         ] as $migration) {
             (require database_path('migrations/' . $migration))->up();
         }
@@ -122,6 +135,115 @@ class ObraCivilRequisicionTest extends TestCase
             'id' => 1, 'almacen_id' => 1, 'origen_catalogo' => 'giralda', 'item_type' => 'producto',
             'numero_catalogo' => '01', 'requiere_catalogo' => true, 'activo' => true,
         ]);
+    }
+
+    public function test_new_requisition_appears_in_the_bell_for_authorized_reviewers(): void
+    {
+        $permission = Permission::create(['name' => 'requisiciones.autorizar.access', 'guard_name' => 'web']);
+        $role = Role::create(['name' => 'Revisor de requisiciones', 'guard_name' => 'web']);
+        $role->givePermissionTo($permission);
+        DB::table('users')->insert([
+            ['id' => 3, 'name' => 'Autorizador directo'],
+            ['id' => 4, 'name' => 'Autorizador con excepción'],
+            ['id' => 5, 'name' => 'Sin permiso'],
+        ]);
+        $requester = $this->buyer();
+        $requester->givePermissionTo($permission);
+        $reviewerByRole = User::findOrFail(2)->assignRole($role);
+        $reviewerByPermission = User::findOrFail(3)->givePermissionTo($permission);
+        $denied = User::findOrFail(4)->assignRole($role);
+        $denied->deniedPermissions()->attach($permission->id, ['effect' => 'deny']);
+
+        $this->actingAs($requester);
+        $obra = Obra::findOrFail(41);
+        app(ObraRequisicionController::class)->store($this->request($this->insumo('PZA')), $obra);
+        $requisicion = ObraRequisicion::query()->sole();
+
+        $this->assertDatabaseCount('notifications', 2);
+        foreach ([$reviewerByRole, $reviewerByPermission] as $reviewer) {
+            $notification = $reviewer->unreadNotifications()->sole();
+            $this->assertSame('obra_requisicion_creada', $notification->data['tipo']);
+            $this->assertStringContainsString($requisicion->folio, $notification->data['mensaje']);
+            $this->assertStringContainsString($obra->nombre, $notification->data['mensaje']);
+            $this->assertSame(route('obras.requisiciones.show', [$obra, $requisicion]), $notification->data['url']);
+        }
+    }
+
+    public function test_notification_rules_apply_role_selection_and_effective_user_overrides(): void
+    {
+        $event = 'obra_requisicion_creada';
+        $permission = Permission::create(['name' => 'requisiciones.autorizar.access', 'guard_name' => 'web']);
+        $admin = User::findOrFail(1)->assignRole(Role::create(['name' => 'admin', 'guard_name' => 'web']));
+        $role = Role::create(['name' => 'Revisor de obra', 'guard_name' => 'web'])->givePermissionTo($permission);
+        DB::table('users')->insert([
+            ['id' => 3, 'name' => 'Autorizador invitado'],
+            ['id' => 4, 'name' => 'Sin acceso'],
+            ['id' => 5, 'name' => 'Otro autorizador'],
+        ]);
+        $muted = User::findOrFail(2)->assignRole($role);
+        $included = User::findOrFail(3)->givePermissionTo($permission);
+        $other = User::findOrFail(5)->givePermissionTo($permission);
+
+        $rule = route('empresa_config.notifications.update', $event);
+        $this->actingAs($other)->put($rule, ['mode' => 'roles', 'roles' => [$role->id]])->assertForbidden();
+        $this->actingAs($admin)->put($rule, ['mode' => 'roles', 'roles' => [$role->id]])->assertRedirect();
+        foreach ([2 => 'mute', 3 => 'receive', 4 => 'receive'] as $userId => $preference) {
+            $this->put(route('usuarios.notifications.update', $userId), [
+                'overrides' => [$event => $preference],
+            ])->assertRedirect();
+        }
+
+        app(ObraRequisicionController::class)->store($this->request($this->insumo('PZA')), Obra::findOrFail(41));
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame('obra_requisicion_creada', $included->unreadNotifications()->sole()->data['tipo']);
+        $this->assertFalse($muted->unreadNotifications()->exists());
+
+        $this->put($rule, ['mode' => 'roles'])->assertRedirect();
+        $recipients = app(\App\Services\NotificationRecipients::class);
+        $this->assertSame([3], $recipients->resolve($event, [$other])->pluck('id')->all());
+        $this->put($rule, ['mode' => 'default'])->assertRedirect();
+        $this->assertEqualsCanonicalizing([3, 5], $recipients->resolve($event, [$other])->pluck('id')->all());
+    }
+
+    public function test_material_creation_queues_an_email_with_the_authenticated_review_link(): void
+    {
+        config([
+            'services.alertas_mail.provider' => 'graph',
+            'services.alertas_mail.microsoft_graph.user' => 'avisos@example.test',
+            'services.facturacion_mail.microsoft_graph.tenant_id' => 'tenant-test',
+            'services.facturacion_mail.microsoft_graph.client_id' => 'client-test',
+            'services.facturacion_mail.microsoft_graph.client_secret' => 'secret-test',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://login.microsoftonline.com/*' => Http::response(['access_token' => 'test-token']),
+            'https://graph.microsoft.com/v1.0/users/*/sendMail' => Http::response('', 202),
+        ]);
+        $this->actingAs($this->buyer());
+        $obra = Obra::findOrFail(41);
+        $insumo = $this->insumo('PZA');
+        app(ObraRequisicionController::class)->store($this->request($insumo), $obra);
+        $requisicion = ObraRequisicion::query()->sole();
+        $this->assertDatabaseCount('jobs', 1);
+        Http::assertNothingSent();
+
+        URL::forceRootUrl('http://localhost/v2/public');
+        try {
+            Queue::connection('database')->pop(EnviarAvisoRequisicionMaterial::COLA)->fire();
+        } finally {
+            URL::forceRootUrl(null);
+        }
+        $link = '/v2/public/obras/'.$obra->id.'/requisiciones/'.$requisicion->id;
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'avisos%40example.test/sendMail')
+            && $request['message']['toRecipients'] === [['emailAddress' => ['address' => 'pilas@riveraco.com.mx']]]
+            && str_contains($request['message']['subject'], $requisicion->folio)
+            && str_contains($request['message']['body']['content'], $obra->nombre)
+            && str_contains($request['message']['body']['content'], $link.'"')
+            && $request['message']['internetMessageHeaders'] === [['name' => 'X-Rivera-Notification', 'value' => 'requisicion-material']]);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame(MailFollowupClassifier::IGNORE, app(MailFollowupClassifier::class)
+            ->classify('Nueva requisición de material', '', ['x-rivera-notification' => 'requisicion-material'])['clasificacion']);
     }
 
     public function test_civil_material_goes_through_requisition_purchase_and_receipt(): void
@@ -247,6 +369,7 @@ class ObraCivilRequisicionTest extends TestCase
         $controller = app(ObraRequisicionController::class);
         $controller->store($this->request($insumo), Obra::findOrFail(42));
         $this->assertDatabaseCount('obra_requisiciones', 0);
+        $this->assertDatabaseCount('jobs', 0);
 
         DB::table('inventario_stock')->delete();
         $catalogo = $controller->catalogo(Request::create('/', 'GET', ['tipo_id' => 1, 'desde_insumos' => 1]), Obra::findOrFail(41));
