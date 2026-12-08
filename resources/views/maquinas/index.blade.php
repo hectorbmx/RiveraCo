@@ -120,6 +120,7 @@
                                 <span class="text-xs">{{ $sortIcon('ubicacion') }}</span>
                             </a>
                         </th>
+                        <th scope="col" class="text-left px-4 py-3 font-semibold text-white">Herramienta</th>
                         <th class="text-left px-4 py-3 font-semibold text-white">Horómetro actual</th>
                         <th class="text-left px-4 py-3 font-semibold text-white">Servicio preventivo</th>
                         <th class="text-left px-4 py-3 font-semibold text-white">Vence Seguro</th>
@@ -159,6 +160,7 @@
                             ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) : '{}';
                             $asignarObraPayload = $puedeAsignarObra ? json_encode([
                                 'action' => route('maquinas.asignarObra', $m),
+                                'maquinaId' => $m->id,
                                 'maquina' => $nombreMaquina,
                                 'horometroInicio' => (float) ($horometroActual ?? $m->horometro_base ?? 0),
                             ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) : '{}';
@@ -290,6 +292,9 @@
                                     </div>
                                 @endif
                             </td>
+                            <td class="px-4 py-3">
+                                @include('maquinas.herramienta-obra')
+                            </td>
                             <td class="px-4 py-3 whitespace-nowrap">
                                 @if($horometroActual !== null)
                                     @if($puedeRegistrarHoras)
@@ -353,7 +358,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="px-4 py-6 text-center text-slate-500">
+                            <td colspan="11" class="px-4 py-6 text-center text-slate-500">
                                 No hay máquinas registradas.
                             </td>
                         </tr>
@@ -1032,6 +1037,10 @@
                             </div>
                         </section>
 
+                        @can('giralda.access')
+                            @include('giralda.herramienta.selector', ['maquinaExpression' => 'asignarForm.maquinaId'])
+                        @endcan
+
                         {{-- DATOS DE LA ASIGNACIÓN --}}
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div>
@@ -1284,6 +1293,7 @@
             asignarForm: {
                 action: '',
                 maquina: '',
+                maquinaId: '',
                 fechaInicio: '',
                 horometroInicio: 0,
             },
@@ -1337,6 +1347,7 @@
                 this.asignarForm = {
                     action: data.action,
                     maquina: data.maquina || 'Maquina',
+                    maquinaId: data.maquinaId,
                     fechaInicio: today,
                     horometroInicio: Number(data.horometroInicio || 0),
                 };

@@ -67,7 +67,10 @@ class ObraMaquinaController extends Controller
         'fecha_inicio'     => ['required', 'date'],
         'horometro_inicio' => ['required', 'numeric','gt:0'],
         'notas'            => ['nullable', 'string', 'max:1000'],
+        'bote_ids'         => ['sometimes', 'array', 'max:30'],
+        'bote_ids.*'       => ['integer', 'distinct'],
     ]);
+    abort_if(! empty($data['bote_ids']) && ! $request->user()->can('giralda.access'), 403);
 
     $maquina = Maquina::findOrFail($data['maquina_id']);
 

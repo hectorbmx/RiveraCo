@@ -45,6 +45,7 @@
             'pilas'        => 'Perforaciones',
             'empleados'    => 'Empleados',
             'maquinaria'   => 'Maquinaria',
+            'herramienta'  => 'Herramienta',
             'vehiculos'    => 'Vehiculos',
             'horas-maquina'=> 'Horas maquina',
             'comisiones'   => 'Comisiones',
@@ -2771,6 +2772,9 @@
 @if($tab === 'materiales-obra')
     @include('obras.partials.materiales.tab')
 @endif
+@if($tab === 'herramienta')
+    @include('obras.partials.herramienta.tab')
+@endif
 @if($tab === 'ordenes-compra')
     @include('obras.partials.ordenes_compra.tab')
 @endif
@@ -3387,7 +3391,7 @@
             @else
                 <form method="POST"
                       action="{{ route('obras.maquinaria.store', $obra) }}"
-                      x-data="{ horometroInicio: '{{ old('horometro_inicio') }}' }">
+                      x-data="{ horometroInicio: @js(old('horometro_inicio')), maquinaBote: @js(old('maquina_id', '')) }">
                     @csrf
 
                     <div class="space-y-3">
@@ -3397,6 +3401,7 @@
                                 Máquina
                             </label>
                             <select name="maquina_id"
+                                    x-model="maquinaBote"
                                     @change="horometroInicio = $event.target.selectedOptions[0]?.dataset.horometro || ''"
                                     class="w-full rounded-xl border-slate-200 text-sm px-3 py-2">
                                 <option value="">Selecciona una máquina</option>
@@ -3412,6 +3417,10 @@
                                 <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
                             @enderror
                         </div>
+
+                        @can('giralda.access')
+                            @include('giralda.herramienta.selector', ['maquinaExpression' => 'maquinaBote'])
+                        @endcan
 
                         {{-- Fecha de inicio --}}
                         <div>

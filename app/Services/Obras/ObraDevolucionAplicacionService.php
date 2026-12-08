@@ -49,6 +49,16 @@ class ObraDevolucionAplicacionService
                     ->selectRaw('COALESCE(SUM(rd.cantidad_recibida), 0) as cantidad, COALESCE(SUM(rd.importe_mxn), 0) as importe')->first();
                 $cantidad = (float) $linea['cantidad']; $anterior = (float) $anteriores->cantidad; $total = (float) $entrega->cantidad; $base = (float) $entrega->importe_mxn;
                 if ($total <= 0 || $anterior + $cantidad > $total + 0.000001 || abs((float) $anteriores->importe - round($base * $anterior / $total, 2)) > 0.001) throw ValidationException::withMessages(['recepcion' => 'El saldo o costo devuelto de la entrega es inconsistente.']);
+                if ($tipo === 'salida_general' && \Illuminate\Support\Facades\Schema::hasTable('giralda_bote_consumos')) {
+                    $origenId = DB::table('inventario_movimientos')->where('id', $partida->inventario_movimiento_id)->value('documento_id');
+                    $origen = InventarioDocumento::whereKey($origenId)->lockForUpdate()->firstOrFail();
+                    try {
+                        app(\App\Services\Maquinas\GiraldaBoteService::class)
+                            ->validarDevolucion($origen, (int) $partida->producto_id, $cantidad);
+                    } catch (\RuntimeException $e) {
+                        throw ValidationException::withMessages(['recepcion' => $e->getMessage()]);
+                    }
+                }
                 $importe = round($base * ($anterior + $cantidad) / $total, 2) - (float) $anteriores->importe;
                 DB::table('inventario_stock')->insertOrIgnore(['almacen_id' => $recepcion->almacen_id, 'producto_id' => $partida->producto_id, 'stock_actual' => 0, 'stock_reservado' => 0, 'valor_total' => 0, 'costo_promedio' => 0, 'created_at' => now(), 'updated_at' => now()]);
                 $stock = DB::table('inventario_stock')->where('almacen_id', $recepcion->almacen_id)->where('producto_id', $partida->producto_id)->lockForUpdate()->first();

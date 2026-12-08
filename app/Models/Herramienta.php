@@ -42,6 +42,11 @@ class Herramienta extends Model
         return $this->belongsTo(Almacen::class, 'almacen_id');
     }
 
+    public function boteGiralda()
+    {
+        return $this->hasOne(GiraldaBote::class);
+    }
+
     public function proveedor(): BelongsTo
     {
         return $this->belongsTo(Proveedor::class, 'proveedor_id');

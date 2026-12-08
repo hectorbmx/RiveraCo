@@ -24,6 +24,9 @@ class ObraDevolucionPendienteConsultaTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp(); $this->buildDirectReceiptDatabase();
+        foreach (['obra_requisicion_detalles', 'orden_compra_detalles'] as $tabla) {
+            Schema::table($tabla, fn (Blueprint $t) => $t->unsignedBigInteger('obra_civil_insumo_id')->nullable());
+        }
         Schema::table('productos', function (Blueprint $t) { $t->string('tipo_inventario')->default('consumible'); });
         Schema::create('huentitan_salidas', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('almacen_id'); $t->unsignedBigInteger('obra_id'); $t->string('estado'); $t->string('folio'); $t->dateTime('fecha'); });
         Schema::create('huentitan_salida_detalles', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('huentitan_salida_id'); $t->unsignedBigInteger('producto_id'); $t->string('descripcion'); $t->string('unidad'); $t->decimal('cantidad_salida', 15, 3); $t->decimal('costo_unitario', 15, 4); $t->decimal('importe', 15, 2); });

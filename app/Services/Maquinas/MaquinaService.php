@@ -75,6 +75,10 @@ class MaquinaService
                 'updated_by'       => $user?->id ?? Auth::id(),
             ]);
 
+            if (! empty($data['bote_ids'])) {
+                app(GiraldaBoteService::class)->reservar($asignacion, $data['bote_ids'], $user?->id ?? Auth::id());
+            }
+
             // 3) Cambiar ubicación a en_obra + log
             $this->cambiarUbicacion(
                 maquina: $maquina,

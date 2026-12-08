@@ -11,12 +11,15 @@ use App\Models\ObraMaquinaRegistro;
 use App\Services\Maquinas\MaquinaService;
 use App\Models\EmpresaConfig;
 use App\Models\Obra;
+use App\Models\ObraMaquina;
+use App\Services\Maquinas\GiraldaBoteService;
 use App\Services\Maquinas\PreventivoMaquinaService;
 use App\Services\Maquinas\MaquinaHorometroService;
 use App\Services\Maquinas\MaquinaHorasService;
 use App\Services\Maquinas\MaquinaUbicacionService;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Schema;
 use App\Services\Maquinas\MaquinaHorometroConsolidacionService;
 
 
@@ -76,8 +79,20 @@ public function index(Request $request, PreventivoMaquinaService $preventivoServ
             ->orderBy('nombre');
     }
 
+    $herramientaDisponible = Schema::hasTable('giralda_bote_asignaciones');
+    if ($herramientaDisponible) {
+        $maquinasQuery->with('asignacionActiva.botesAbiertos.bote.herramienta')
+            ->withCount(['asignacionesAbiertas as asignaciones_vigentes_count' => fn ($query) => $query->activas()]);
+    }
     $maquinas = $maquinasQuery->get();
     $maquinas->each(fn ($maquina) => $maquina->setRelation('asignacionAbierta', $maquina->asignacionesAbiertas->first()));
+
+    $botes = app(GiraldaBoteService::class);
+    $maquinasCompatibles = $maquinas->filter(fn (Maquina $maquina) => $botes->admiteBotes($maquina))->keyBy('id');
+    $opcionesHerramienta = $herramientaDisponible && $request->user()?->can('maquinas.asignar_obra.access')
+        && $maquinasCompatibles->contains(fn (Maquina $maquina) => (int) $maquina->asignaciones_vigentes_count === 1)
+        ? $botes->opciones()
+        : collect();
 
     $config = EmpresaConfig::first();
     $preventivos = $preventivoService->calcularParaColeccion($maquinas, $config);
@@ -117,7 +132,10 @@ public function index(Request $request, PreventivoMaquinaService $preventivoServ
         'sort',
         'direction',
         'obrasDisponibles',
-        'obrasParaAjusteHorometro'
+        'obrasParaAjusteHorometro',
+        'herramientaDisponible',
+        'maquinasCompatibles',
+        'opcionesHerramienta'
     ));
 }
 public function show(
@@ -432,7 +450,10 @@ public function asignarObra(Request $request, Maquina $maquina, MaquinaService $
         'fecha_inicio'     => ['required', 'date'],
         'horometro_inicio' => ['required', 'numeric', 'min:0'],
         'notas'            => ['nullable', 'string', 'max:1000'],
+        'bote_ids'         => ['sometimes', 'array', 'max:30'],
+        'bote_ids.*'       => ['integer', 'distinct'],
     ]);
+    abort_if(! empty($data['bote_ids']) && ! $request->user()->can('giralda.access'), 403);
 
     $obra = Obra::findOrFail($data['obra_id']);
 
@@ -443,6 +464,25 @@ public function asignarObra(Request $request, Maquina $maquina, MaquinaService $
     } catch (\Throwable $e) {
         return back()->withErrors(['general' => $e->getMessage()]);
     }
+}
+
+public function reservarHerramienta(Request $request, Maquina $maquina, int $asignacion, GiraldaBoteService $botes)
+{
+    abort_unless(Schema::hasTable('giralda_bote_asignaciones'), 503);
+
+    $data = $request->validate([
+        'bote_ids' => ['required', 'array', 'max:30'],
+        'bote_ids.*' => ['required', 'integer', 'distinct'],
+    ], ['bote_ids.required' => 'Selecciona al menos una herramienta.']);
+
+    $vigentes = ObraMaquina::activas()->where('maquina_id', $maquina->id)->limit(2)->get();
+    if ($vigentes->count() !== 1 || (int) $vigentes->first()->id !== $asignacion) {
+        throw ValidationException::withMessages(['bote' => 'La máquina debe tener una sola asignación activa a la obra seleccionada.']);
+    }
+
+    $botes->reservar($vigentes->first(), $data['bote_ids'], $request->user()->id);
+
+    return back()->with('success', 'Herramienta reservada. La salida física se confirma en Giralda.');
 }
 
 //para el desglose de pilas despues de seleccionar maquinas ** revisar codex

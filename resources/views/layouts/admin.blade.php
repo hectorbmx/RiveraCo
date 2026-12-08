@@ -265,6 +265,7 @@
     <div x-show="openGiralda" x-transition class="ml-10">
         <a href="{{ route('giralda.index') }}" class="block px-4 py-2 text-sm hover:bg-white/10">Panel</a>
         <a href="{{ route('giralda.empleados') }}" class="block px-4 py-2 text-sm hover:bg-white/10">Empleados</a>
+        <a href="{{ route('giralda.herramienta.index') }}" class="block px-4 py-2 text-sm hover:bg-white/10 {{ request()->routeIs('giralda.herramienta.*') ? 'bg-white/10' : '' }}">Herramienta</a>
         <a href="{{ route('ordenes_compra.index', ['area_codigo' => 'GL']) }}" class="block px-4 py-2 text-sm hover:bg-white/10">Ordenes de compra</a>
         <a href="{{ route('reposicion-caja-chica.index', ['ambito' => 'reposicion_gastos_almacen']) }}" class="block px-4 py-2 text-sm hover:bg-white/10 {{ request()->routeIs('reposicion-caja-chica.*') ? 'bg-white/10' : '' }}">Reposicion caja chica</a>
         @if($canMenu('productos.access'))

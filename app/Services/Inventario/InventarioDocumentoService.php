@@ -17,6 +17,7 @@ class InventarioDocumentoService
         throw new RuntimeException('La recepción directa aplica sus documentos conjuntamente desde Compras.');
     }
     DB::transaction(function () use ($doc) {
+        InventarioDocumento::whereKey($doc->id)->lockForUpdate()->firstOrFail();
         $doc->refresh();
 
         if ($doc->estado !== 'borrador') {
@@ -27,6 +28,15 @@ class InventarioDocumentoService
 
         if ($doc->detalles->isEmpty()) {
             throw new RuntimeException('El documento no tiene detalles.');
+        }
+
+        if ($doc->tipo === 'devolucion' && $doc->documento_origen_id
+            && \Illuminate\Support\Facades\Schema::hasTable('giralda_bote_consumos')) {
+            $origen = InventarioDocumento::whereKey($doc->documento_origen_id)->lockForUpdate()->firstOrFail();
+            $botes = app(\App\Services\Maquinas\GiraldaBoteService::class);
+            foreach ($doc->detalles->groupBy('producto_id') as $productoId => $partidas) {
+                $botes->validarDevolucion($origen, (int) $productoId, (float) $partidas->sum('cantidad'));
+            }
         }
 
         // Bloqueamos las OCs relacionadas para evitar dos recepciones simultáneas.
@@ -412,6 +422,12 @@ public function cancelar(InventarioDocumento $doc): void
     DB::transaction(function () use ($doc) {
 
         $doc = InventarioDocumento::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+
+        if (in_array($doc->tipo, ['salida', 'resguardo'], true)
+            && \Illuminate\Support\Facades\Schema::hasTable('giralda_bote_consumos')
+            && app(\App\Services\Maquinas\GiraldaBoteService::class)->usadas($doc) > 0) {
+            throw new RuntimeException('La salida tiene dientes registrados como usados en un bote.');
+        }
 
         if (\Illuminate\Support\Facades\Schema::hasTable('obra_devolucion_recepcion_detalles') && DB::table('obra_devolucion_recepcion_detalles as rd')
             ->join('inventario_documento_detalles as dd', 'dd.id', '=', 'rd.inventario_documento_detalle_id')

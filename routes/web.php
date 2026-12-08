@@ -923,6 +923,20 @@ Route::middleware('auth','verified')->group(function () {
     Route::post('/obras/{obra}/factura-borradores/{borrador}/revocar-autorizacion', [ObraController::class, 'revocarAutorizacionFacturaBorrador'])->name('obras.factura-borradores.revocar-autorizacion');
     Route::prefix('giralda')->name('giralda.')->group(function () {
         Route::get('/', [GiraldaController::class, 'index'])->name('index');
+        Route::prefix('herramienta')->name('herramienta.')->middleware('can:giralda.access')->group(function () {
+            $controller = \App\Http\Controllers\GiraldaHerramientaController::class;
+            Route::get('/', [$controller, 'index'])->name('index');
+            Route::get('/crear', [$controller, 'create'])->name('create');
+            Route::post('/', [$controller, 'store'])->name('store');
+            Route::post('/previsualizar', [$controller, 'previsualizar'])->name('preview');
+            Route::post('/importar', [$controller, 'importar'])->name('import');
+            Route::get('/{bote}', [$controller, 'show'])->name('show');
+            Route::put('/{bote}', [$controller, 'update'])->name('update');
+            Route::post('/{bote}/reservar', [$controller, 'reservar'])->name('reservar');
+            Route::post('/{bote}/movimientos', [$controller, 'mover'])->name('movimientos');
+            Route::post('/{bote}/mantenimientos', [$controller, 'mantener'])->name('mantenimientos');
+            Route::post('/{bote}/dientes', [$controller, 'consumir'])->name('dientes');
+        });
         Route::get('/empleados', [GiraldaController::class, 'empleados'])->name('empleados');
         Route::get('/empleados/exportar', [GiraldaController::class, 'exportEmpleados'])->name('empleados.export');
         Route::get('/asistencia', fn () => redirect()->route('giralda.empleados', ['tab' => 'asistencia']))->name('asistencia.index');
@@ -1087,6 +1101,10 @@ Route::middleware('auth','verified')->group(function () {
         Route::post('maquinas/{maquina}/asignar-obra', [MaquinaController::class, 'asignarObra'])
             ->middleware('permission:maquinas.asignar_obra.access')
             ->name('asignarObra');
+        Route::post('{maquina}/asignaciones/{asignacion}/herramienta', [MaquinaController::class, 'reservarHerramienta'])
+            ->middleware('permission:maquinas.asignar_obra.access')
+            ->whereNumber('maquina')->whereNumber('asignacion')
+            ->name('herramienta.reservar');
         Route::post('maquinas/{maquina}/baja-obra', [MaquinaController::class, 'bajaDeObra'])
             ->middleware('permission:baja_maquinas.access')
             ->name('bajaObra');

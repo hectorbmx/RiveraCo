@@ -36,6 +36,7 @@ use App\Models\PresupuestoEvento;
 use App\Models\ObraPila;
 use App\Models\CatalogoPila;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use App\Models\ObraMaquinaRegistro;
@@ -1651,6 +1652,14 @@ if ($tab === 'vehiculos') {
         $materialesObra = $tab === 'materiales-obra'
             ? app(\App\Services\Obras\MaterialDevolucionSaldoService::class)->porObra((int) $obra->id)
             : null;
+        $herramientasObra = $tab === 'herramienta' && Schema::hasTable('giralda_bote_asignaciones')
+            ? \App\Models\GiraldaBoteAsignacion::query()
+                ->whereNull('cierre_at')
+                ->whereHas('asignacionMaquina', fn ($query) => $query->where('obra_id', $obra->id))
+                ->with(['bote.herramienta', 'asignacionMaquina.maquina'])
+                ->withExists(['asignacionMaquina as maquina_en_obra' => fn ($query) => $query->activas()])
+                ->latest('id')->get()
+            : collect();
         $solicitudesDevolucion = $tab === 'materiales-obra'
             ? \App\Models\ObraDevolucion::where('obra_id', $obra->id)->with(['detalles.recepcionDirectaDetalle.recepcion', 'detalles.movimientoOrigen.documento', 'detalles.salidaHuentitanDetalle.salida', 'recepciones.detalles', 'recepciones.almacen'])->orderByDesc('id')->get()
             : collect();
@@ -1767,6 +1776,7 @@ return view('obras.edit', [
     'ordenesCompraObra'           => $ordenesCompraObra,
     'materialDirectoObra'         => $materialDirectoObra,
     'materialesObra'              => $materialesObra,
+    'herramientasObra'           => $herramientasObra,
     'solicitudesDevolucion'       => $solicitudesDevolucion,
     'recepcionesPorOrden'         => $recepcionesPorOrden,
     'documentosPorOrden'          => $documentosPorOrden,

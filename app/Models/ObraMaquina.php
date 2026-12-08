@@ -70,6 +70,11 @@ class ObraMaquina extends Model
         return $query->where('estado', 'activa')->whereNull('fecha_fin');
     }
 
+    public function botesAbiertos()
+    {
+        return $this->hasMany(GiraldaBoteAsignacion::class, 'obra_maquina_id')->whereNull('cierre_at');
+    }
+
     // Asignaciones abiertas cuyas obras siguen vigentes para operación.
     public function scopeActivas($query)
     {
