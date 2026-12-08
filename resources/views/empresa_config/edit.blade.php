@@ -1959,6 +1959,7 @@ function cuentasBancoTab() {
             </table>
         </div>
     </div>
+</div>
 
                 {{-- ======================
                      REGLAS
@@ -2034,7 +2035,6 @@ function cuentasBancoTab() {
                     </form>
                 </div>
 
-            </div>
         </div>
          {{-- ======================
      FOLIOS DE OBRA
