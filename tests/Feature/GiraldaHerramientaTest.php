@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Almacen;
 use App\Models\InventarioDocumento;
-use App\Models\Maquina;
 use App\Models\Obra;
 use App\Models\ObraMaquina;
 use App\Models\User;
@@ -50,33 +49,32 @@ class GiraldaHerramientaTest extends TestCase
         DB::table('obra_maquina')->insert([
             ['id' => 1, 'obra_id' => 41, 'maquina_id' => 1, 'estado' => 'activa'],
             ['id' => 2, 'obra_id' => 41, 'maquina_id' => 2, 'estado' => 'activa'],
+            ['id' => 3, 'obra_id' => 41, 'maquina_id' => 3, 'estado' => 'activa'],
         ]);
     }
 
     public function test_reservation_transfer_return_and_maintenance_preserve_the_history(): void
     {
         $service = app(GiraldaBoteService::class);
-        $this->assertTrue($service->admiteBotes(Maquina::findOrFail(1)));
-        $this->assertTrue($service->admiteBotes(Maquina::findOrFail(2)));
-        $this->assertFalse($service->admiteBotes(Maquina::findOrFail(3)));
-
         $bote = Almacen::findOrFail(1)->herramientas()->create(['codigo' => '26 NUEVO', 'nombre' => 'Bote'])
             ->boteGiralda()->create(['tipo' => 'perforacion']);
-        $bote->maquinas()->sync([1, 2]);
+        $bote->maquinas()->sync([1, 3]);
         $service->mover($bote, 'verificar', [], 1);
+        $this->assertSame([$bote->id], $service->opciones()->get(3)->pluck('id')->all());
+        $this->assertFalse($service->opciones()->has(2));
         $service->reservar(ObraMaquina::findOrFail(1), [$bote->id], 1);
         $this->assertSame('Reservado', $bote->fresh()->situacion);
         try {
-            $service->reservar(ObraMaquina::findOrFail(2), [$bote->id], 1);
+            $service->reservar(ObraMaquina::findOrFail(3), [$bote->id], 1);
             $this->fail('Una reserva abierta impide otra reserva del mismo bote.');
         } catch (ValidationException) {
             $this->assertDatabaseCount('giralda_bote_asignaciones', 1);
         }
 
         $service->mover($bote, 'salida', ['responsable' => 'Operador', 'condicion' => 'Operativo'], 1);
-        $service->mover($bote, 'traslado', ['destino_id' => 2, 'responsable' => 'Residente', 'condicion' => 'Desgaste leve'], 1);
+        $service->mover($bote, 'traslado', ['destino_id' => 3, 'responsable' => 'Residente', 'condicion' => 'Desgaste leve'], 1);
         $this->assertSame('trasladado', $bote->asignaciones()->oldest('id')->firstOrFail()->cierre);
-        $this->assertSame(2, (int) $bote->fresh()->asignacionActiva->obra_maquina_id);
+        $this->assertSame(3, (int) $bote->fresh()->asignacionActiva->obra_maquina_id);
         $service->mover($bote, 'regreso', ['condicion' => 'Requiere inspección', 'taller' => true], 1);
         $this->assertSame('En taller', $bote->fresh()->situacion);
         $service->mantenimiento($bote, ['tipo' => 'reparacion', 'trabajo' => 'Cambio de porta dientes',

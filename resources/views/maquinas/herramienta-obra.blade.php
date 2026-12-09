@@ -1,6 +1,4 @@
-@if (! $maquinasCompatibles->has($m->id))
-    <span class="whitespace-nowrap text-xs text-slate-500">No aplica</span>
-@elseif (! $asignacionActiva)
+@if (! $asignacionActiva)
     <span class="whitespace-nowrap text-xs text-slate-500">Sin obra activa</span>
 @elseif (! $herramientaDisponible)
     <span class="text-xs text-slate-500">Herramienta no disponible</span>

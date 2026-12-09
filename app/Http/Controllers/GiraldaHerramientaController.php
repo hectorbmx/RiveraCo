@@ -40,7 +40,7 @@ class GiraldaHerramientaController extends Controller
     {
         $this->verificarAlmacen($bote);
         $bote->load(['maquinas', 'herramienta', 'asignacionActiva.asignacionMaquina.obra']);
-        $maquinas = $this->maquinasCompatibles();
+        $maquinas = Maquina::orderBy('codigo')->get();
         $asignaciones = $bote->asignaciones()->with(['asignacionMaquina.obra', 'asignacionMaquina.maquina',
             'consumos.detalle.producto', 'consumos.detalle.documento'])->latest('id')->get();
         $destinos = ObraMaquina::activas()->with(['obra', 'maquina'])
@@ -58,7 +58,7 @@ class GiraldaHerramientaController extends Controller
 
     public function create()
     {
-        return view('giralda.herramienta.create', ['maquinas' => $this->maquinasCompatibles()]);
+        return view('giralda.herramienta.create', ['maquinas' => Maquina::orderBy('codigo')->get()]);
     }
 
     public function store(Request $request)
@@ -196,11 +196,6 @@ class GiraldaHerramientaController extends Controller
         abort_unless((int) $bote->herramienta->almacen_id === (int) $this->botes->almacen()->id, 404);
     }
 
-    private function maquinasCompatibles()
-    {
-        return Maquina::orderBy('codigo')->get()->filter(fn (Maquina $maquina) => $this->botes->admiteBotes($maquina));
-    }
-
     private function validarFicha(Request $request, int $almacenId, ?Herramienta $herramienta = null): array
     {
         $request->merge(['codigo' => Str::upper(Str::squish((string) $request->input('codigo')))]);
@@ -223,7 +218,7 @@ class GiraldaHerramientaController extends Controller
             'acople' => ['nullable', 'string', 'max:255'],
             'procedencia' => ['nullable', 'string', 'max:255'],
             'maquinas' => ['sometimes', 'array'],
-            'maquinas.*' => ['integer', 'distinct', Rule::in($this->maquinasCompatibles()->modelKeys())],
+            'maquinas.*' => ['integer', 'distinct', Rule::exists(Maquina::class, 'id')],
         ]);
     }
 

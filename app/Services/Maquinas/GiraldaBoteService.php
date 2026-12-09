@@ -7,7 +7,6 @@ use App\Models\GiraldaBote;
 use App\Models\GiraldaBoteConsumo;
 use App\Models\InventarioDocumento;
 use App\Models\InventarioDocumentoDetalle;
-use App\Models\Maquina;
 use App\Models\ObraMaquina;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,14 +21,6 @@ class GiraldaBoteService
             ->orWhere('codigo', 'ALM-GIRALDA')->firstOrFail();
     }
 
-    public function admiteBotes(Maquina $maquina): bool
-    {
-        $identidad = Str::lower(Str::ascii(implode(' ', [$maquina->nombre, $maquina->marca, $maquina->modelo])));
-
-        return ! str_contains($identidad, 'bauer')
-            && preg_match('/\b(?:ez\s*)?bore\b|\bspira\s*drill?\b/', $identidad) === 1;
-    }
-
     public function opciones()
     {
         if (! Schema::hasTable('giralda_botes')) {
@@ -37,7 +28,7 @@ class GiraldaBoteService
         }
 
         return GiraldaBote::disponibles()->with(['herramienta', 'maquinas'])->get()
-            ->flatMap(fn ($bote) => $bote->maquinas->filter(fn ($maquina) => $this->admiteBotes($maquina))
+            ->flatMap(fn ($bote) => $bote->maquinas
                 ->map(fn ($maquina) => ['maquina_id' => $maquina->id, 'id' => $bote->id,
                     'nombre' => $bote->herramienta->codigo.' · '.$bote->herramienta->nombre]))
             ->groupBy('maquina_id');
@@ -51,7 +42,6 @@ class GiraldaBoteService
 
         DB::transaction(function () use ($asignacion, $ids, $usuario) {
             $asignacion = ObraMaquina::activas()->whereKey($asignacion->id)->lockForUpdate()->firstOrFail();
-            $this->validar($this->admiteBotes($asignacion->maquina), 'La máquina debe ser Bore o Spiradrill.');
             $botes = GiraldaBote::whereKey($ids)->orderBy('id')->lockForUpdate()->get();
             $this->validar($botes->count() === count($ids), 'Selecciona botes válidos.');
             foreach ($botes as $bote) {
@@ -81,7 +71,7 @@ class GiraldaBoteService
             $this->validar((bool) $actual, 'El bote no tiene una asignación abierta.');
             if ($destino) {
                 $this->validar($actual->salida_at && (int) $actual->obra_maquina_id !== (int) $destino->id
-                    && $this->admiteBotes($destino->maquina) && $bote->maquinas()->whereKey($destino->maquina_id)->exists(),
+                    && $bote->maquinas()->whereKey($destino->maquina_id)->exists(),
                     'El traslado requiere otra asignación activa de una máquina compatible.');
                 $ahora = now();
                 $actual->update([

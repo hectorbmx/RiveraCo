@@ -88,9 +88,8 @@ public function index(Request $request, PreventivoMaquinaService $preventivoServ
     $maquinas->each(fn ($maquina) => $maquina->setRelation('asignacionAbierta', $maquina->asignacionesAbiertas->first()));
 
     $botes = app(GiraldaBoteService::class);
-    $maquinasCompatibles = $maquinas->filter(fn (Maquina $maquina) => $botes->admiteBotes($maquina))->keyBy('id');
     $opcionesHerramienta = $herramientaDisponible && $request->user()?->can('maquinas.asignar_obra.access')
-        && $maquinasCompatibles->contains(fn (Maquina $maquina) => (int) $maquina->asignaciones_vigentes_count === 1)
+        && $maquinas->contains(fn (Maquina $maquina) => (int) $maquina->asignaciones_vigentes_count === 1)
         ? $botes->opciones()
         : collect();
 
@@ -134,7 +133,6 @@ public function index(Request $request, PreventivoMaquinaService $preventivoServ
         'obrasDisponibles',
         'obrasParaAjusteHorometro',
         'herramientaDisponible',
-        'maquinasCompatibles',
         'opcionesHerramienta'
     ));
 }

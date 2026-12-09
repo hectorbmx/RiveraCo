@@ -56,6 +56,7 @@
 
 <fieldset class="min-w-0 space-y-3 border-t border-slate-200">
     <legend class="pr-3 font-semibold text-[#0B265A]">Máquinas compatibles</legend>
+    <p class="text-sm text-slate-600">Marca las máquinas que pueden usar esta herramienta.</p>
     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         @forelse ($maquinas as $maquina)
             <label class="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm hover:border-blue-300 hover:bg-blue-50">
@@ -67,7 +68,7 @@
                 </span>
             </label>
         @empty
-            <span class="text-slate-600">No hay máquinas Bore o Spiradrill registradas.</span>
+            <span class="text-slate-600">No hay máquinas registradas.</span>
         @endforelse
     </div>
 </fieldset>
