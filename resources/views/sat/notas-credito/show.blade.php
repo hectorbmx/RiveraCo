@@ -42,11 +42,39 @@
                     @empty <tr><td colspan="3" class="px-5 py-5 text-center text-slate-500">Sin conceptos registrados.</td></tr> @endforelse</tbody>
                 </table></div>
             </div>
-            <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 class="mb-3 text-lg font-semibold text-slate-900">CFDI relacionados</h2>
-                @forelse($relaciones as $relacion)
-                    <p class="break-all text-sm text-slate-700">Relación {{ $relacion->tipo_relacion }} · {{ $relacion->uuid_relacionado }}</p>
-                @empty <p class="text-sm text-slate-500">Sin relación registrada.</p> @endforelse
+            <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <h2 class="px-5 py-4 text-lg font-semibold text-slate-900">Facturas relacionadas</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-[#0B265A] text-left text-white">
+                            <tr>
+                                <th scope="col" class="px-5 py-3">Folio local</th>
+                                <th scope="col" class="px-5 py-3">UUID</th>
+                                <th scope="col" class="px-5 py-3">Relación SAT</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @forelse ($relaciones as $relacion)
+                                @php($folioRelacionado = trim($relacion->factura?->serie . '-' . $relacion->factura?->folio, '-'))
+                                <tr>
+                                    <td class="whitespace-nowrap px-5 py-3">
+                                        @if ($relacion->factura)
+                                            <a href="{{ route('sat.facturacion.show', $relacion->factura) }}" class="font-semibold text-blue-700 hover:underline">
+                                                {{ $folioRelacionado ?: 'Ver factura' }}
+                                            </a>
+                                        @else
+                                            <span class="text-slate-500">Sin factura local</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-3 font-mono text-xs">{{ $relacion->uuid_relacionado }}</td>
+                                    <td class="px-5 py-3">{{ $relacion->tipo_relacion }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="3" class="px-5 py-5 text-center text-slate-500">Sin relación registrada.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
         <div class="space-y-6">

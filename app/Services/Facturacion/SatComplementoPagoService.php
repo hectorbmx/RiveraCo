@@ -51,6 +51,7 @@ class SatComplementoPagoService
                 if ($facturas->count() !== $filas->count()) {
                     throw ValidationException::withMessages(['facturas' => 'Selecciona facturas distintas y existentes.']);
                 }
+                $facturas = SatFactura::whereKey($facturas->modelKeys())->conSaldoPendiente()->get()->keyBy('id');
                 $base = $facturas->first();
                 $moneda = strtoupper($base->moneda ?: 'MXN');
                 $cambio = $moneda === 'MXN' ? 1 : ($data['tipo_cambio'] ?? null);
@@ -74,8 +75,7 @@ class SatComplementoPagoService
                         || strtoupper($factura->moneda ?: 'MXN') !== $moneda) {
                         throw ValidationException::withMessages(['facturas' => 'Un solo pago debe reunir facturas del mismo emisor, cliente, RFC receptor y moneda.']);
                     }
-                    $aplicados = $factura->pagos()->whereIn('estado', self::RESERVADOS);
-                    $saldo = $this->centavos($factura->total) - $this->centavos($aplicados->sum('sat_factura_pago_documentos.importe_aplicado'));
+                    $saldo = $this->centavos($factura->saldo_pendiente);
                     $monto = $this->centavos($fila['monto']);
                     if ($monto <= 0 || $monto > $saldo) {
                         throw ValidationException::withMessages(['facturas' => 'El importe de '.$factura->uuid.' excede su saldo disponible; puede existir un complemento en proceso.']);
@@ -115,9 +115,16 @@ class SatComplementoPagoService
                     if (strtoupper((string) ($resumen['uuid'] ?? '')) !== strtoupper($documento->factura->uuid)
                         || ! isset($resumen['amount'], $resumen['last_balance'], $resumen['installment'])
                         || $this->centavos($resumen['amount']) !== $this->centavos($documento->importe_aplicado)
-                        || $this->centavos($resumen['last_balance']) !== $this->centavos($documento->saldo_anterior)
                         || (int) $resumen['installment'] < 1) {
                         throw new RuntimeException('El saldo o resumen de FacturAPI no coincide con el registro local de '.$documento->factura->uuid.'. Revisa sus complementos antes de timbrar.');
+                    }
+                    if ($this->centavos($resumen['last_balance']) !== $this->centavos($documento->saldo_anterior)) {
+                        throw new RuntimeException(sprintf(
+                            'El saldo no coincide para %s. SIRICO: %s. FacturAPI: %s. Revisa las notas de crédito y complementos de la factura.',
+                            $documento->factura->uuid,
+                            number_format((float) $documento->saldo_anterior, 2),
+                            number_format((float) $resumen['last_balance'], 2)
+                        ));
                     }
                     $documento->update(['numero_parcialidad' => (int) $resumen['installment'], 'facturapi_resumen' => $resumen]);
                     $relacionados[] = Arr::only($resumen, ['uuid', 'amount', 'installment', 'last_balance', 'taxes', 'currency', 'folio_number', 'series']);

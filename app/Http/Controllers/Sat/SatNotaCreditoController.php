@@ -97,7 +97,21 @@ class SatNotaCreditoController extends Controller
     {
         abort_unless($factura->tipo_comprobante === 'E', 404);
         $factura->load(['empresa', 'cliente', 'obra', 'conceptos', 'timbradoPor']);
-        $relaciones = DB::table('sat_factura_relaciones')->where('sat_factura_id', $factura->id)->get();
+        $relaciones = DB::table('sat_factura_relaciones')->where('sat_factura_id', $factura->id)->orderBy('id')->get();
+        $idsRelacionados = $relaciones->pluck('factura_relacionada_id')->filter()->unique();
+        $uuidsSinId = $relaciones->whereNull('factura_relacionada_id')->pluck('uuid_relacionado')->filter()->unique();
+        $facturasRelacionadas = SatFactura::query()->where('sat_empresa_id', $factura->sat_empresa_id)
+            ->where('tipo_comprobante', 'I')
+            ->where(fn ($query) => $query->whereIn('id', $idsRelacionados)->orWhereIn('uuid', $uuidsSinId))
+            ->get(['id', 'uuid', 'serie', 'folio']);
+        $facturasPorId = $facturasRelacionadas->keyBy('id');
+        $facturasPorUuid = $facturasRelacionadas->filter(fn (SatFactura $relacionada) => filled($relacionada->uuid))
+            ->keyBy(fn (SatFactura $relacionada) => strtoupper($relacionada->uuid));
+        foreach ($relaciones as $relacion) {
+            $relacion->factura = $relacion->factura_relacionada_id
+                ? $facturasPorId->get($relacion->factura_relacionada_id)
+                : $facturasPorUuid->get(strtoupper($relacion->uuid_relacionado));
+        }
         $zipUrl = URL::temporarySignedRoute('sat.notas-credito.zip', now()->addMinutes(30), ['factura' => $factura->id]);
         $folio = trim(($factura->serie ? $factura->serie.'-' : '').($factura->folio ?: $factura->id));
         $mensaje = implode("\n", ['Nota de crédito '.$folio, 'Cliente: '.($factura->receptor_nombre ?: 'N/A'), 'Total: '.$factura->moneda.' '.number_format((float) $factura->total, 2), 'Descarga PDF y XML aquí:', $zipUrl, '', 'Este enlace expira en 30 minutos.']);

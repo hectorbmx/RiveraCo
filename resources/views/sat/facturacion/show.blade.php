@@ -189,7 +189,7 @@
         ->whereIn('estado', ['timbrado', 'cancelacion_pendiente'])
         ->sum('sat_factura_pago_documentos.importe_aplicado');
 
-    $saldoPendiente = max($factura->total - $totalPagado, 0);
+    $saldoPendiente = $factura->saldo_pendiente;
 @endphp
             <div class="bg-slate-950 rounded-2xl border border-slate-800 shadow-sm p-6 text-sm text-white">
                 <div class="flex items-center justify-between gap-3 mb-5">
@@ -356,27 +356,16 @@
             </div>
         </div>
     </div>
-{{-- TABLA PAGOS --}}
-@if($factura->pagos->count())
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden text-sm mt-6">
-
-        <div class="px-6 py-4 border-b border-slate-200">
-            <div class="flex items-center justify-between">
-                <h2 class="text-lg font-semibold text-slate-900">
-                    Complementos de Pago
-                </h2>
-
-                <span class="text-xs text-slate-500">
-                    {{ $factura->pagos->count() }} pago(s)
-                </span>
-            </div>
-        </div>
+    <details open class="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm shadow-sm">
+        <summary class="cursor-pointer px-6 py-4 font-semibold text-[#0B265A]">
+            Complementos de pago ({{ $factura->pagos->count() }})
+        </summary>
 
         <div class="overflow-x-auto">
             <table class="w-full">
 
-                <thead class="bg-slate-50 border-b border-slate-200">
-                    <tr class="text-xs uppercase text-slate-500">
+                <thead class="bg-[#0B265A] text-white">
+                    <tr class="text-xs uppercase">
                         <th class="px-5 py-3 text-left">UUID</th>
                         <th class="px-5 py-3 text-center">Parcialidad</th>
                         <th class="px-5 py-3 text-center">Fecha</th>
@@ -390,7 +379,7 @@
 
                 <tbody class="divide-y divide-slate-100">
 
-                    @foreach($factura->pagos as $pago)
+                    @forelse($factura->pagos as $pago)
 
                         <tr class="hover:bg-slate-50">
 
@@ -482,19 +471,31 @@
                                         </button>
                                     @endif
 
+                                    @if($pago->puedeEliminarError() && !$pago->pagos_internos_obra_exists)
+                                        <form method="POST" action="{{ route('sat.facturacion.pagos.destroy', [$factura, $pago]) }}"
+                                              onsubmit="return confirm('¿Eliminar el registro del complemento en error de todas las facturas vinculadas?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="rounded-lg px-2 py-1 font-semibold text-red-700 hover:bg-red-50">Eliminar</button>
+                                        </form>
+                                    @endif
+
                                 </div>
                             </td>
 
                         </tr>
 
-                    @endforeach
+                    @empty
+                        <tr><td colspan="8" class="px-5 py-4 text-center text-slate-500">No hay complementos de pago relacionados.</td></tr>
+                    @endforelse
 
                 </tbody>
 
             </table>
         </div>
-    </div>
-@endif
+    </details>
+
+    @include('sat.facturacion._notas_credito_relacionadas')
     {{-- MODAL DE CANCELACIÓN (Dentro del x-data) --}}
     <div x-show="cancelacionOpen"
          x-cloak
@@ -605,14 +606,6 @@
             </div>
 
             <div>
-                @php
-                    $totalPagado = $factura->pagos()
-                        ->whereIn('estado', ['timbrado', 'cancelacion_pendiente'])
-                        ->sum('sat_factura_pago_documentos.importe_aplicado');
-
-                    $saldoPendiente = max($factura->total - $totalPagado, 0);
-                @endphp
-
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                         <div class="text-xs text-slate-500">Monto factura</div>

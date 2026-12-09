@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\Sat\SatFacturacionController;
+use App\Http\Controllers\Sat\SatFacturaPagoController;
+use App\Http\Controllers\Sat\SatNotaCreditoController;
 use App\Models\Cliente;
 use App\Models\SatEmpresa;
+use App\Models\SatFactura;
 use App\Models\SatFacturaBorrador;
+use App\Models\SatFacturaPago;
 use App\Models\User;
 use App\Services\Facturacion\FacturasRelacionablesService;
 use Illuminate\Database\Schema\Blueprint;
@@ -68,6 +72,92 @@ class SatFacturacionRelacionTest extends TestCase
         $html = view('sat.facturacion._tipo_relacion', ['prefill' => $prefill])->render();
         $this->assertMatchesRegularExpression('/value="02"\s+selected/', $html);
         $this->assertDoesNotMatchRegularExpression('/value="07"\s+selected/', $html);
+    }
+
+    public function test_factura_muestra_solo_notas_de_credito_que_la_referencian(): void
+    {
+        Schema::create('sat_facturas', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('sat_empresa_id');
+            $table->string('tipo_comprobante');
+            $table->uuid('uuid')->nullable();
+            $table->string('serie')->nullable();
+            $table->string('folio')->nullable();
+        });
+        Schema::create('sat_factura_conceptos', fn (Blueprint $table) => $table->unsignedBigInteger('sat_factura_id'));
+        Schema::create('sat_empresas', fn (Blueprint $table) => $table->id());
+        (require database_path('migrations/2026_11_11_100000_create_sat_factura_relaciones_table.php'))->up();
+        $uuid = explode(', ', self::UUIDS)[0];
+        DB::table('sat_facturas')->insert([
+            ['id' => 1, 'sat_empresa_id' => 1, 'tipo_comprobante' => 'I', 'uuid' => $uuid],
+            ['id' => 2, 'sat_empresa_id' => 1, 'tipo_comprobante' => 'E', 'uuid' => null],
+            ['id' => 3, 'sat_empresa_id' => 1, 'tipo_comprobante' => 'E', 'uuid' => null],
+            ['id' => 4, 'sat_empresa_id' => 1, 'tipo_comprobante' => 'I', 'uuid' => null],
+            ['id' => 5, 'sat_empresa_id' => 2, 'tipo_comprobante' => 'E', 'uuid' => null],
+        ]);
+        foreach ([2 => 1, 3 => null, 4 => 1, 5 => null] as $nota => $factura) {
+            DB::table('sat_factura_relaciones')->insert([
+                'sat_factura_id' => $nota, 'factura_relacionada_id' => $factura,
+                'tipo_relacion' => '01', 'uuid_relacionado' => $uuid,
+            ]);
+        }
+        DB::table('sat_factura_relaciones')->insert([
+            'sat_factura_id' => 2, 'factura_relacionada_id' => 1, 'tipo_relacion' => '03', 'uuid_relacionado' => $uuid,
+        ]);
+
+        $this->assertSame([2, 3], SatFactura::findOrFail(1)->notasCreditoRelacionadas()->orderBy('id')->pluck('id')->all());
+
+        DB::table('sat_facturas')->where('id', 1)->update(['serie' => 'A', 'folio' => '96']);
+        foreach ([2, 3] as $notaId) {
+            $detalle = app(SatNotaCreditoController::class)->show(SatFactura::findOrFail($notaId))->getData();
+            $facturaRelacionada = $detalle['relaciones']->first()->factura;
+            $this->assertSame(1, $facturaRelacionada->id);
+            $this->assertSame('A', $facturaRelacionada->serie);
+            $this->assertSame('96', $facturaRelacionada->folio);
+        }
+    }
+
+    public function test_solo_se_elimina_un_complemento_en_error_sin_emision_ni_pago_vinculado(): void
+    {
+        Schema::create('sat_factura_pagos', function (Blueprint $table) {
+            $table->id();
+            $table->string('estado');
+            $table->uuid('uuid')->nullable();
+            $table->string('facturapi_invoice_id')->nullable();
+        });
+        Schema::create('sat_factura_pago_documentos', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('sat_factura_pago_id')->constrained('sat_factura_pagos')->cascadeOnDelete();
+            $table->unsignedBigInteger('sat_factura_id');
+        });
+        Schema::create('obra_factura_pagos', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('sat_factura_pago_id');
+        });
+        $factura = (new SatFactura)->forceFill(['id' => 1]);
+        $controlador = app(SatFacturaPagoController::class);
+        foreach ([
+            1 => ['error', null],
+            2 => ['pendiente_confirmacion', null],
+            3 => ['error', 'identificador-fiscal'],
+            4 => ['error', null],
+        ] as $id => [$estado, $facturapiId]) {
+            DB::table('sat_factura_pagos')->insert(['id' => $id, 'estado' => $estado, 'facturapi_invoice_id' => $facturapiId]);
+            DB::table('sat_factura_pago_documentos')->insert(['sat_factura_pago_id' => $id, 'sat_factura_id' => 1]);
+        }
+        DB::table('obra_factura_pagos')->insert(['sat_factura_pago_id' => 4]);
+        DB::table('sat_factura_pago_documentos')->insert(['sat_factura_pago_id' => 1, 'sat_factura_id' => 2]);
+
+        foreach ([2, 3, 4] as $id) {
+            $controlador->eliminarError($factura, SatFacturaPago::findOrFail($id));
+            $this->assertDatabaseHas('sat_factura_pagos', ['id' => $id]);
+        }
+
+        $respuesta = $controlador->eliminarError($factura, SatFacturaPago::findOrFail(1));
+        $this->assertSame(route('sat.facturacion.show', $factura), $respuesta->getTargetUrl());
+        $this->assertDatabaseMissing('sat_factura_pagos', ['id' => 1]);
+        $this->assertDatabaseMissing('sat_factura_pago_documentos', ['sat_factura_pago_id' => 1]);
+        $this->assertDatabaseCount('obra_factura_pagos', 1);
     }
 
     public function test_preview_and_shared_invoice_builder_use_facturapi_related_documents(): void

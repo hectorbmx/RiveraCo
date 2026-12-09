@@ -240,6 +240,7 @@ Route::middleware(['auth', 'verified'])
             Route::post('/{factura}/sincronizar-cancelacion', [SatFacturacionController::class, 'sincronizarCancelacion'])->name('sincronizar-cancelacion');
             Route::get('/{factura}/acuse-cancelacion/{format}', [SatFacturacionController::class, 'acuseCancelacion'])->name('acuse');
             Route::post('/{factura}/pagos', [SatFacturaPagoController::class, 'store'])->name('pagos.store');
+            Route::delete('/{factura}/pagos/{pago}', [SatFacturaPagoController::class, 'eliminarError'])->name('pagos.destroy');
             Route::get('/pagos/{pago}', [SatFacturaPagoController::class, 'show'])->name('pagos.show');
             Route::get('/pagos/{pago}/xml', [SatFacturaPagoController::class, 'xml'])->name('pagos.xml');
             Route::get('/pagos/{pago}/pdf', [SatFacturaPagoController::class, 'pdf'])->name('pagos.pdf');

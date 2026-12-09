@@ -123,6 +123,58 @@ class SatFactura extends Model
             ->withPivot(['importe_aplicado', 'saldo_anterior', 'saldo_insoluto', 'numero_parcialidad']);
     }
 
+    public function notasCreditoRelacionadas()
+    {
+        return self::query()
+            ->where('tipo_comprobante', 'E')
+            ->where('sat_empresa_id', $this->sat_empresa_id)
+            ->whereExists(function ($consulta) {
+                $consulta->selectRaw('1')->from('sat_factura_relaciones as relacion')
+                    ->whereColumn('relacion.sat_factura_id', 'sat_facturas.id')
+                    ->where(function ($origen) {
+                        $origen->where('relacion.factura_relacionada_id', $this->id);
+                        if (filled($this->uuid)) {
+                            $origen->orWhere(fn ($sinId) => $sinId->whereNull('relacion.factura_relacionada_id')
+                                ->where('relacion.uuid_relacionado', $this->uuid));
+                        }
+                    });
+            });
+    }
+
+    public function scopeConSaldoPendiente($query)
+    {
+        $notasAplicadas = self::query()->from('sat_facturas as nota')
+            ->selectRaw('COALESCE(SUM(nota.total), 0)')
+            ->where('nota.tipo_comprobante', 'E')
+            ->whereIn('nota.estado', ['timbrada', 'cancelacion_solicitada'])
+            ->whereColumn('nota.sat_empresa_id', 'sat_facturas.sat_empresa_id')
+            ->whereRaw("COALESCE(nota.moneda, 'MXN') = COALESCE(sat_facturas.moneda, 'MXN')")
+            ->whereExists(function ($relaciones) {
+                $relaciones->selectRaw('1')->from('sat_factura_relaciones as relacion')
+                    ->whereColumn('relacion.sat_factura_id', 'nota.id')
+                    ->where(function ($origen) {
+                        $origen->whereColumn('relacion.factura_relacionada_id', 'sat_facturas.id')
+                            ->orWhere(fn ($porUuid) => $porUuid->whereNull('relacion.factura_relacionada_id')
+                                ->whereColumn('relacion.uuid_relacionado', 'sat_facturas.uuid'));
+                    })
+                    // El esquema guarda el total por nota, sin desglose por factura.
+                    ->whereNotExists(fn ($otros) => $otros->selectRaw('1')->from('sat_factura_relaciones as otra')
+                        ->whereColumn('otra.sat_factura_id', 'relacion.sat_factura_id')
+                        ->whereColumn('otra.uuid_relacionado', '<>', 'relacion.uuid_relacionado'));
+            });
+
+        return $query->withSum([
+            'pagos as pagos_aplicados_sum' => fn ($pagos) => $pagos
+                ->whereIn('estado', \App\Services\Facturacion\SatComplementoPagoService::RESERVADOS),
+        ], 'sat_factura_pago_documentos.importe_aplicado')
+            ->addSelect(['notas_aplicadas_sum' => $notasAplicadas]);
+    }
+
+    public function getSaldoPendienteAttribute(): float
+    {
+        return max(0, round((float) $this->total - (float) $this->pagos_aplicados_sum - (float) $this->notas_aplicadas_sum, 2));
+    }
+
     public function timbradoPor()
     {
         return $this->belongsTo(User::class, 'timbrado_por');

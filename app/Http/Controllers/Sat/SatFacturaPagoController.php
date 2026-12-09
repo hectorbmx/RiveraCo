@@ -8,6 +8,7 @@ use App\Models\SatFactura;
 use App\Models\SatFacturaPago;
 use App\Mail\SatFacturaMail;
 use App\Services\Mail\MicrosoftGraphMailService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Mail;
@@ -38,6 +39,26 @@ class SatFacturaPagoController extends Controller
             'facturas' => [['factura_id' => $factura->id, 'monto' => $request->input('monto')]]]);
 
         return app(SatComplementoPagoController::class)->store($request, app(\App\Services\Facturacion\SatComplementoPagoService::class));
+    }
+
+    public function eliminarError(SatFactura $factura, SatFacturaPago $pago)
+    {
+        $eliminado = DB::transaction(function () use ($factura, $pago) {
+            $actual = SatFacturaPago::query()->whereKey($pago->id)->lockForUpdate()->firstOrFail();
+            abort_unless($actual->documentos()->where('sat_factura_id', $factura->id)->exists(), 404);
+
+            if (!$actual->puedeEliminarError() || $actual->pagosInternosObra()->exists()) {
+                return false;
+            }
+
+            return (bool) $actual->delete();
+        });
+
+        return redirect()->route('sat.facturacion.show', $factura)->with(
+            $eliminado ? 'success' : 'error',
+            $eliminado ? 'Se eliminó el registro del complemento en error.'
+                : 'Este complemento ya no se puede eliminar. Revisa su estado y sus pagos vinculados.'
+        );
     }
 
 public function xml(SatFacturaPago $pago)

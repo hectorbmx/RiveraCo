@@ -161,6 +161,7 @@
                                 Total <span data-sort-indicator="total" aria-hidden="true">↕</span>
                             </button>
                         </th>
+                        <th class="px-5 py-4 text-right" title="Total menos pagos y notas de crédito aplicadas">Saldo</th>
                         <th class="px-5 py-4 text-left">Estado</th>
                         <th class="px-5 py-4 text-left">Estatus SAT</th>
                         <th class="px-5 py-4 text-right">Acciones</th>
@@ -256,6 +257,14 @@
                     ${{ number_format($totalFila, 2) }}
                 </td>
 
+                <td class="whitespace-nowrap px-5 py-4 text-right font-semibold">
+                    @if (!$esBorradorObra && !$esBorradorCfdi && $saldos->has($factura->id))
+                        ${{ number_format($saldos->get($factura->id), 2) }}
+                    @else
+                        —
+                    @endif
+                </td>
+
                 <td class="px-5 py-4">
                     <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium
                         @class([
@@ -340,7 +349,7 @@
             </tr>
         @empty
             <tr>
-                <td colspan="9" class="px-5 py-10 text-center text-slate-500">
+                <td colspan="10" class="px-5 py-10 text-center text-slate-500">
                     No hay facturas que coincidan con los filtros.
                 </td>
             </tr>

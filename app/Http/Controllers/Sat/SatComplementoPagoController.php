@@ -74,6 +74,7 @@ class SatComplementoPagoController extends Controller
         ];
 
         $facturasPpd = SatFactura::with(['cliente', 'obra'])
+            ->conSaldoPendiente()
             ->withSum([
                 'pagos as pagos_timbrados_sum' => fn ($query) => $query->whereIn('estado', ['timbrado', 'cancelacion_pendiente']),
             ], 'sat_factura_pago_documentos.importe_aplicado')
@@ -105,10 +106,7 @@ class SatComplementoPagoController extends Controller
             ->latest('fecha_emision')
             ->get();
 
-        $facturasPendientes = $facturasPpd->filter(function (SatFactura $factura) {
-            $pagado = (float) ($factura->pagos_timbrados_sum ?? 0);
-            return round((float) $factura->total - $pagado, 2) > 0;
-        });
+        $facturasPendientes = $facturasPpd->filter(fn (SatFactura $factura) => $factura->saldo_pendiente > 0);
 
         $pagosInternosPorUuid = ObraFacturaPago::with(['obra', 'cuentaBanco', 'metodoPago', 'registradoPor'])
             ->where('requiere_complemento_pago', true)
@@ -121,7 +119,7 @@ class SatComplementoPagoController extends Controller
         $facturasPendientes = $facturasPendientes
             ->map(function (SatFactura $factura) use ($pagosInternosPorUuid) {
                 $complementado = (float) ($factura->pagos_timbrados_sum ?? 0);
-                $saldo = max(0, round((float) $factura->total - $complementado, 2));
+                $saldo = $factura->saldo_pendiente;
                 $pagosInternos = $pagosInternosPorUuid->get(strtoupper((string) $factura->uuid), collect());
                 $montoInternoPendiente = (float) $pagosInternos->sum('monto');
 
@@ -138,10 +136,7 @@ class SatComplementoPagoController extends Controller
             ->values();
 
         $kpis['facturas_pendientes'] = $facturasPendientes->count();
-        $kpis['monto_pendiente'] = $facturasPendientes->sum(function (SatFactura $factura) {
-            $pagado = (float) ($factura->pagos_timbrados_sum ?? 0);
-            return max(0, round((float) $factura->total - $pagado, 2));
-        });
+        $kpis['monto_pendiente'] = $facturasPendientes->sum('saldo_por_complementar');
 
         $estados = SatFacturaPago::query()
             ->select('estado')
@@ -242,6 +237,7 @@ class SatComplementoPagoController extends Controller
     private function facturasPendientesPorComplementar()
     {
         $facturasPpd = SatFactura::with(['cliente', 'obra'])
+            ->conSaldoPendiente()
             ->withSum([
                 'pagos as pagos_timbrados_sum' => fn ($query) => $query->whereIn('estado', ['timbrado', 'cancelacion_pendiente']),
             ], 'sat_factura_pago_documentos.importe_aplicado')
@@ -250,10 +246,7 @@ class SatComplementoPagoController extends Controller
             ->latest('fecha_emision')
             ->get();
 
-        $facturasPendientes = $facturasPpd->filter(function (SatFactura $factura) {
-            $pagado = (float) ($factura->pagos_timbrados_sum ?? 0);
-            return round((float) $factura->total - $pagado, 2) > 0;
-        });
+        $facturasPendientes = $facturasPpd->filter(fn (SatFactura $factura) => $factura->saldo_pendiente > 0);
 
         $pagosInternosPorUuid = ObraFacturaPago::with(['obra', 'cuentaBanco', 'metodoPago', 'registradoPor'])
             ->where('requiere_complemento_pago', true)
@@ -266,7 +259,7 @@ class SatComplementoPagoController extends Controller
         return $facturasPendientes
             ->map(function (SatFactura $factura) use ($pagosInternosPorUuid) {
                 $complementado = (float) ($factura->pagos_timbrados_sum ?? 0);
-                $saldo = max(0, round((float) $factura->total - $complementado, 2));
+                $saldo = $factura->saldo_pendiente;
                 $pagosInternos = $pagosInternosPorUuid->get(strtoupper((string) $factura->uuid), collect());
                 $montoInternoPendiente = (float) $pagosInternos->sum('monto');
 

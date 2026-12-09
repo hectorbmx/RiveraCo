@@ -84,6 +84,19 @@ class SatFacturaPago extends Model
         return $this->hasMany(ObraFacturaPago::class, 'sat_factura_pago_id');
     }
 
+    public function puedeEliminarError(): bool
+    {
+        return $this->estado === 'error'
+            && blank($this->uuid)
+            && blank($this->facturapi_invoice_id)
+            && blank($this->fecha_cancelacion)
+            && blank($this->xml_path)
+            && blank($this->pdf_path)
+            && blank(data_get($this->facturapi_response, 'id'))
+            && blank(data_get($this->facturapi_response, 'uuid'))
+            && blank(data_get($this->facturapi_response, 'stamp.uuid'));
+    }
+
     public function canceladoPor()
     {
         return $this->belongsTo(User::class, 'cancelado_por');

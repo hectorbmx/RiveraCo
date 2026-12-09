@@ -105,6 +105,14 @@ class SatFacturacionController extends Controller
             ]
         );
 
+        $idsConSaldo = $facturas->getCollection()
+            ->filter(fn ($factura) => $factura instanceof SatFactura
+                && in_array($factura->estado, ['timbrada', 'cancelacion_solicitada'], true))
+            ->pluck('id')->all();
+        $saldos = $idsConSaldo
+            ? SatFactura::whereKey($idsConSaldo)->conSaldoPendiente()->get()->pluck('saldo_pendiente', 'id')
+            : collect();
+
         $totalFacturado = SatFactura::where('tipo_comprobante', 'I')->where('estado', 'timbrada')->sum('total');
         $totalFacturas = $facturasTimbradas->count() + $borradoresObra->count();
 
@@ -117,6 +125,7 @@ class SatFacturacionController extends Controller
 
         return view('sat.facturacion.index', compact(
             'facturas',
+            'saldos',
             'totalFacturado',
             'totalFacturas',
             'timbradas',
@@ -1355,6 +1364,7 @@ $invoice = $facturapi->Invoices->create($payload);
      */
    public function show(SatFactura $factura)
 {
+    $factura = SatFactura::whereKey($factura->id)->conSaldoPendiente()->firstOrFail();
     $factura->load([
         'empresa',
         'cliente',
@@ -1362,7 +1372,9 @@ $invoice = $facturapi->Invoices->create($payload);
         'ordenCompra',
         'conceptos',
         'timbradoPor',
+        'pagos' => fn ($pagos) => $pagos->withExists('pagosInternosObra'),
     ]);
+    $notasCredito = $factura->notasCreditoRelacionadas()->latest('fecha_emision')->latest('id')->get();
 
     $borradorFacturado = ObraFacturaBorrador::with('facturador')
         ->where('sat_factura_id', $factura->id)
@@ -1388,7 +1400,7 @@ $invoice = $facturapi->Invoices->create($payload);
     $whatsappUrl = 'https://wa.me/?text=' . rawurlencode($whatsappMessage);
     $complementoConstruccion = data_get($factura->facturapi_response, '_local.complemento_construccion');
 
-    return view('sat.facturacion.show', compact('factura', 'zipUrl', 'whatsappUrl', 'borradorFacturado', 'complementoConstruccion'));
+    return view('sat.facturacion.show', compact('factura', 'zipUrl', 'whatsappUrl', 'borradorFacturado', 'complementoConstruccion', 'notasCredito'));
 }
 
 public function downloadXml(SatFactura $factura)
