@@ -179,6 +179,12 @@
                     @endif
                     @if($pago->pdf_path)
                         <a href="{{ route('sat.facturacion.pagos.pdf', $pago) }}"
+                           target="_blank" rel="noopener" aria-label="Ver PDF en otra pestaña"
+                           class="flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-500/20">
+                            Ver
+                        </a>
+                        <a href="{{ route('sat.facturacion.pagos.pdf', ['pago' => $pago, 'download' => 1]) }}"
+                           download
                            class="group relative flex items-center justify-center gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 transition hover:border-red-200 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500/20">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
