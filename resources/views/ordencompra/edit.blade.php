@@ -3,7 +3,9 @@
 @section('content')
 @php
   $bloqueado = in_array($oc->estado_normalizado, ['autorizada','verificada','cancelada']);
-  $esObraCivil = in_array(strtoupper((string) ($oc->obra->tipo_obra ?? '')), ['OBRA_CIVIL', 'CIVIL'], true);
+  $esObraCivil = $oc->obra?->esObraCivil() ?? false;
+  $tieneExplosion = $oc->obra?->admiteExplosionInsumos() ?? false;
+  $fuenteMaterial = old('fuente_material', $esObraCivil || $requisicionOrigen?->esDeInsumosCiviles() ? 'explosion' : 'catalogo');
   $unidadesInventario = \App\Support\Inventario\UnidadMedidaCatalogo::opciones();
 @endphp
 
@@ -462,15 +464,15 @@
         </div>
         @endif
         
-        @if($esObraCivil)
+        @if($tieneExplosion)
             <div class="md:col-span-12">
                 <label for="fuente_material" class="block text-sm font-semibold text-[#0B265A]">Origen del material</label>
                 <select id="fuente_material" name="fuente_material" class="w-full rounded border p-2 md:w-auto">
-                    <option value="explosion" @selected(old('fuente_material', 'explosion') === 'explosion')>Explosión de insumos de esta obra</option>
-                    <option value="catalogo" @selected(old('fuente_material') === 'catalogo')>Catálogo de inventario</option>
+                    <option value="explosion" @selected($fuenteMaterial === 'explosion')>Explosión de insumos de esta obra</option>
+                    <option value="catalogo" @selected($fuenteMaterial === 'catalogo')>Catálogo de inventario</option>
                 </select>
-                <label id="campo_fuera_explosion" class="mt-2 items-center gap-2 text-sm text-slate-700 {{ old('fuente_material') === 'catalogo' ? 'inline-flex' : 'hidden' }}">
-                    <input type="checkbox" id="fuera_explosion_civil" name="fuera_explosion_civil" value="1" @checked(old('fuera_explosion_civil')) @disabled(old('fuente_material') !== 'catalogo')>
+                <label id="campo_fuera_explosion" class="mt-2 items-center gap-2 text-sm text-slate-700 {{ $fuenteMaterial === 'catalogo' ? 'inline-flex' : 'hidden' }}">
+                    <input type="checkbox" id="fuera_explosion_civil" name="fuera_explosion_civil" value="1" @checked(old('fuera_explosion_civil')) @disabled($fuenteMaterial !== 'catalogo')>
                     El material no estaba en la explosión de insumos
                 </label>
                 <p id="fuente_material_error" role="alert" class="mt-1 hidden text-sm text-red-700"></p>
@@ -480,7 +482,7 @@
   <!-- <input id="descProducto" name="descripcion"class="border p-2 col-span-2" placeholder="Descripción / buscar producto..."  autocomplete="off"> -->
    <div class="col-span-2">
         <div class="relative">
-        <input id="descProducto" name="descripcion" class="w-full border p-2 rounded" placeholder="{{ $esObraCivil ? 'Descripcion / buscar insumo de la explosion...' : 'Descripcion / buscar producto...' }}" autocomplete="off">
+        <input id="descProducto" name="descripcion" class="w-full border p-2 rounded" placeholder="{{ $tieneExplosion && $fuenteMaterial === 'explosion' ? 'Descripción / buscar insumo de la explosión...' : 'Descripción / buscar producto...' }}" autocomplete="off">
         <div id="sugerenciasProductos" class="absolute left-0 top-full z-50 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow hidden max-h-60 overflow-auto"></div>
         </div>
         <label for="descProducto" class="text-[10px] text-slate-400 block mt-1 ml-1 uppercase font-bold">Material</label>

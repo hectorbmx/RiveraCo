@@ -45,9 +45,9 @@ class OrdenCompraDetalleController extends Controller
         }
         $fueraExplosion = $request->boolean('fuera_explosion_civil');
         if ($fueraExplosion && ($fuente !== 'catalogo' || $request->filled('obra_requisicion_detalle_id')
-            || !in_array(strtoupper((string) $oc->obra?->tipo_obra), ['OBRA_CIVIL', 'CIVIL'], true))) {
+            || !$oc->obra?->admiteExplosionInsumos())) {
             throw \Illuminate\Validation\ValidationException::withMessages([
-                'fuera_explosion_civil' => 'Selecciona un producto del catálogo para agregarlo como insumo extra de esta obra civil.',
+                'fuera_explosion_civil' => 'Selecciona un producto del catálogo para agregarlo como insumo extra de la obra.',
             ]);
         }
         if ($fueraExplosion || ($oc->solicitud_compra_requisicion_id && !$request->filled('obra_requisicion_detalle_id'))) {

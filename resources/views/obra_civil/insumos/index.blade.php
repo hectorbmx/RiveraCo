@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Insumos de obra civil')
+@section('title', 'Explosión de insumos')
 
 @section('content')
 <div class="max-w-8xl mx-auto space-y-6">
@@ -21,11 +21,13 @@
                class="rounded-lg border border-[#0B265A] px-4 py-2 text-sm font-semibold text-[#0B265A] hover:bg-slate-50">
                 Requisiciones de la obra
             </a>
-            <a href="{{ route('obra_civil.material-requests.index', [$obra, 'scope' => 'no_atendidas']) }}"
-               class="rounded-lg border border-amber-700 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">
-                Solicitudes del residente no atendidas
-            </a>
-            <a href="{{ route('obra_civil.details', $obra) }}"
+            @if ($obra->esObraCivil())
+                <a href="{{ route('obra_civil.material-requests.index', [$obra, 'scope' => 'no_atendidas']) }}"
+                   class="rounded-lg border border-amber-700 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50">
+                    Solicitudes del residente no atendidas
+                </a>
+            @endif
+            <a href="{{ $obra->esObraCivil() ? route('obra_civil.details', $obra) : route('obras.edit', ['obra' => $obra, 'tab' => 'requisiciones']) }}"
                class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                 Volver al detalle
             </a>

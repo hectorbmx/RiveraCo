@@ -121,7 +121,7 @@ class ObraCivilController extends Controller
 
     public function uploadInsumos(Request $request, Obra $obra, ObraCivilInsumoExcelParser $parser)
     {
-        $this->abortUnlessCivil($obra);
+        abort_unless($obra->admiteExplosionInsumos(), 404);
 
         $data = $request->validate([
             'insumos' => ['required', 'file', 'mimes:xlsx,xlsm', 'max:20480'],
@@ -166,7 +166,7 @@ class ObraCivilController extends Controller
         }
 
         return redirect()
-            ->route('obra_civil.details', $obra)
+            ->route($obra->esObraCivil() ? 'obra_civil.details' : 'obra_civil.insumos.index', $obra)
             ->with('success', 'Explosion de insumos importada: ' . number_format($summary['insumos']) . ' insumos detectados.');
     }
     public function preview(Obra $obra, CivilCatalogImport $import)
@@ -275,7 +275,7 @@ class ObraCivilController extends Controller
 
     public function insumos(Request $request, Obra $obra)
     {
-        $this->abortUnlessCivil($obra);
+        abort_unless($obra->admiteExplosionInsumos(), 404);
 
         $obra->load('cliente');
 
@@ -346,7 +346,7 @@ class ObraCivilController extends Controller
 
     public function destroyInsumoImport(Obra $obra, ObraCivilInsumoImport $import)
     {
-        $this->abortUnlessCivil($obra);
+        abort_unless($obra->admiteExplosionInsumos(), 404);
         abort_unless((int) $import->obra_id === (int) $obra->id, 404);
 
         $path = $import->original_path;
@@ -356,9 +356,11 @@ class ObraCivilController extends Controller
             Storage::delete($path);
         }
 
-        return redirect()
-            ->route('obra_civil.insumos.index', $obra)
-            ->with('success', 'Carga de insumos eliminada correctamente.');
+        $destino = $obra->admiteExplosionInsumos()
+            ? route('obra_civil.insumos.index', $obra)
+            : route('obras.edit', ['obra' => $obra, 'tab' => 'requisiciones']);
+
+        return redirect($destino)->with('success', 'Carga de insumos eliminada correctamente.');
     }
     public function estimationsIndex(Obra $obra)
     {
@@ -551,7 +553,7 @@ class ObraCivilController extends Controller
 
     public function insumoOrders(Obra $obra, ObraCivilInsumo $insumo)
     {
-        $this->abortUnlessCivil($obra);
+        abort_unless($obra->admiteExplosionInsumos(), 404);
         abort_unless((int) $insumo->obra_id === (int) $obra->id, 404);
 
         $insumo->load('import');
@@ -642,7 +644,7 @@ class ObraCivilController extends Controller
     }
     private function abortUnlessCivil(Obra $obra): void
     {
-        abort_unless(in_array(strtoupper((string) $obra->tipo_obra), ['OBRA_CIVIL', 'CIVIL'], true), 404);
+        abort_unless($obra->esObraCivil(), 404);
     }
 
     private function abortUnlessEstimationBelongsToObra(Obra $obra, CivilEstimation $estimation): void

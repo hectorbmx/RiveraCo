@@ -99,7 +99,7 @@
                                 <td class="px-4 py-3 font-semibold"><a href="{{ route('obras.requisiciones.show', [$obra, $requisicion]) }}" class="text-[#0B265A] underline-offset-2 hover:underline">{{ $requisicion->folio }}</a></td>
                                 <td class="px-4 py-3 text-slate-700">
                                     <span tabindex="0" class="cursor-help border-b border-dotted border-slate-400"
-                                          title="{{ $requisicion->detalles->map(fn ($detalle) => $detalle->descripcion . ' — ' . number_format((float) $detalle->cantidad_solicitada, 3) . ' ' . ($detalle->unidad ?? ''))->implode("\n") ?: 'Sin partidas capturadas.' }}">{{ $requisicion->esDeInsumosCiviles() ? 'Insumos de Obra Civil' : ($requisicion->tipo?->nombre ?? '-') }}</span>
+                                          title="{{ $requisicion->detalles->map(fn ($detalle) => $detalle->descripcion . ' — ' . number_format((float) $detalle->cantidad_solicitada, 3) . ' ' . ($detalle->unidad ?? ''))->implode("\n") ?: 'Sin partidas capturadas.' }}">{{ $requisicion->esDeInsumosCiviles() ? 'Explosión de insumos' : ($requisicion->tipo?->nombre ?? '-') }}</span>
                                 </td>
                                 <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ optional($requisicion->created_at)->format('d/m/Y H:i') ?? '-' }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ optional($requisicion->fecha_requerida)->format('d/m/Y') ?? '-' }}</td>

@@ -128,7 +128,7 @@
         <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tipo</p>
-                <p class="mt-2 text-sm font-semibold text-slate-800">{{ $esInsumoCivil ? 'Insumos de Obra Civil' : ($requisicion->tipo?->nombre ?? '-') }}</p>
+                <p class="mt-2 text-sm font-semibold text-slate-800">{{ $esInsumoCivil ? 'Explosión de insumos' : ($requisicion->tipo?->nombre ?? '-') }}</p>
                 <p class="text-xs text-slate-500">Catalogo {{ $requisicion->numero_catalogo }}</p>
             </div>
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

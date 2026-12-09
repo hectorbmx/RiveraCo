@@ -19,6 +19,12 @@
         </div>
 
         <div class="flex items-center gap-2">
+            @if ($obra->admiteExplosionInsumos())
+                <a href="{{ route('obra_civil.insumos.index', $obra) }}"
+                   class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-[#0B265A] hover:bg-slate-50">
+                    Explosión de insumos
+                </a>
+            @endif
             <a href="{{ route('obras.index') }}"
                class="text-sm text-slate-600 hover:text-slate-900">
                 ← Volver a la lista de obras

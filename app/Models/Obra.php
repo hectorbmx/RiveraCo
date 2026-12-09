@@ -281,6 +281,18 @@ public function cfdis()
     {
         return $this->hasMany(ObraCivilInsumo::class, 'obra_id');
     }
+
+    public function esObraCivil(): bool
+    {
+        return in_array(strtoupper(trim((string) $this->tipo_obra)), ['OBRA_CIVIL', 'CIVIL'], true);
+    }
+
+    public function admiteExplosionInsumos(): bool
+    {
+        return $this->esObraCivil()
+            || (strtoupper(trim((string) $this->tipo_obra)) === 'PILAS'
+                && $this->obraCivilInsumos()->where('is_active', true)->exists());
+    }
     public function civilEstimations()
     {
         return $this->hasMany(CivilEstimation::class, 'obra_id');

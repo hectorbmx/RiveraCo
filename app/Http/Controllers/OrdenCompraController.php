@@ -3105,7 +3105,7 @@ public function buscarInsumosObra(Request $request, OrdenCompra $orden_compra)
 {
     $term = trim((string) $request->get('q', ''));
 
-    if (mb_strlen($term) < 2 || !$orden_compra->obra_id || !$orden_compra->obra || !$this->esObraCivil($orden_compra->obra)) {
+    if (mb_strlen($term) < 2 || !$orden_compra->obra?->admiteExplosionInsumos()) {
         return response()->json([]);
     }
 

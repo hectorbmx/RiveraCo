@@ -29,6 +29,19 @@
         </div>
     @endif
 
+    @if ($puedeElegirOrigen)
+        <form method="GET" action="{{ route('obras.requisiciones.create', $obra) }}"
+              class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+            <label for="origen-requisicion" class="text-sm font-semibold text-[#0B265A]">Origen de materiales</label>
+            <select id="origen-requisicion" name="desde_insumos" onchange="this.form.requestSubmit()"
+                    class="rounded-xl border-slate-300 text-sm">
+                <option value="0" @selected(!$desdeInsumos)>Catálogo de almacén y otros recursos</option>
+                <option value="1" @selected($desdeInsumos)>Explosión de esta obra</option>
+            </select>
+            <noscript><button type="submit" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">Cambiar origen</button></noscript>
+        </form>
+    @endif
+
     <form method="POST"
           action="{{ route('obras.requisiciones.store', $obra) }}"
           class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -73,7 +86,7 @@
                     <option value="">Selecciona una partida</option>
                     @foreach($tiposRequisicion as $tipo)
                         <option value="{{ $tipo->id }}" @selected(old('tipo_requisicion_id', $desdeInsumos && $tiposRequisicion->count() === 1 ? $tipo->id : null) == $tipo->id)>
-                            {{ $tipo->numero_catalogo }} - {{ $desdeInsumos ? 'Insumos de Obra Civil' : $tipo->nombre }}
+                            {{ $tipo->numero_catalogo }} - {{ $desdeInsumos ? 'Explosión de insumos' : $tipo->nombre }}
                         </option>
                     @endforeach
                 </select>

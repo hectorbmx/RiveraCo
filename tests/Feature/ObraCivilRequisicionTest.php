@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\Concerns\BuildsCompraRecepcionDirectaDatabase;
@@ -246,8 +247,15 @@ class ObraCivilRequisicionTest extends TestCase
             ->classify('Nueva requisición de material', '', ['x-rivera-notification' => 'requisicion-material'])['clasificacion']);
     }
 
-    public function test_civil_material_goes_through_requisition_purchase_and_receipt(): void
+    public static function tiposDeObraConExplosion(): array
     {
+        return ['Civil' => ['OBRA_CIVIL'], 'Pilas' => ['PILAS']];
+    }
+
+    #[DataProvider('tiposDeObraConExplosion')]
+    public function test_civil_material_goes_through_requisition_purchase_and_receipt(string $tipoObra): void
+    {
+        DB::table('obras')->where('id', 41)->update(['tipo_obra' => $tipoObra]);
         $insumo = $this->insumo('PZA');
         $obra = Obra::findOrFail(41);
         $buyer = $this->buyer();
@@ -272,6 +280,9 @@ class ObraCivilRequisicionTest extends TestCase
         $orden = OrdenCompra::findOrFail(1);
         $orden->estado = 'BORRADOR';
         $orden->save();
+        $sugerencias = app(OrdenCompraController::class)
+            ->buscarInsumosObra(Request::create('/', 'GET', ['q' => $insumo->codigo]), $orden)->getData(true);
+        $this->assertSame([$insumo->id], array_column($sugerencias, 'obra_civil_insumo_id'));
         DB::transaction(fn () => $compras->cargar($orden, $compras->bloquear(41, $requisicion->id)));
         $detalle = $orden->detalles()->where('obra_requisicion_detalle_id', $partida->id)->sole();
         $this->assertSame($insumo->id, $detalle->obra_civil_insumo_id);
@@ -355,6 +366,39 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertSame('0.000', $adicionalCivil->fresh()->cantidad_recibida);
         $this->assertSame('0.000', $adicionalCatalogo->fresh()->cantidad_recibida);
         $this->assertDatabaseCount('inventario_movimientos', 4);
+    }
+
+    public function test_una_obra_de_pilas_puede_elegir_el_catalogo_de_almacen(): void
+    {
+        DB::table('obras')->where('id', 41)->update(['tipo_obra' => 'PILAS']);
+        $obra = Obra::findOrFail(41);
+        $this->actingAs($this->buyer());
+        $controller = app(ObraRequisicionController::class);
+        $catalogo = fn (int $desdeInsumos) => $controller->catalogo(
+            Request::create('/', 'GET', ['tipo_id' => 1, 'desde_insumos' => $desdeInsumos]), $obra
+        )->getData(true);
+
+        try {
+            $catalogo(1);
+            $this->fail('Una obra de Pilas sin una carga activa no debe usar la explosión.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('desde_insumos', $exception->errors());
+        }
+
+        $insumo = $this->insumo('PZA');
+        $this->assertSame([$insumo->id], array_column($catalogo(1)['items'], 'obra_civil_insumo_id'));
+        $almacen = $catalogo(0);
+        $this->assertSame('producto', $almacen['tipo']['item_type']);
+        $this->assertNotEmpty($almacen['items']);
+        $controller->store(Request::create('/', 'POST', [
+            'tipo_requisicion_id' => 1,
+            'partidas' => [['item_id' => $almacen['items'][0]['id'], 'cantidad_solicitada' => 1]],
+        ]), $obra);
+
+        $requisicion = ObraRequisicion::query()->sole();
+        $this->assertFalse($requisicion->esDeInsumosCiviles());
+        $this->assertSame('producto', $requisicion->detalles()->sole()->item_type);
+        $this->assertNull($requisicion->detalles()->sole()->obra_civil_insumo_id);
     }
 
     public function test_a_civil_requisition_accepts_materials_without_a_catalog_product_and_rejects_other_works(): void

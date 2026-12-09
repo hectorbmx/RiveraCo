@@ -39,7 +39,9 @@ class ObraRequisicionController extends Controller
 
     public function create(Request $request, Obra $obra)
     {
-        $desdeInsumos = $this->esObraCivil($obra);
+        $puedeElegirOrigen = !$obra->esObraCivil() && $obra->admiteExplosionInsumos();
+        $desdeInsumos = $obra->esObraCivil()
+            || ($puedeElegirOrigen && in_array($request->query('desde_insumos', $request->old('desde_insumos')), [1, '1'], true));
         $tiposRequisicion = EmpresaRequisicionTipo::query()
             ->when($desdeInsumos, fn ($query) => $query->where('origen_catalogo', 'giralda')
                 ->where('item_type', 'producto')->where('requiere_catalogo', true))
@@ -66,6 +68,7 @@ class ObraRequisicionController extends Controller
             'obra' => $obra, 'tiposRequisicion' => $tiposRequisicion, 'maquinas' => $maquinas, 'vehiculos' => $vehiculos,
             'partidasPresupuestales' => $this->partidasPresupuestales($obra)->get(),
             'desdeInsumos' => $desdeInsumos,
+            'puedeElegirOrigen' => $puedeElegirOrigen,
             'partidasAnteriores' => $partidasAnteriores,
         ]);
     }
@@ -99,7 +102,7 @@ class ObraRequisicionController extends Controller
             'page' => (int) ($data['page'] ?? 1),
         ];
 
-        $desdeInsumos = $this->esObraCivil($obra);
+        $desdeInsumos = $this->usarExplosionInsumos($obra, (bool) ($data['desde_insumos'] ?? false));
         if ($desdeInsumos) {
             abort_unless($this->esCatalogoMaterialesGiralda($tipo) && $tipo->requiere_catalogo, 404);
         }
@@ -174,9 +177,9 @@ class ObraRequisicionController extends Controller
             ->firstOrFail();
 
         $lineasEntrada = $this->lineasEntrada($data);
-        $desdeInsumos = $this->esObraCivil($obra);
+        $desdeInsumos = $this->usarExplosionInsumos($obra, (bool) ($data['desde_insumos'] ?? false));
         if ($desdeInsumos && (!$this->esCatalogoMaterialesGiralda($tipoSeleccionado) || !$tipoSeleccionado->requiere_catalogo)) {
-            throw ValidationException::withMessages(['tipo_requisicion_id' => 'Selecciona un catálogo de productos para requisitar insumos de esta obra civil.']);
+            throw ValidationException::withMessages(['tipo_requisicion_id' => 'Selecciona el catálogo de materiales para requisitar insumos de esta obra.']);
         }
 
         $opciones = ['ids' => $lineasEntrada->pluck('item_id')];
@@ -623,9 +626,13 @@ class ObraRequisicionController extends Controller
             ->values();
     }
 
-    private function esObraCivil(Obra $obra): bool
+    private function usarExplosionInsumos(Obra $obra, bool $solicitada): bool
     {
-        return in_array(strtoupper((string) $obra->tipo_obra), ['OBRA_CIVIL', 'CIVIL'], true);
+        if ($solicitada && !$obra->admiteExplosionInsumos()) {
+            throw ValidationException::withMessages(['desde_insumos' => 'Esta obra no tiene una explosión de insumos disponible.']);
+        }
+
+        return $obra->esObraCivil() || $solicitada;
     }
 
     private function materialesCiviles(Obra $obra): HasMany
