@@ -6,7 +6,10 @@ use App\Models\Area;
 use App\Models\CivilCatalogImport;
 use App\Models\CivilEstimation;
 use App\Models\Cliente;
+use App\Models\Empleado;
+use App\Models\Maquina;
 use App\Models\Obra;
+use App\Models\ObraMaquina;
 use App\Models\ObraFactura;
 use App\Models\ObraFacturaPago;
 use App\Models\OrdenCompra;
@@ -23,6 +26,78 @@ use Tests\TestCase;
 
 class DashboardObrasActivasTest extends TestCase
 {
+    public function test_dashboard_de_maquinas_muestra_el_fin_programado_y_respeta_filtros_y_visibilidad(): void
+    {
+        $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());
+        $this->assertSame('127.0.0.1', DB::connection()->getConfig('host'));
+
+        DB::beginTransaction();
+
+        try {
+            $administrador = User::factory()->create();
+            $administrador->assignRole(Role::findOrCreate('super-admin', 'web'));
+            $area = Area::firstOrCreate(['codigo' => 'PI'], ['nombre' => 'PILAS']);
+            $cliente = Cliente::create(['nombre_comercial' => 'Cliente prueba Flota']);
+            $fin = today()->subDay();
+            $obra = Obra::create([
+                'cliente_id' => $cliente->id,
+                'area_id' => $area->id,
+                'nombre' => 'Obra programada prueba Flota',
+                'clave_obra' => 'FLOTA-'.$cliente->id,
+                'tipo_obra' => 'PILAS',
+                'estatus_nuevo' => Obra::ESTATUS_EJECUCION,
+                'fecha_fin_programada' => $fin,
+            ]);
+            $enObra = Maquina::create([
+                'codigo' => 'FLOTA-A-'.$cliente->id,
+                'nombre' => 'Perforadora de prueba',
+                'estado' => Maquina::ESTADO_OPERATIVA,
+                'ubicacion' => Maquina::UBIC_EN_OBRA,
+            ]);
+            $enTaller = Maquina::create([
+                'codigo' => 'FLOTA-B-'.$cliente->id,
+                'nombre' => 'Retroexcavadora de prueba',
+                'estado' => Maquina::ESTADO_EN_REPARACION,
+                'ubicacion' => Maquina::UBIC_EN_REPARACION,
+            ]);
+            ObraMaquina::create([
+                'obra_id' => $obra->id,
+                'maquina_id' => $enObra->id,
+                'fecha_inicio' => today()->subWeek(),
+                'estado' => 'activa',
+            ]);
+            $empleadoId = (int) Empleado::max('id_Empleado') + 1;
+            foreach ([true, false] as $activo) {
+                $empleado = Empleado::create([
+                    'id_Empleado' => $empleadoId++,
+                    'Nombre' => $activo ? 'Operador' : 'Exoperador',
+                    'Apellidos' => 'Prueba Flota',
+                    'Estatus' => 1,
+                ]);
+                $obra->empleadosAsignados()->create([
+                    'empleado_id' => $empleado->id_Empleado,
+                    'fecha_alta' => today()->subWeek(),
+                    'activo' => $activo,
+                    'puesto_en_obra' => 'Operador de perforadora',
+                ]);
+            }
+
+            $url = route('dashboard', ['vista' => 'maquinas']);
+            $this->actingAs($administrador)->get($url)
+                ->assertOk()
+                ->assertSeeInOrder([$enObra->codigo, $fin->format('d/m/Y'), 'Fecha vencida', 'Operativa', 'En obra', $obra->nombre,
+                    'Personal de obra (1)', 'Operador Prueba Flota', 'Operador de perforadora'])
+                ->assertSee($enTaller->codigo)->assertDontSee('Exoperador Prueba Flota');
+            $this->get(route('dashboard', ['vista' => 'maquinas', 'estado' => 'operativa', 'ubicacion' => 'en_obra']))
+                ->assertOk()->assertSee($enObra->codigo)->assertDontSee($enTaller->codigo);
+            $this->actingAs(User::factory()->create())->get($url)
+                ->assertOk()->assertSee($enObra->codigo)->assertDontSee($obra->nombre)
+                ->assertDontSee('Operador Prueba Flota');
+        } finally {
+            DB::rollBack();
+        }
+    }
+
     public function test_inicio_resume_obras_en_ejecucion_y_respeta_su_visibilidad(): void
     {
         $this->assertSame('rivera_v2_testing', DB::connection()->getDatabaseName());

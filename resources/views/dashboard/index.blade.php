@@ -63,9 +63,7 @@
                 </select>
                 <noscript><button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">Filtrar</button></noscript>
             </form>
-            <span class="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
-                Solo obras activas · {{ $obras->total() }}
-            </span>
+            <x-dashboard-link :href="route('dashboard', ['vista' => 'maquinas'])">Máquinas</x-dashboard-link>
         </div>
     </div>
 

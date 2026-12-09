@@ -52,17 +52,7 @@ class ResumenInicioObras
                 ? $this->porcentaje($estimado[$obra->id] ?? 0, $presupuestoCivil[$obra->id] ?? 0)
                 : $this->porcentaje($perforaciones->sum('cantidad_ejecutada'), $perforaciones->sum('cantidad_programada'));
 
-            $personal = $obra->empleadosAsignados->filter(fn (ObraEmpleado $asignacion) => $asignacion->empleado)
-                ->map(function (ObraEmpleado $asignacion) {
-                    $puesto = $asignacion->puesto_en_obra ?: ($asignacion->rol?->nombre ?: $asignacion->empleado->Puesto);
-
-                    return [
-                        'nombre' => $asignacion->empleado->nombre_completo,
-                        'puesto' => $puesto ?: 'Sin puesto registrado',
-                        'residente' => str_contains(mb_strtoupper((string) $puesto), 'RESIDENTE')
-                            || mb_strtoupper(trim((string) $asignacion->rol?->nombre)) === 'RESIDENTE',
-                    ];
-                })->sortBy('nombre');
+            $personal = $this->personalAsignado($obra);
 
             $facturasObra = $facturasRegistradas->get($obra->id);
             $montoObra = $obra->monto_modificado ?? $obra->monto_contratado;
@@ -80,6 +70,21 @@ class ResumenInicioObras
                 'costos' => $gastos[$obra->id],
             ];
         });
+    }
+
+    public function personalAsignado(Obra $obra): Collection
+    {
+        return $obra->empleadosAsignados->filter(fn (ObraEmpleado $asignacion) => $asignacion->empleado)
+            ->map(function (ObraEmpleado $asignacion) {
+                $puesto = $asignacion->puesto_en_obra ?: ($asignacion->rol?->nombre ?: $asignacion->empleado->Puesto);
+
+                return [
+                    'nombre' => $asignacion->empleado->nombre_completo,
+                    'puesto' => $puesto ?: 'Sin puesto registrado',
+                    'residente' => str_contains(mb_strtoupper((string) $puesto), 'RESIDENTE')
+                        || mb_strtoupper(trim((string) $asignacion->rol?->nombre)) === 'RESIDENTE',
+                ];
+            })->sortBy('nombre');
     }
 
     private function facturacionSatPorObra(Collection $ids): Collection

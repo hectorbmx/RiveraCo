@@ -6,11 +6,12 @@
 <div class="max-w-8xl mx-auto" x-data="maquinasHorasModal()">
 
     {{-- Header --}}
-    <div class="flex items-center justify-between mb-4">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-[#0B265A]">Maquinas</h1>
             <p class="text-sm text-slate-500">Consulta general (solo lectura).</p>
         </div>
+        <x-dashboard-link :href="route('dashboard', ['vista' => 'maquinas'])">Dashboard</x-dashboard-link>
     </div>
 
     {{-- KPIs --}}
