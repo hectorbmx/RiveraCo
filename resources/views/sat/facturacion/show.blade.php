@@ -239,7 +239,9 @@
                         </a>
                     @endif
                    @if($factura->pdf_path)
+                        @include('sat.facturacion._ver_pdf', ['urlPdf' => route('sat.facturacion.pdf', ['factura' => $factura, 'preview' => 1])])
                         <a href="{{ route('sat.facturacion.pdf', $factura) }}"
+                        download
                         class="group relative flex items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700
                                 transition-all duration-300 ease-out
                                 hover:border-red-200 hover:bg-red-50 hover:text-red-700 hover:shadow-[0_10px_20px_-10px_rgba(239,68,68,0.3)]
@@ -448,7 +450,8 @@
                                     @endif
 
                                     @if($pago->pdf_path)
-                                        <a href="{{ route('sat.facturacion.pagos.pdf', $pago) }}"
+                                        <a href="{{ route('sat.facturacion.pagos.pdf', ['pago' => $pago, 'download' => 1]) }}"
+                                           download
                                            title="Descargar PDF"
                                            aria-label="Descargar PDF del complemento"
                                            class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:border-red-200 hover:bg-red-100 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-red-500/20">

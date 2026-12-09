@@ -178,11 +178,7 @@
                         </a>
                     @endif
                     @if($pago->pdf_path)
-                        <a href="{{ route('sat.facturacion.pagos.pdf', $pago) }}"
-                           target="_blank" rel="noopener" aria-label="Ver PDF en otra pestaña"
-                           class="flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-500/20">
-                            Ver
-                        </a>
+                        @include('sat.facturacion._ver_pdf', ['urlPdf' => route('sat.facturacion.pagos.pdf', $pago)])
                         <a href="{{ route('sat.facturacion.pagos.pdf', ['pago' => $pago, 'download' => 1]) }}"
                            download
                            class="group relative flex items-center justify-center gap-3 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 transition hover:border-red-200 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500/20">

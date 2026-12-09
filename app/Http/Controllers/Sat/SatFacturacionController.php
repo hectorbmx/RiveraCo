@@ -1424,6 +1424,10 @@ public function downloadPdf(SatFactura $factura)
 
     $filename = ($factura->serie ?? 'F') . '-' . ($factura->folio ?? $factura->id) . '.pdf';
 
+    if (request()->boolean('preview')) {
+        return Storage::response($factura->pdf_path, $filename, ['Content-Type' => 'application/pdf']);
+    }
+
     return Storage::download($factura->pdf_path, $filename, [
         'Content-Type' => 'application/pdf',
     ]);
