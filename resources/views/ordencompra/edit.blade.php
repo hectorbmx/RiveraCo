@@ -43,13 +43,13 @@
                     <button class="bg-green-600 text-white px-3 py-1 rounded">Autorizar</button>
                 </form>
             @endif -->
-            @unless($esObraCivil)
+            @if(!$esObraCivil && !$bloqueado)
             <button type="button"
                   id="btnModalProducto"
                   class="px-3 py-2 rounded-xl text-sm border border-slate-200 text-slate-700 hover:bg-slate-50">
               + Producto
           </button>
-            @endunless
+            @endif
 
             @if(!$bloqueado)
                 <form method="POST" action="{{ route('ordenes_compra.update', $oc->id) }}" id="formEncabezadoOc" class="inline" data-loading-form data-loading-message="Guardando orden de compra...">
@@ -179,20 +179,16 @@
 
     const csrf = document.querySelector('input[name="_token"]')?.value;
 
-    const inputDetalleProductoId = document.getElementById('detalle_producto_id');
-    const inputDetalleLegacyId   = document.getElementById('detalle_legacy_prod_id');
-    const inputDetalleDesc       = document.getElementById('detalle_descripcion');
-    const inputDetalleUnidad     = document.getElementById('detalle_unidad');
-    function openModal() {
+    const modalNombre = document.getElementById('mp_nombre');
+    function openModal(nombre = '') {
+        form.reset();
         errorBox.classList.add('hidden');
         errorBox.innerText = '';
         backdrop.classList.remove('hidden');
         modal.classList.remove('hidden');
 
-        // sugerencia: precargar nombre con lo que el usuario ya escribió en descripción
-        if (inputDetalleDesc && !document.getElementById('mp_nombre').value) {
-            document.getElementById('mp_nombre').value = inputDetalleDesc.value || '';
-        }
+        modalNombre.value = nombre;
+        modalNombre.focus();
     }
 
     function closeModal() {
@@ -200,7 +196,8 @@
         modal.classList.add('hidden');
     }
 
-    btnOpen?.addEventListener('click', openModal);
+    btnOpen?.addEventListener('click', () => openModal(document.getElementById('descProducto')?.value.trim()));
+    document.addEventListener('oc:crear-producto', (event) => openModal(event.detail));
     btnClose?.addEventListener('click', closeModal);
     btnCancel?.addEventListener('click', closeModal);
     backdrop?.addEventListener('click', closeModal);
@@ -222,6 +219,7 @@
                 unidad: document.getElementById('mp_unidad').value.trim(),
                 tipo: 'PRODUCTO',
                 activo: 1,
+                alta_orden_compra: true,
                 descripcion: document.getElementById('mp_descripcion').value.trim(),
             };
             const res = await fetch("{{ route('productos.store') }}", {
@@ -241,16 +239,8 @@
                 throw new Error(message || 'No se pudo crear el producto.');
             }
 
-            const p = data.producto;
-
-            // ✅ autollenar el detalle
-            if (inputDetalleProductoId) inputDetalleProductoId.value = p.id;
-            if (inputDetalleLegacyId) inputDetalleLegacyId.value = p.legacy_prod_id || '';
-
-            if (inputDetalleDesc) inputDetalleDesc.value = p.nombre || '';
-            if (inputDetalleUnidad) inputDetalleUnidad.value = p.unidad || '';
-
             closeModal();
+            document.dispatchEvent(new CustomEvent('oc:producto-creado', { detail: data.producto }));
 
         } catch (err) {
             window.ocultarCargaOc?.();
@@ -352,11 +342,11 @@
             @error('moneda')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
-        <div>
+        <div id="edit_tipo_cambio_campo" @if(old('moneda', $oc->moneda ?? 'MXN') === 'MXN') hidden @endif>
             <label class="block text-xs font-semibold text-slate-600 mb-1">
                 Tipo de cambio <span id="edit_tc_required_label" class="text-xs text-red-600 font-bold {{ old('moneda', $oc->moneda ?? 'MXN') === 'MXN' ? 'hidden' : '' }}">* (Obligatorio para USD/EUR)</span>
             </label>
-            <input form="formEncabezadoOc" type="number" step="0.0001" min="0.0001" name="tipo_cambio" id="edit_tipo_cambio_input" value="{{ old('tipo_cambio', $oc->tipo_cambio ?? ($oc->moneda === 'MXN' || !$oc->moneda ? '1' : '')) }}" class="w-full border p-2 rounded" @disabled($bloqueado)>
+            <input form="formEncabezadoOc" type="number" step="0.0001" min="0.0001" name="tipo_cambio" id="edit_tipo_cambio_input" value="{{ old('tipo_cambio', in_array($oc->moneda, ['USD', 'EUR'], true) ? $oc->tipo_cambio : '') }}" class="w-full border p-2 rounded" @disabled($bloqueado || old('moneda', $oc->moneda ?? 'MXN') === 'MXN')>
             @error('tipo_cambio')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
@@ -398,7 +388,13 @@
 
         <div class="md:col-span-4">
             <label class="block text-xs font-semibold text-slate-600 mb-1">Comentarios</label>
-            <textarea form="formEncabezadoOc" name="comentarios" rows="2" class="w-full border p-2 rounded" @disabled($bloqueado)>{{ old('comentarios', $oc->comentarios) }}</textarea>
+            <textarea id="ocComentarios" form="formEncabezadoOc" name="comentarios" rows="2" class="w-full border p-2 rounded" @disabled($bloqueado)>{{ old('comentarios', $oc->comentarios) }}</textarea>
+            @unless($bloqueado)
+                <div id="ocComentariosBorrador" hidden class="mt-1 space-x-3 text-xs">
+                    <button type="button" id="ocComentariosRecuperar" class="font-semibold text-blue-700 hover:underline">Recuperar comentarios sin guardar</button>
+                    <button type="button" id="ocComentariosDescartar" class="text-slate-600 hover:underline">Descartar copia</button>
+                </div>
+            @endunless
         </div>
 
         <input form="formEncabezadoOc" type="hidden" name="planeacion_gasto_id" value="{{ old('planeacion_gasto_id', $oc->planeacion_gasto_id) }}">
@@ -431,7 +427,8 @@
     @endcan
     @if(!$bloqueado)
     <form method="POST" action="{{ route('ordenes_compra.detalles.store',$oc->id) }}"
-          class="grid grid-cols-1 md:grid-cols-12 gap-2 mb-4" data-loading-form data-loading-message="Agregando producto a la orden...">
+          class="grid grid-cols-1 md:grid-cols-12 gap-2 mb-4" id="formAgregarPartida">
+        <p id="ocPartidaEstado" role="status" aria-live="polite" class="hidden md:col-span-12 text-sm"></p>
         @csrf
         @if($errors->hasAny(['fuente_material', 'fuera_explosion_civil', 'producto_id', 'obra_civil_insumo_id', 'obra_requisicion_detalle_id', 'unidad', 'cantidad', 'notas']))
             <ul role="alert" class="md:col-span-12 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -563,7 +560,7 @@
     </div>
 
         <div class="flex flex-col">
-        <button class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition-colors">
+        <button type="submit" id="ocAgregarPartida" class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 transition-colors disabled:opacity-60">
             {{ $requisicionOrigen ? 'Agregar adicional' : 'Agregar' }}
         </button>
         <span class="text-[10px] text-transparent mt-1 ml-1 select-none">-</span> <!-- Espaciador para alinear -->
@@ -587,305 +584,9 @@
             <th class="p-2 border"></th>
         </tr>
         </thead>
-      <tbody>
+      <tbody id="ocPartidas">
 @foreach($oc->detalles as $d)
-    @php
-        $detailCommercialRequest = is_array($d->obra_civil_insumo_snapshot['commercial_request'] ?? null)
-            ? $d->obra_civil_insumo_snapshot['commercial_request']
-            : null;
-        $detailCommercialLines = collect($detailCommercialRequest['items'] ?? [])->filter(fn ($line) => is_array($line));
-        $detailCommercialTotal = (float) ($detailCommercialRequest['total_commercial_quantity'] ?? $detailCommercialLines->sum(fn ($line) => (float) ($line['commercial_quantity'] ?? 0)));
-        $detailConvertedTotal = (float) ($detailCommercialRequest['converted_quantity'] ?? 0);
-        $detailShowsCommercial = $detailCommercialLines->isNotEmpty() && $detailCommercialTotal > 0 && $detailConvertedTotal > 0;
-        $detailDisplayQuantity = $detailShowsCommercial
-            ? round(((float) $d->cantidad / $detailConvertedTotal) * $detailCommercialTotal, 4)
-            : (float) $d->cantidad;
-        $detailDisplayUnit = $detailShowsCommercial && $detailCommercialLines->pluck('unidad_compra')->filter()->unique()->count() === 1
-            ? (string) $detailCommercialLines->pluck('unidad_compra')->filter()->first()
-            : ($detailShowsCommercial ? 'PZA' : (string) $d->unidad);
-        $detailDisplayPrice = $detailShowsCommercial && $detailDisplayQuantity > 0
-            ? (float) $d->subtotal_bruto / $detailDisplayQuantity
-            : (float) $d->precio_unitario;
-        $cotizacion = $d->presentacionCotizacion();
-        $compraEnKg = (bool) ($d->obra_civil_insumo_snapshot['presentacion_por_piezas'] ?? false);
-        if ($cotizacion) {
-            $detailDisplayQuantity = $cotizacion['cantidad'];
-            $detailDisplayUnit = $cotizacion['unidad'];
-        }
-        $detailIvaEffective = (float) ($d->iva_efectivo ?? $d->iva_calculado);
-        $detailPrecioTope = ! is_null($d->precio_tope)
-            ? (float) $d->precio_tope
-            : (float) ($d->obra_civil_insumo_snapshot['precio_unitario'] ?? 0);
-        $detailHasPrecioTope = ! is_null($d->precio_tope) || ! is_null($d->obra_civil_material_request_item_id);
-        $detailTieneSobreprecio = $detailHasPrecioTope && $detailPrecioTope > 0 && (float) $d->precio_unitario > $detailPrecioTope;
-        // margen_informativo = (precio_tope - precio_unitario) * cantidad
-    @endphp
-    <tr>
-        <td class="p-2 text-center">
-            <div>{{ $d->descripcion }}</div>
-            @if($d->fuera_explosion_civil)
-                <div class="text-xs text-slate-500">Insumo extra · Fuera de la explosión</div>
-            @elseif($requisicionOrigen && !$d->obra_requisicion_detalle_id && ($d->obra_civil_insumo_id || $d->producto_id))
-                <div class="text-xs text-slate-500">Adicional de Compras · {{ $d->obra_civil_insumo_id ? 'Explosión de insumos' : 'Catálogo de inventario' }}</div>
-            @endif
-
-            @if($d->producto)
-                <div class="mt-1 text-[11px] text-slate-400">
-                    SKU: {{ $d->producto->sku ?: '-' }}
-
-                    @if($d->producto->descripcion)
-                        · {{ $d->producto->descripcion }}
-                    @endif
-                </div>
-            @endif
-
-            @if($d->notas)
-                <div class="mt-1 text-[11px] text-slate-500">
-                    Nota: {{ $d->notas }}
-                </div>
-            @endif
-        </td>
-
-        <td class="p-2 text-center">
-            @if(!$bloqueado && !$detailShowsCommercial && !$d->obra_requisicion_detalle_id)
-                <input form="formEncabezadoOc"
-                       name="detalles[{{ $d->id }}][cantidad]"
-                       type="number"
-                       step="0.0001"
-                       min="0.0001"
-                       class="js-detalle-auto-save js-cantidad-oc-input w-28 rounded border p-1.5 text-right"
-                       value="{{ number_format((float) $d->cantidad, 4, '.', '') }}"
-                       data-original-value="{{ number_format((float) $d->cantidad, 4, '.', '') }}"
-                       data-update-url="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
-                       data-producto-id="{{ $d->producto_id }}"
-                       data-civil-concept-id="{{ $d->civil_concept_id }}"
-                       data-obra-civil-insumo-id="{{ $d->obra_civil_insumo_id }}"
-                       data-legacy-prod-id="{{ $d->legacy_prod_id }}"
-                       data-descripcion="{{ $d->descripcion }}"
-                       data-unidad="{{ $d->unidad }}"
-                       data-cantidad="{{ $d->cantidad }}"
-                       data-precio-unitario="{{ $d->precio_unitario }}"
-                       data-descuento-porcentaje="{{ $d->descuento_porcentaje }}"
-                       data-importe="{{ $d->importe }}"
-                       data-iva="{{ $d->iva }}"
-                       data-tipo-retencion-id="{{ $d->tipo_retencion_id }}"
-                       data-otros-impuestos="{{ $d->otros_impuestos }}"
-                       data-notas="{{ $d->notas }}"
-                       data-auto-iva="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}"
-                       data-subtotal="{{ number_format((float) $d->subtotal, 2, '.', '') }}"
-                       data-otros="{{ number_format((float) $d->otros_impuestos, 2, '.', '') }}"
-                       data-retenciones="{{ number_format((float) $d->retenciones, 2, '.', '') }}"
-                       data-importe-target="detalleImporte-{{ $d->id }}"
-                       data-subtotal-target="detalleSubtotal-{{ $d->id }}">
-                <div class="text-xs text-slate-400">{{ $detailDisplayUnit }}</div>
-                <div class="js-detalle-auto-save-status mt-1 text-[11px] text-slate-400"></div>
-            @else
-                <div>{{ number_format($detailDisplayQuantity, 4) }} {{ $detailDisplayUnit }}</div>
-                @if($cotizacion && $compraEnKg)
-                    <div class="text-xs text-slate-500">{{ number_format($cotizacion['piezas']) }} PZA de la requisición</div>
-                @elseif($cotizacion)
-                    <div class="text-xs text-slate-500">{{ $cotizacion['descripcion'] }}</div>
-                    <div class="text-xs text-slate-500">
-                        {{ number_format($cotizacion['piezas'], 4) }} PZA / {{ number_format($cotizacion['kg'], 4) }} KG
-                    </div>
-                @endif
-            @endif
-            @if($d->cantidad_antes_ajuste !== null)
-                <div class="mt-1 text-xs text-slate-500">Cantidad original {{ number_format((float) $d->cantidad_antes_ajuste, 3) }} {{ $d->unidad }}</div>
-                <div class="mt-1 text-xs text-slate-700">Ajuste: {{ $d->motivo_ajuste_cantidad }}</div>
-            @endif
-            @if(!$bloqueado && $d->obra_requisicion_detalle_id && (float) $d->cantidad_recibida <= 0)
-                @php($errorAjuste = (int) old('partida_ajuste') === (int) $d->id && $errors->hasAny(['cantidad_ajuste', 'motivo_ajuste_cantidad']))
-                <details class="mx-auto mt-2 max-w-56" @if($errorAjuste) open @endif>
-                    <summary class="cursor-pointer text-xs font-semibold text-[#0B265A]">Ajustar cantidad</summary>
-                    <form method="POST" action="{{ route('ordenes_compra.detalles.ajustar_cantidad', [$oc->id, $d->id]) }}" class="mt-2 space-y-2 text-left" data-loading-form>
-                        @csrf
-                        @method('PATCH')
-                        <input type="hidden" name="partida_ajuste" value="{{ $d->id }}">
-                        <label for="cantidad-ajuste-{{ $d->id }}" class="block text-xs">Cantidad de compra ({{ $d->unidad }})</label>
-                        <input id="cantidad-ajuste-{{ $d->id }}" name="cantidad_ajuste" type="number" required min="0.001" step="0.001"
-                               value="{{ $errorAjuste ? old('cantidad_ajuste') : $d->cantidad }}" class="w-full rounded border p-1.5 text-right">
-                        <label for="motivo-ajuste-{{ $d->id }}" class="block text-xs">Motivo del ajuste</label>
-                        <textarea id="motivo-ajuste-{{ $d->id }}" name="motivo_ajuste_cantidad" required maxlength="255" rows="2"
-                                  class="w-full rounded border p-1.5 text-xs">{{ $errorAjuste ? old('motivo_ajuste_cantidad') : '' }}</textarea>
-                        @if($errorAjuste)
-                            <p role="alert" class="text-xs text-red-700">{{ $errors->first('cantidad_ajuste') ?: $errors->first('motivo_ajuste_cantidad') }}</p>
-                        @endif
-                        <button type="submit" class="rounded bg-[#0B265A] px-2 py-1 text-xs font-semibold text-white">Guardar ajuste</button>
-                    </form>
-                </details>
-            @endif
-        </td>
-
-        <td class="p-2 text-center">
-            @if($cotizacion && !$compraEnKg)
-                @if(!$bloqueado && (float) $d->cantidad_recibida <= 0)
-                    <form method="POST" action="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
-                          class="space-y-1" data-loading-form>
-                        @csrf
-                        @method('PUT')
-                        <input type="hidden" name="unidad_cotizacion" value="{{ $cotizacion['unidad'] }}">
-                        <input id="precio-cotizacion-{{ $d->id }}" name="precio_unitario" type="number"
-                               aria-label="Precio OC de {{ $d->descripcion }} por {{ $cotizacion['unidad'] }}"
-                               required min="0" step="0.0001" class="w-28 rounded border p-1.5 text-right"
-                               value="{{ number_format($cotizacion['precio'], 4, '.', '') }}">
-                        <span class="text-xs text-slate-500">/ {{ $cotizacion['unidad'] }}</span>
-                        <button class="block mx-auto text-xs font-semibold text-blue-700">Guardar precio</button>
-                    </form>
-                @else
-                    ${{ number_format($cotizacion['precio'], 4) }} / {{ $cotizacion['unidad'] }}
-                @endif
-            @elseif(!$bloqueado && (!$compraEnKg || (float) $d->cantidad_recibida <= 0))
-                <input form="formEncabezadoOc"
-                       name="detalles[{{ $d->id }}][precio_unitario]"
-                       aria-label="Precio OC de {{ $d->descripcion }} por {{ $d->unidad }}"
-                       type="number"
-                       step="0.0001"
-                       min="0"
-                       class="js-detalle-auto-save js-precio-oc-input w-28 rounded border p-1.5 text-right {{ $detailTieneSobreprecio ? 'border-amber-500 bg-amber-50' : '' }}"
-                       value="{{ number_format((float) $d->precio_unitario, 4, '.', '') }}"
-                       data-original-value="{{ number_format((float) $d->precio_unitario, 4, '.', '') }}"
-                       data-update-url="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
-                       data-producto-id="{{ $d->producto_id }}"
-                       data-civil-concept-id="{{ $d->civil_concept_id }}"
-                       data-obra-civil-insumo-id="{{ $d->obra_civil_insumo_id }}"
-                       data-legacy-prod-id="{{ $d->legacy_prod_id }}"
-                       data-descripcion="{{ $d->descripcion }}"
-                       data-unidad="{{ $d->unidad }}"
-                       data-cantidad="{{ $d->cantidad }}"
-                       data-precio-unitario="{{ $d->precio_unitario }}"
-                       data-precio-tope="{{ $detailHasPrecioTope ? number_format($detailPrecioTope, 4, '.', '') : '' }}"
-                       data-descuento-porcentaje="{{ $d->descuento_porcentaje }}"
-                       data-importe="{{ $d->importe }}"
-                       data-iva="{{ $d->iva }}"
-                       data-tipo-retencion-id="{{ $d->tipo_retencion_id }}"
-                       data-otros-impuestos="{{ $d->otros_impuestos }}"
-                       data-notas="{{ $d->notas }}"
-                       data-auto-iva="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}"
-                       data-subtotal="{{ number_format((float) $d->subtotal, 2, '.', '') }}"
-                       data-otros="{{ number_format((float) $d->otros_impuestos, 2, '.', '') }}"
-                       data-retenciones="{{ number_format((float) $d->retenciones, 2, '.', '') }}"
-                       data-importe-target="detalleImporte-{{ $d->id }}"
-                       data-subtotal-target="detalleSubtotal-{{ $d->id }}">
-                <div class="js-precio-oc-alert mt-1 text-[11px] font-semibold text-amber-600">{{ $detailTieneSobreprecio ? 'Requiere autorizacion por sobreprecio' : '' }}</div>
-                @if($compraEnKg)<span class="text-xs text-slate-500">/ {{ $d->unidad }}</span>@endif
-                <div class="js-detalle-auto-save-status mt-1 text-[11px] text-slate-400"></div>
-            @else
-                ${{ number_format((float) $d->precio_unitario, $compraEnKg ? 4 : 2) }} @if($compraEnKg) / {{ $d->unidad }} @endif
-            @endif
-        </td>
-
-        <td class="p-2 text-center">
-            @if($detailHasPrecioTope)
-                <div class="font-semibold text-slate-700">${{ number_format($detailPrecioTope, 2) }} @if($cotizacion) / {{ $d->unidad }} @endif</div>
-                @if($detailTieneSobreprecio)
-                    @if($d->sobreprecio_autorizado_at)
-                        <div class="text-[11px] font-semibold text-emerald-600">Sobreprecio autorizado</div>
-                    @else
-                        <div class="text-[11px] font-semibold text-amber-600">Sobreprecio pendiente</div>
-                    @endif
-                @endif
-            @else
-                <span class="text-slate-400">-</span>
-            @endif
-        </td>
-
-        <td class="p-2 text-center">
-            <div id="detalleSubtotal-{{ $d->id }}">${{ number_format((float) $d->subtotal_bruto, 2) }}</div>
-            @if((float) $d->descuento_calculado > 0)
-                <div class="text-[11px] text-slate-500">Neto: <span data-subtotal-neto>${{ number_format((float) $d->subtotal, 2) }}</span></div>
-            @endif
-        </td>
-
-        <td class="p-2 text-center">
-            @if((float) $d->descuento_calculado > 0)
-                <div data-descuento-linea class="text-red-600">-${{ number_format((float) $d->descuento_calculado, 2) }}</div>
-                <div class="text-xs text-slate-500">{{ number_format((float) $d->descuento_porcentaje, 2) }}%</div>
-            @else
-                <span class="text-slate-400">-</span>
-            @endif
-        </td>
-
-        {{-- IVA real/manual: si se deja vacio, vuelve al calculo por porcentaje. --}}
-        <td class="p-2 text-center">
-            @if(!$bloqueado)
-                <input form="formEncabezadoOc"
-                       name="detalles[{{ $d->id }}][iva_importe_manual]"
-                       type="number"
-                       step="0.01"
-                       min="0"
-                       class="js-detalle-auto-save js-iva-real-input w-28 rounded border p-1.5 text-right"
-                       value="{{ $d->iva_importe_manual === null ? '' : number_format((float) $d->iva_importe_manual, 2, '.', '') }}"
-                       placeholder="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}"
-                       aria-label="Importe de IVA de {{ $d->descripcion }}. Deja el campo vacío para calcularlo por porcentaje."
-                       data-original-value="{{ $d->iva_importe_manual === null ? '' : number_format((float) $d->iva_importe_manual, 2, '.', '') }}"
-                       data-descuento="{{ $d->descuento_calculado }}"
-                       data-retencion-porcentaje="{{ $d->retencion_porcentaje }}"
-                       data-update-url="{{ route('ordenes_compra.detalles.update', [$oc->id, $d->id]) }}"
-                       data-producto-id="{{ $d->producto_id }}"
-                       data-civil-concept-id="{{ $d->civil_concept_id }}"
-                       data-obra-civil-insumo-id="{{ $d->obra_civil_insumo_id }}"
-                       data-legacy-prod-id="{{ $d->legacy_prod_id }}"
-                       data-descripcion="{{ $d->descripcion }}"
-                       data-unidad="{{ $d->unidad }}"
-                       data-cantidad="{{ $d->cantidad }}"
-                       data-precio-unitario="{{ $d->precio_unitario }}"
-                       data-descuento-porcentaje="{{ $d->descuento_porcentaje }}"
-                       data-importe="{{ $d->importe }}"
-                       data-iva="{{ $d->iva }}"
-                       data-tipo-retencion-id="{{ $d->tipo_retencion_id }}"
-                       data-otros-impuestos="{{ $d->otros_impuestos }}"
-                       data-notas="{{ $d->notas }}"
-                       data-auto-iva="{{ number_format((float) $d->iva_calculado, 2, '.', '') }}"
-                       data-subtotal="{{ number_format((float) $d->subtotal, 2, '.', '') }}"
-                       data-otros="{{ number_format((float) $d->otros_impuestos, 2, '.', '') }}"
-                       data-retenciones="{{ number_format((float) $d->retenciones, 2, '.', '') }}"
-                       data-importe-target="detalleImporte-{{ $d->id }}"
-                       data-subtotal-target="detalleSubtotal-{{ $d->id }}">
-                <div data-modo-iva class="mt-1 text-xs text-slate-500">{{ $d->iva_importe_manual === null ? 'Automático' : 'Manual' }}</div>
-                <div class="js-detalle-auto-save-status js-iva-real-status mt-1 text-[11px] text-slate-400"></div>
-            @else
-                ${{ number_format($detailIvaEffective, 2) }}
-            @endif
-        </td>
-
-        {{-- Retención --}}
-        <td class="p-2 text-center">
-            @if($d->tipoRetencion)
-                <div class="font-medium text-slate-700">
-                    {{ $d->tipoRetencion->nombre }}
-                </div>
-
-                <div class="text-xs text-slate-500">
-                    {{ number_format((float) $d->retencion_porcentaje, 2) }}%
-                </div>
-
-                <div data-retencion-linea class="text-sm text-red-600">
-                    -${{ number_format((float) $d->retenciones, 2) }}
-                </div>
-            @else
-                <span class="text-slate-400">Sin retención</span>
-            @endif
-        </td>
-
-        <td class="p-2 text-center font-semibold">
-            <span id="detalleImporte-{{ $d->id }}">${{ number_format((float) $d->total, 2) }}</span>
-        </td>
-
-        <td class="p-2 text-center">
-            @if(!$bloqueado)
-                <form method="POST"
-                      action="{{ route('ordenes_compra.detalles.destroy', [$oc->id, $d->id]) }}">
-                    @csrf
-                    @method('DELETE')
-
-                    <button class="text-red-600">
-                        Eliminar
-                    </button>
-                </form>
-            @endif
-        </td>
-    </tr>
+    @include('ordencompra.partials.partida')
 @endforeach
 </tbody>
     </table>
@@ -897,11 +598,10 @@
     const subtotalTotal = document.getElementById('ocSubtotalTotal');
     const ivaTotal = document.getElementById('ocIvaTotal');
     const totalGeneral = document.getElementById('ocTotalGeneral');
-    const inputs = document.querySelectorAll('.js-detalle-auto-save');
-    const ivaInputs = document.querySelectorAll('.js-iva-real-input');
+    const partidas = document.getElementById('ocPartidas');
     const csrf = document.querySelector('input[name="_token"]')?.value;
 
-    if (!resumen || !inputs.length) return;
+    if (!resumen || !partidas || !document.getElementById('formAgregarPartida')) return;
 
     const money = new Intl.NumberFormat('es-MX', {
         style: 'currency',
@@ -1012,7 +712,7 @@
         let otros = 0;
         let retenciones = 0;
 
-        ivaInputs.forEach((input) => {
+        partidas.querySelectorAll('.js-iva-real-input').forEach((input) => {
             const amounts = lineAmounts(input);
             const row = input.closest('tr');
             const modoIva = row.querySelector('[data-modo-iva]');
@@ -1036,6 +736,7 @@
 
         if (subtotalTotal) subtotalTotal.textContent = money.format(roundMoney(subtotal));
         if (ivaTotal) ivaTotal.textContent = money.format(roundMoney(iva));
+        document.getElementById('ocOtrosTotal').textContent = money.format(roundMoney(otros));
         if (totalGeneral) totalGeneral.textContent = money.format(Math.max(0, roundMoney(subtotal + iva + otros - retenciones)));
     }
 
@@ -1084,9 +785,6 @@
                 rowInput.dataset.retenciones = detalle.retenciones;
             });
             recalcTotals();
-            if (totalGeneral && Array.from(inputs).every(field => normalizedValue(field) === field.dataset.originalValue)) {
-                totalGeneral.textContent = money.format(resultado.total_orden);
-            }
             setStatus(input, 'Guardado', 'text-emerald-600');
             window.setTimeout(() => setStatus(input, ''), 1800);
         } catch (error) {
@@ -1101,18 +799,24 @@
         guardadoPendiente = guardadoPendiente.then(() => saveInput(input));
     }
 
-    inputs.forEach((input) => {
-        input.addEventListener('input', () => {
+    function activarPartidas(contenedor) {
+        contenedor.querySelectorAll('.js-detalle-auto-save').forEach((input) => {
+            input.addEventListener('input', () => {
+                syncPriceStatus(input);
+                recalcTotals();
+                setStatus(input, normalizedValue(input) === (input.dataset.originalValue || '') ? '' : 'Sin guardar');
+            });
+            input.addEventListener('blur', () => programarGuardado(input));
+            input.addEventListener('change', () => programarGuardado(input));
             syncPriceStatus(input);
-            inputs.forEach(syncPriceStatus);
-            recalcTotals();
-            setStatus(input, normalizedValue(input) === (input.dataset.originalValue || '') ? '' : 'Sin guardar');
         });
-        input.addEventListener('blur', () => programarGuardado(input));
-        input.addEventListener('change', () => programarGuardado(input));
-    });
+    }
 
-    inputs.forEach(syncPriceStatus);
+    document.addEventListener('oc:partida-agregada', (event) => {
+        activarPartidas(event.detail);
+        recalcTotals();
+    });
+    activarPartidas(partidas);
     recalcTotals();
 })();
 </script>
@@ -1133,28 +837,23 @@
     const monedaSelect = document.getElementById('edit_moneda_select');
     const tcInput = document.getElementById('edit_tipo_cambio_input');
     const tcLabel = document.getElementById('edit_tc_required_label');
+    const tcCampo = document.getElementById('edit_tipo_cambio_campo');
 
     function syncTipoCambio() {
         if (!monedaSelect || !tcInput) return;
         const isMxn = monedaSelect.value === 'MXN';
-        if (!isMxn) {
-            tcLabel?.classList.remove('hidden');
-            tcInput.setAttribute('required', 'required');
-            tcInput.classList.add('border-amber-400', 'bg-amber-50');
-            if (tcInput.value === '1' || tcInput.value === '1.0000') {
-                tcInput.value = '';
-            }
-        } else {
-            tcLabel?.classList.add('hidden');
-            tcInput.removeAttribute('required');
-            tcInput.classList.remove('border-amber-400', 'bg-amber-50');
-            if (!tcInput.value || parseFloat(tcInput.value) <= 0) {
-                tcInput.value = '1';
-            }
-        }
+        tcCampo.hidden = isMxn;
+        tcInput.disabled = isMxn || monedaSelect.disabled;
+        tcInput.required = !tcInput.disabled;
+        tcLabel?.classList.toggle('hidden', isMxn);
+        tcInput.classList.toggle('border-amber-400', !isMxn);
+        tcInput.classList.toggle('bg-amber-50', !isMxn);
     }
 
-    monedaSelect?.addEventListener('change', syncTipoCambio);
+    monedaSelect?.addEventListener('change', () => {
+        tcInput.value = '';
+        syncTipoCambio();
+    });
     syncTipoCambio();
 
     window.mostrarCargaOc = function (texto) {
@@ -1189,6 +888,7 @@
     });
 })();
 </script>
+@include('ordencompra.partials.edicion-asincrona')
 @endsection
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -1307,6 +1007,53 @@ document.addEventListener('DOMContentLoaded', () => {
         input.placeholder = explosion ? 'Buscar insumo por nombre o código' : 'Buscar producto por nombre o SKU';
     }
 
+    function seleccionarMaterial(material, explosion) {
+        limpiarSeleccion();
+        if (explosion) {
+            obraCivilInsumoId.value = material.insumoId || material.id;
+        } else {
+            productoId.value = material.id;
+            legacyId.value = material.legacy || '';
+        }
+        if (unidad) {
+            const codigo = (material.unidad || '').trim().toUpperCase();
+            if (codigo && !Array.from(unidad.options).some(option => option.value === codigo)) {
+                const opcion = new Option(codigo, codigo);
+                opcion.dataset.unidadMaterial = '';
+                unidad.add(opcion);
+            }
+            unidad.value = codigo;
+        }
+        if (precioInput) precioInput.value = material.precio ? Number(material.precio).toFixed(4) : '';
+        if (cantidadInput) {
+            cantidadInput.dataset.cantidadDisponible = material.cantidadDisponible || '0';
+            cantidadInput.dataset.importeDisponible = material.importeDisponible || '0';
+            cantidadInput.dataset.unidad = material.unidad || '';
+            actualizarCantidadCivilDisponible();
+            validarCantidadCivilDisponible();
+        }
+        input.value = material.nombre || input.value;
+        if (meta) {
+            const precio = material.precio ? ' · P.U. ' + Number(material.precio).toFixed(2) + ' ' + (material.moneda || '') : '';
+            meta.textContent = (explosion ? 'Código: ' : 'SKU: ') + (material.sku || '—')
+                + (material.descripcion ? ' · ' + material.descripcion : '') + precio;
+        }
+        box.classList.add('hidden');
+        box.replaceChildren();
+    }
+
+    document.addEventListener('oc:producto-creado', (event) => {
+        clearTimeout(timer);
+        versionBusqueda++;
+        if (fuenteMaterial?.value === 'explosion') {
+            fuenteMaterial.value = 'catalogo';
+            fuenteMaterial.dispatchEvent(new Event('change'));
+        }
+        seleccionarMaterial(event.detail, false);
+        if (extra && !extra.disabled) extra.checked = true;
+        (unidad?.value ? cantidadInput : unidad)?.focus();
+    });
+
     if (fuenteMaterial) {
         actualizarFuente();
         fuenteMaterial.addEventListener('change', () => {
@@ -1365,8 +1112,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (version !== versionBusqueda) return;
 
                 if (!data.length) {
-                    box.classList.add('hidden');
-                    box.innerHTML = '';
+                    const mensaje = document.createElement('p');
+                    mensaje.className = 'px-3 py-2 text-sm text-slate-600';
+                    mensaje.textContent = explosion ? 'No se encontraron insumos en esta obra.' : 'No se encontraron productos. ¿Deseas agregarlo?';
+                    const accion = document.createElement('button');
+                    accion.type = 'button';
+                    accion.className = 'px-3 pb-2 text-sm font-semibold text-blue-700 hover:underline';
+                    accion.textContent = explosion ? 'Buscar en catálogo' : 'Crear producto';
+                    accion.addEventListener('click', () => {
+                        box.classList.add('hidden');
+                        if (explosion) {
+                            fuenteMaterial.value = 'catalogo';
+                            fuenteMaterial.dispatchEvent(new Event('change'));
+                            input.value = q;
+                            input.dispatchEvent(new Event('input'));
+                        } else {
+                            document.dispatchEvent(new CustomEvent('oc:crear-producto', { detail: q }));
+                        }
+                    });
+                    box.replaceChildren(mensaje, accion);
+                    box.classList.remove('hidden');
                     return;
                 }
 
@@ -1406,55 +1171,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 box.classList.remove('hidden');
 
                 box.querySelectorAll('[data-id]').forEach(item => {
-                    item.addEventListener('click', () => {
-                        if (explosion) {
-                            if (obraCivilInsumoId) obraCivilInsumoId.value = item.dataset.insumoId || item.dataset.id || '';
-                            if (civilConceptId) civilConceptId.value = '';
-                            if (productoId) productoId.value = '';
-                            if (legacyId) legacyId.value = '';
-                        } else {
-                            if (productoId) productoId.value = item.dataset.id || '';
-                            if (civilConceptId) civilConceptId.value = '';
-                            if (obraCivilInsumoId) obraCivilInsumoId.value = '';
-                            if (legacyId) legacyId.value = item.dataset.legacy || '';
-                        }
-
-                        if (unidad) {
-                            const codigoUnidad = (item.dataset.unidad || '').trim().toUpperCase();
-                            unidad.querySelector('[data-unidad-material]')?.remove();
-                            if (codigoUnidad && !Array.from(unidad.options).some(option => option.value === codigoUnidad)) {
-                                const opcion = new Option(codigoUnidad, codigoUnidad);
-                                opcion.dataset.unidadMaterial = '';
-                                unidad.add(opcion);
-                            }
-                            unidad.value = codigoUnidad;
-                        }
-                        if (precioInput) precioInput.value = item.dataset.precio !== '' ? Number(item.dataset.precio).toFixed(4) : '';
-                        if (cantidadInput) {
-                            cantidadInput.dataset.cantidadDisponible = item.dataset.cantidadDisponible || '0';
-                            cantidadInput.dataset.importeDisponible = item.dataset.importeDisponible || '0';
-                            cantidadInput.dataset.unidad = item.dataset.unidad || '';
-                            actualizarCantidadCivilDisponible();
-                            validarCantidadCivilDisponible();
-                        }
-
-                        input.value = item.dataset.nombre || input.value;
-                        if (meta) {
-                            const clave = item.dataset.sku || '-';
-                            const descripcion = item.dataset.descripcion || '';
-                            const precio = item.dataset.precio !== '' ? ` - P.U.: ${Number(item.dataset.precio).toFixed(2)} ${item.dataset.moneda || ''}` : '';
-                            meta.innerText = explosion
-                                ? `Codigo: ${clave}${descripcion ? ' - ' + descripcion : ''}${precio}`
-                                : (descripcion ? `SKU: ${clave} - ${descripcion}${precio}` : `SKU: ${clave}${precio}`);
-                        }
-
-                        box.classList.add('hidden');
-                        box.innerHTML = '';
-                    });
+                    item.addEventListener('click', () => seleccionarMaterial(item.dataset, explosion));
                 });
 
             } catch (error) {
                 console.error(explosion ? 'Error en el fetch de insumos de obra:' : 'Error en el fetch de productos:', error);
+                if (version === versionBusqueda) {
+                    const mensaje = document.createElement('p');
+                    mensaje.className = 'px-3 py-2 text-sm text-red-700';
+                    mensaje.textContent = 'No se pudo realizar la búsqueda. Inténtalo de nuevo.';
+                    box.replaceChildren(mensaje);
+                    box.classList.remove('hidden');
+                }
             }
         }, 300);
     });

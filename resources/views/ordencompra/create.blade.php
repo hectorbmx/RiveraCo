@@ -1177,11 +1177,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 </select>
             </div>
 
-            <div>
-                <label class="block text-sm font-medium mb-1">
-                    Tipo de cambio <span id="tc_required_label" class="text-xs text-red-600 font-bold {{ old('moneda', 'MXN') === 'MXN' ? 'hidden' : '' }}">* (Obligatorio para USD/EUR)</span>
+            <div id="tipo_cambio_campo" @if(old('moneda', 'MXN') === 'MXN') hidden @endif>
+                <label class="block text-sm font-medium mb-1" for="tipo_cambio_input">
+                    Tipo de cambio <span class="text-xs text-red-600 font-bold">* (Obligatorio para USD/EUR)</span>
                 </label>
-                <input type="number" step="0.0001" min="0.0001" name="tipo_cambio" id="tipo_cambio_input" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" value="{{ old('tipo_cambio', old('moneda', 'MXN') === 'MXN' ? '1' : '') }}" placeholder="Ej. 18.50">
+                <input type="number" step="0.0001" min="0.0001" name="tipo_cambio" id="tipo_cambio_input" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" value="{{ old('tipo_cambio') }}" placeholder="Ej. 18.50" @disabled(old('moneda', 'MXN') === 'MXN')>
                 @error('tipo_cambio')
                     <p class="text-sm text-red-600 mt-1 font-medium">{{ $message }}</p>
                 @enderror
@@ -1273,29 +1273,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const monedaSelect = document.getElementById('moneda_select');
     const tcInput = document.getElementById('tipo_cambio_input');
-    const tcLabel = document.getElementById('tc_required_label');
+    const tcCampo = document.getElementById('tipo_cambio_campo');
 
     function syncTipoCambio() {
         if (!monedaSelect || !tcInput) return;
         const isMxn = monedaSelect.value === 'MXN';
-        if (!isMxn) {
-            tcLabel?.classList.remove('hidden');
-            tcInput.setAttribute('required', 'required');
-            tcInput.classList.add('border-amber-400', 'bg-amber-50');
-            if (tcInput.value === '1' || tcInput.value === '1.0000') {
-                tcInput.value = '';
-            }
-        } else {
-            tcLabel?.classList.add('hidden');
-            tcInput.removeAttribute('required');
-            tcInput.classList.remove('border-amber-400', 'bg-amber-50');
-            if (!tcInput.value || parseFloat(tcInput.value) <= 0) {
-                tcInput.value = '1';
-            }
-        }
+        tcCampo.hidden = isMxn;
+        tcInput.disabled = isMxn;
+        tcInput.required = !isMxn;
+        tcInput.classList.toggle('border-amber-400', !isMxn);
+        tcInput.classList.toggle('bg-amber-50', !isMxn);
     }
 
-    monedaSelect?.addEventListener('change', syncTipoCambio);
+    monedaSelect?.addEventListener('change', () => {
+        tcInput.value = '';
+        syncTipoCambio();
+    });
     syncTipoCambio();
 
     window.mostrarCargaOc = function (texto) {

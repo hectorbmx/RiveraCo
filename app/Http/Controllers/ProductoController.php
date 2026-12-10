@@ -115,6 +115,17 @@ class ProductoController extends Controller
             'activo' => ['nullable','boolean'],
         ]);
 
+        if ($request->boolean('alta_orden_compra')) {
+            $existente = Producto::query()->where('nombre', trim($data['nombre']))->orderByDesc('activo')->first();
+            if ($existente) {
+                throw ValidationException::withMessages([
+                    'nombre' => $existente->activo
+                        ? 'Ya existe un producto activo con ese nombre. Selecciónalo en el catálogo.'
+                        : 'Ya existe un producto inactivo con ese nombre. Revísalo en el catálogo antes de crear otro.',
+                ]);
+            }
+        }
+
         $data['unidad'] = UnidadMedidaCatalogo::normalizar($data['unidad'] ?? null);
         $data['activo'] = (bool)($data['activo'] ?? 1);
         $data['tipo'] = $data['tipo'] ?? 'PRODUCTO';

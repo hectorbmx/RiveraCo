@@ -305,17 +305,21 @@ class ObraCivilRequisicionTest extends TestCase
             'descripcion' => $insumo->concepto, 'unidad' => 'PZA', 'cantidad' => 3,
             'precio_unitario' => 50, 'notas' => 'Merma de obra',
         ]), $orden->id);
-        $capturaCompra->store(StoreOrdenCompraDetalleRequest::create('/', 'POST', [
+        $respuesta = $capturaCompra->store(StoreOrdenCompraDetalleRequest::create('/', 'POST', [
             'fuente_material' => 'catalogo', 'producto_id' => 1, 'fuera_explosion_civil' => true,
             'descripcion' => 'Producto del almacen', 'unidad' => 'PZA', 'cantidad' => 4,
             'precio_unitario' => 80, 'notas' => 'Material complementario',
-        ]), $orden->id);
+        ], [], [], ['HTTP_ACCEPT' => 'application/json']), $orden->id);
         $adicionalCivil = $orden->detalles()->whereNull('obra_requisicion_detalle_id')->where('obra_civil_insumo_id', $insumo->id)->sole();
         $adicionalCatalogo = $orden->detalles()->where('notas', 'Material complementario')->sole();
         $this->assertNull($adicionalCivil->producto_id);
         $this->assertNull($adicionalCatalogo->obra_requisicion_detalle_id);
         $this->assertSame(1, $adicionalCatalogo->producto_id);
         $this->assertTrue($adicionalCatalogo->fuera_explosion_civil);
+        $this->assertSame(201, $respuesta->getStatusCode());
+        $this->assertSame($adicionalCatalogo->id, $respuesta->getData(true)['id']);
+        $this->assertStringContainsString('Material complementario', $respuesta->getData(true)['fila']);
+        $this->assertStringContainsString('js-precio-oc-input', $respuesta->getData(true)['fila']);
         $balances = app(ObraCivilInsumoBalanceService::class);
         $this->assertEquals(0.0, $balances->extrasUsadosPorObra($obra->id));
         $this->assertSame($adicionalCatalogo->descripcion, $balances->extrasPorObra($obra->id)->sole()->descripcion);

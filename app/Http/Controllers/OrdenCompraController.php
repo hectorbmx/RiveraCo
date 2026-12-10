@@ -497,7 +497,7 @@ public function create(Request $request)
             $oc->es_caja_chica = $esCajaChica;
             $oc->gastos_sin_factura = $gastosSinFactura;
             $oc->moneda       = $request->moneda;
-            $oc->tipo_cambio  = $request->moneda === 'MXN' ? ($request->tipo_cambio ?: 1) : $request->tipo_cambio;
+            $oc->tipo_cambio  = $request->moneda === 'MXN' ? 1 : $request->tipo_cambio;
 
             // legacy útil
             $oc->area         = $area->nombre; // mantenemos el texto por compatibilidad/histórico
@@ -777,7 +777,7 @@ public function edit($id)
             $oc->es_caja_chica = $esCajaChica;
             $oc->gastos_sin_factura = $gastosSinFactura;
             $oc->moneda       = $request->moneda;
-            $oc->tipo_cambio  = $request->moneda === 'MXN' ? ($request->tipo_cambio ?: 1) : $request->tipo_cambio;
+            $oc->tipo_cambio  = $request->moneda === 'MXN' ? 1 : $request->tipo_cambio;
 
             $oc->area         = $area->nombre;
             $oc->cotizacion   = $request->cotizacion;

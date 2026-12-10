@@ -23,6 +23,9 @@ class OrdenCompraDetalleController extends Controller
     $oc = OrdenCompra::findOrFail($ordenCompraId);
 
     if (in_array($oc->estado_normalizado, ['autorizada', 'verificada', 'cancelada'], true)) {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'La orden ya no permite agregar partidas.'], 409);
+        }
         return back()->with(
             'error',
             'No puedes modificar detalles en una orden autorizada, verificada o cancelada.'
@@ -34,6 +37,9 @@ class OrdenCompraDetalleController extends Controller
     return DB::transaction(function () use ($request, $oc) {
         $oc = OrdenCompra::whereKey($oc->id)->lockForUpdate()->firstOrFail();
         if (in_array($oc->estado_normalizado, ['autorizada', 'verificada', 'cancelada'], true)) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'La orden ya no permite agregar partidas.'], 409);
+            }
             return back()->with('error', 'No puedes modificar una orden autorizada, verificada o cancelada.');
         }
         $fuente = $request->input('fuente_material');
@@ -189,6 +195,21 @@ class OrdenCompraDetalleController extends Controller
         $this->syncProductoProveedorDesdeDetalle($oc, $detalle);
 
         OrdenCompraTotalesService::recalcular($oc);
+
+        if ($request->expectsJson()) {
+            $detalle->loadMissing(['producto', 'tipoRetencion', 'requisicionDetalle']);
+            $detalle->forceFill(OrdenCompraTotalesService::importesDetalle($detalle));
+
+            return response()->json([
+                'id' => $detalle->id,
+                'fila' => view('ordencompra.partials.partida', [
+                    'oc' => $oc,
+                    'd' => $detalle,
+                    'bloqueado' => false,
+                    'requisicionOrigen' => $oc->solicitudCompraRequisicion?->requisicion,
+                ])->render(),
+            ], 201);
+        }
 
         return back()->with(
             'success',
