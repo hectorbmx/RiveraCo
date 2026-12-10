@@ -9,15 +9,15 @@
 
 <div class="overflow-hidden rounded-xl border border-slate-200">
     <table class="min-w-full text-sm">
-        <thead class="bg-slate-50 border-b border-slate-200">
+        <thead class="border-b border-[#0B265A] bg-[#0B265A] text-white">
             <tr>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">Fecha</th>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">UUID</th>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">Serie/Folio</th>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">Receptor</th>
-                <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500">Total</th>
-                <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500">Método</th>
-                <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500">Acciones</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">Fecha</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">UUID</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">Serie/Folio</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">Receptor</th>
+                <th class="px-4 py-2 text-right text-xs font-semibold">Total</th>
+                <th class="px-4 py-2 text-center text-xs font-semibold">Método</th>
+                <th class="px-4 py-2 text-center text-xs font-semibold">Acciones</th>
             </tr>
         </thead>
 

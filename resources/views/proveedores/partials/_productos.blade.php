@@ -8,14 +8,14 @@
 
 <div class="overflow-hidden rounded-xl border border-slate-200">
     <table class="min-w-full text-sm">
-        <thead class="bg-slate-50 border-b border-slate-200">
+        <thead class="border-b border-[#0B265A] bg-[#0B265A] text-white">
             <tr>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">Producto</th>
-                <th class="px-4 py-2 text-left text-xs font-semibold text-slate-500">SKU</th>
-                <th class="px-4 py-2 text-right text-xs font-semibold text-slate-500">Precio lista</th>
-                <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500">Moneda</th>
-                <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500">Entrega (días)</th>
-                <th class="px-4 py-2 text-center text-xs font-semibold text-slate-500">Activo</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">Producto</th>
+                <th class="px-4 py-2 text-left text-xs font-semibold">SKU</th>
+                <th class="px-4 py-2 text-right text-xs font-semibold">Precio lista</th>
+                <th class="px-4 py-2 text-center text-xs font-semibold">Moneda</th>
+                <th class="px-4 py-2 text-center text-xs font-semibold">Entrega (días)</th>
+                <th class="px-4 py-2 text-center text-xs font-semibold">Activo</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">

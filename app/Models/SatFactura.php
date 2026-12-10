@@ -123,6 +123,20 @@ class SatFactura extends Model
             ->withPivot(['importe_aplicado', 'saldo_anterior', 'saldo_insoluto', 'numero_parcialidad']);
     }
 
+    public function cobrosLocales()
+    {
+        return $this->hasMany(ObraFacturaPago::class, 'factura_uuid', 'uuid')
+            ->where('requiere_complemento_pago', false);
+    }
+
+    public function admiteCobroLocal(): bool
+    {
+        return $this->tipo_comprobante === 'I'
+            && $this->estado === 'timbrada'
+            && strtoupper((string) $this->metodo_pago) === 'PUE'
+            && filled($this->uuid);
+    }
+
     public function notasCreditoRelacionadas()
     {
         return self::query()
@@ -167,12 +181,19 @@ class SatFactura extends Model
             'pagos as pagos_aplicados_sum' => fn ($pagos) => $pagos
                 ->whereIn('estado', \App\Services\Facturacion\SatComplementoPagoService::RESERVADOS),
         ], 'sat_factura_pago_documentos.importe_aplicado')
+            ->withSum('cobrosLocales as cobros_locales_sum', 'monto')
+            ->withMax('cobrosLocales as ultimo_cobro_local', 'fecha_pago')
+            ->withCasts(['ultimo_cobro_local' => 'date'])
             ->addSelect(['notas_aplicadas_sum' => $notasAplicadas]);
     }
 
     public function getSaldoPendienteAttribute(): float
     {
-        return max(0, round((float) $this->total - (float) $this->pagos_aplicados_sum - (float) $this->notas_aplicadas_sum, 2));
+        $pagos = strtoupper((string) $this->metodo_pago) === 'PUE'
+            ? $this->cobros_locales_sum
+            : $this->pagos_aplicados_sum;
+
+        return max(0, round((float) $this->total - (float) $pagos - (float) $this->notas_aplicadas_sum, 2));
     }
 
     public function timbradoPor()

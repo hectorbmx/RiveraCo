@@ -4670,14 +4670,14 @@ function relacionFacturasModal() {
                         </td>
                         <td class="px-3 py-2 text-center">
                             <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold
-                                {{ $factura['estado_pago'] === 'pagada'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : ($factura['estado_pago'] === 'parcial'
-                                        ? 'bg-blue-100 text-blue-800'
-                                        : ($factura['estado_pago'] === 'cancelada'
-                                            ? 'bg-red-100 text-red-800'
-                                            : 'bg-amber-100 text-amber-800')) }}">
-                                {{ ucfirst($factura['estado_pago']) }}
+                                {{ match ($factura['estado_pago']) {
+                                    'pagada' => 'bg-emerald-100 text-emerald-800',
+                                    'parcial' => 'bg-blue-100 text-blue-800',
+                                    'cancelada' => 'bg-red-100 text-red-800',
+                                    'cubierta' => 'bg-slate-100 text-slate-700',
+                                    default => 'bg-amber-100 text-amber-800',
+                                } }}">
+                                {{ $factura['estado_pago'] === 'cubierta' ? 'Cubierta por nota de crédito' : ucfirst($factura['estado_pago']) }}
                             </span>
                             @if($factura['requiere_complemento_pago'])
                                 @if($pagosSinComplemento->isNotEmpty() && $factura['saldo'] > 0)

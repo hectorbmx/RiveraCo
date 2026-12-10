@@ -14,6 +14,7 @@ use App\Models\SatCfdi;
 use App\Models\SatFacturaBorrador;
 use App\Models\ObraFacturaBorrador;
 use App\Services\Facturacion\FacturapiService;
+use App\Services\Facturacion\CobroLocalFacturaService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Services\Mail\MicrosoftGraphMailService;
 use Facturapi\Exceptions\FacturapiException;
@@ -109,8 +110,17 @@ class SatFacturacionController extends Controller
             ->filter(fn ($factura) => $factura instanceof SatFactura
                 && in_array($factura->estado, ['timbrada', 'cancelacion_solicitada'], true))
             ->pluck('id')->all();
-        $saldos = $idsConSaldo
-            ? SatFactura::whereKey($idsConSaldo)->conSaldoPendiente()->get()->pluck('saldo_pendiente', 'id')
+        $facturasConSaldo = $idsConSaldo
+            ? SatFactura::whereKey($idsConSaldo)->conSaldoPendiente()->get()->keyBy('id')
+            : collect();
+        $saldos = $facturasConSaldo->pluck('saldo_pendiente', 'id');
+        $cobrosPue = $facturasConSaldo->filter(fn (SatFactura $factura) => $factura->admiteCobroLocal());
+        $puedeRegistrarCobro = $cobrosPue->contains(fn (SatFactura $factura) => $factura->saldo_pendiente > 0);
+        $cuentasCobro = $puedeRegistrarCobro
+            ? \App\Models\CuentaBancoEmpresa::where('activa', true)->orderBy('banco')->orderBy('nombre')->get(['id', 'banco', 'nombre'])
+            : collect();
+        $metodosCobro = $puedeRegistrarCobro
+            ? \App\Models\MetodoPagoEmpresa::where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
             : collect();
 
         $totalFacturado = SatFactura::where('tipo_comprobante', 'I')->where('estado', 'timbrada')->sum('total');
@@ -126,6 +136,10 @@ class SatFacturacionController extends Controller
         return view('sat.facturacion.index', compact(
             'facturas',
             'saldos',
+            'cobrosPue',
+            'puedeRegistrarCobro',
+            'cuentasCobro',
+            'metodosCobro',
             'totalFacturado',
             'totalFacturas',
             'timbradas',
@@ -134,6 +148,16 @@ class SatFacturacionController extends Controller
             'busqueda',
             'estadoFiltro'
         ));
+    }
+
+    public function registrarCobroLocal(Request $request, SatFactura $factura, CobroLocalFacturaService $cobros)
+    {
+        $reglas = $cobros::reglas();
+        $reglas['fecha_pago'][] = 'before_or_equal:'.today('America/Mexico_City')->toDateString();
+        $datos = $request->validate($reglas);
+        $cobros->registrar($factura, $datos, (int) $request->user()->id, soloPue: true);
+
+        return back()->with('success', 'Cobro local registrado correctamente.');
     }
 
     private function facturaMatchesEstadoFiltro($factura, string $estadoFiltro): bool

@@ -2675,12 +2675,6 @@ private function normalizeRfc(?string $rfc): string
 
 private function facturasSatObra(Obra $obra): Collection
 {
-    $pagosPorUuid = ObraFacturaPago::with(['cuentaBanco', 'metodoPago', 'registradoPor', 'complementoPago'])
-        ->where('obra_id', $obra->id)
-        ->orderByDesc('fecha_pago')
-        ->get()
-        ->groupBy(fn (ObraFacturaPago $pago) => strtoupper($pago->factura_uuid));
-
     $facturasApi = SatFactura::with([
             'empresa',
             'cliente',
@@ -2689,6 +2683,7 @@ private function facturasSatObra(Obra $obra): Collection
         ->where('tipo_comprobante', 'I')
         ->where('obra_id', $obra->id)
         ->whereNotNull('uuid')
+        ->conSaldoPendiente()
         ->orderByDesc('fecha_emision')
         ->get()
         ->map(fn (SatFactura $factura) => [
@@ -2711,6 +2706,7 @@ private function facturasSatObra(Obra $obra): Collection
             'afecta_saldo_obra' => $factura->estado !== 'cancelada',
             'metodo_pago' => $factura->metodo_pago,
             'complementos_pago' => $factura->pagos,
+            'saldo_pue' => strtoupper((string) $factura->metodo_pago) === 'PUE' ? $factura->saldo_pendiente : null,
             'pdf_route' => route('sat.facturacion.pdf', $factura),
         ]);
 
@@ -2742,6 +2738,14 @@ private function facturasSatObra(Obra $obra): Collection
             'pdf_route' => route('sat.cfdis.pdf', $cfdi),
         ]);
 
+    $uuids = $facturasApi->pluck('uuid')->merge($cfdisSat->pluck('uuid'))->filter()->unique();
+    $pagosPorUuid = ObraFacturaPago::with(['cuentaBanco', 'metodoPago', 'registradoPor', 'complementoPago'])
+        ->whereIn('factura_uuid', $uuids)
+        ->where(fn ($query) => $query->where('obra_id', $obra->id)->orWhereNull('obra_id'))
+        ->orderByDesc('fecha_pago')
+        ->get()
+        ->groupBy(fn (ObraFacturaPago $pago) => strtoupper($pago->factura_uuid));
+
     return $facturasApi
         ->concat($cfdisSat)
         ->filter(fn ($factura) => !empty($factura['uuid']))
@@ -2755,7 +2759,7 @@ private function facturasSatObra(Obra $obra): Collection
             $pagadoFiscal = $esCancelada ? 0.0 : (float) $complementos->sum('monto');
             $pagado = $esCancelada ? 0.0 : ($requiereComplemento ? $pagadoFiscal : $pagadoAdministrativo);
             $total = (float) $factura['total'];
-            $saldo = $esCancelada ? 0.0 : max(0, round($total - $pagado, 2));
+            $saldo = $esCancelada ? 0.0 : ($factura['saldo_pue'] ?? max(0, round($total - $pagado, 2)));
 
             $factura['pagos'] = $pagos;
             $factura['complementos_pago'] = $complementos;
@@ -2763,11 +2767,13 @@ private function facturasSatObra(Obra $obra): Collection
             $factura['pagado_fiscal'] = $pagadoFiscal;
             $factura['pagado'] = $pagado;
             $factura['saldo'] = $saldo;
-            $factura['estado_pago'] = $esCancelada
-                ? 'cancelada'
-                : ($saldo <= 0
-                    ? 'pagada'
-                    : ($pagado > 0 ? 'parcial' : 'pendiente'));
+            $factura['estado_pago'] = match (true) {
+                $esCancelada => 'cancelada',
+                $saldo <= 0 && isset($factura['saldo_pue']) && $total > 0 && $pagado <= 0 => 'cubierta',
+                $saldo <= 0 => 'pagada',
+                $pagado > 0 => 'parcial',
+                default => 'pendiente',
+            };
             $factura['requiere_complemento_pago'] = $requiereComplemento;
 
             return $factura;
@@ -2862,94 +2868,29 @@ private function facturasDisponiblesParaObra(string $rfcCliente, ?int $clienteId
         ->values();
 }
 
-public function storeFacturaPago(Request $request, Obra $obra)
+public function storeFacturaPago(Request $request, Obra $obra, \App\Services\Facturacion\CobroLocalFacturaService $cobros)
 {
     $data = $request->validate([
         'factura_uuid' => ['required', 'string', 'max:80'],
         'factura_source' => ['nullable', 'string', 'max:30'],
-        'idempotency_key' => ['required', 'string', 'max:80'],
-        'monto' => ['required', 'numeric', 'min:0.01'],
-        'fecha_pago' => ['required', 'date'],
-        'cuenta_banco_empresa_id' => ['nullable', 'exists:cuentas_banco_empresa,id'],
-        'metodo_pago_empresa_id' => ['nullable', 'exists:metodos_pago_empresa,id'],
-        'referencia' => ['nullable', 'string', 'max:120'],
-        'observaciones' => ['nullable', 'string'],
-        'comprobante' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
-    ]);
+    ] + $cobros::reglas());
 
     $uuid = trim($data['factura_uuid']);
-    $idempotencyKey = trim($data['idempotency_key']);
-
-    $pagoExistente = ObraFacturaPago::where('idempotency_key', $idempotencyKey)->first();
-    if ($pagoExistente) {
-        return redirect()
-            ->route('obras.edit', ['obra' => $obra->id, 'tab' => 'facturacion'])
-            ->with('success', 'Pago registrado correctamente.');
+    $factura = SatFactura::where('tipo_comprobante', 'I')->where('obra_id', $obra->id)->where('uuid', $uuid)->first()
+        ?? SatCfdi::where('tipo_comprobante', 'I')->where('obra_id', $obra->id)->where('uuid', $uuid)->first();
+    if (!$factura) {
+        return back()->with('error', 'La factura no está ligada a esta obra.');
     }
 
-    $factura = SatFactura::where('tipo_comprobante', 'I')->where('obra_id', $obra->id)->where('uuid', $uuid)->first();
-    $cfdi = $factura ? null : SatCfdi::where('tipo_comprobante', 'I')->where('obra_id', $obra->id)->where('uuid', $uuid)->first();
-
-    if (!$factura && !$cfdi) {
-        return back()->with('error', 'La factura no esta ligada a esta obra.');
-    }
-
-    $totalFactura = (float) ($factura?->total ?? $cfdi?->total ?? 0);
-    $pagadoActual = (float) ObraFacturaPago::where('obra_id', $obra->id)
-        ->where('factura_uuid', $uuid)
-        ->sum('monto');
-    $saldo = max(0, round($totalFactura - $pagadoActual, 2));
-    $monto = round((float) $data['monto'], 2);
-
-    if ($monto > $saldo) {
-        return back()
-            ->withInput()
-            ->with('error', 'El monto del pago no puede ser mayor al saldo pendiente de la factura.');
-    }
-
-    $metodoPagoCfdi = strtoupper((string) ($factura?->metodo_pago ?? $cfdi?->metodo_pago ?? ''));
-    $comprobantePath = null;
-    $comprobanteNombreOriginal = null;
-    $comprobanteMime = null;
-
-    if ($request->hasFile('comprobante')) {
-        $comprobante = $request->file('comprobante');
-        $comprobantePath = $comprobante->store("obras/{$obra->id}/pagos-facturas", 'public');
-        $comprobanteNombreOriginal = $comprobante->getClientOriginalName();
-        $comprobanteMime = $comprobante->getClientMimeType();
-    }
-
-    try {
-        ObraFacturaPago::create([
-            'obra_id' => $obra->id,
-            'factura_uuid' => $uuid,
-            'factura_source' => $data['factura_source'] ?? ($factura ? 'sat_facturas' : 'sat_cfdis'),
-            'idempotency_key' => $idempotencyKey,
-            'monto' => $monto,
-            'fecha_pago' => $data['fecha_pago'],
-            'cuenta_banco_empresa_id' => $data['cuenta_banco_empresa_id'] ?? null,
-            'metodo_pago_empresa_id' => $data['metodo_pago_empresa_id'] ?? null,
-            'referencia' => $data['referencia'] ?? null,
-            'observaciones' => $data['observaciones'] ?? null,
-            'comprobante_path' => $comprobantePath,
-            'comprobante_nombre_original' => $comprobanteNombreOriginal,
-            'comprobante_mime' => $comprobanteMime,
-            'requiere_complemento_pago' => $metodoPagoCfdi === 'PPD',
-            'registrado_por' => auth()->id(),
-            'registrado_at' => now(),
-        ]);
-    } catch (\Illuminate\Database\QueryException $exception) {
-        if ($exception->getCode() !== '23000' || !ObraFacturaPago::where('idempotency_key', $idempotencyKey)->exists()) {
-            throw $exception;
-        }
-    }
+    $pago = $cobros->registrar($factura, $data, (int) auth()->id());
 
     return redirect()
         ->route('obras.edit', ['obra' => $obra->id, 'tab' => 'facturacion'])
-        ->with('success', $metodoPagoCfdi === 'PPD'
+        ->with('success', $pago->requiere_complemento_pago
             ? 'Pago registrado. Esta factura requiere complemento de pago timbrado.'
             : 'Pago registrado correctamente.');
 }
+
 
 public function anticiposFacturaBorrador(Request $request, Obra $obra, \App\Services\Facturacion\FacturasRelacionablesService $facturas)
 {

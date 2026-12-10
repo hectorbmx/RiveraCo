@@ -220,14 +220,14 @@
 
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
-                <thead class="bg-slate-50 border-b border-slate-200">
+                <thead class="border-b border-[#0B265A] bg-[#0B265A] text-white">
                     <tr>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Clave</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Descripción</th>
-                        <th class="px-4 py-3 text-right text-xs font-semibold text-slate-500">Cantidad</th>
-                        <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Unidad</th>
-                        <th class="px-4 py-3 text-right text-xs font-semibold text-slate-500">Precio</th>
-                        <th class="px-4 py-3 text-right text-xs font-semibold text-slate-500">Importe</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold">Clave</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold">Descripción</th>
+                        <th class="px-4 py-3 text-right text-xs font-semibold">Cantidad</th>
+                        <th class="px-4 py-3 text-left text-xs font-semibold">Unidad</th>
+                        <th class="px-4 py-3 text-right text-xs font-semibold">Precio</th>
+                        <th class="px-4 py-3 text-right text-xs font-semibold">Importe</th>
                     </tr>
                 </thead>
 
@@ -599,4 +599,4 @@
     </div>
 </div>
 </div>
-@endsection 
+@endsection

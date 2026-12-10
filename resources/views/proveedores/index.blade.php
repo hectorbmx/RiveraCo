@@ -104,15 +104,15 @@
     {{-- Tabla --}}
     <div class="bg-white rounded-2xl shadow overflow-hidden">
         <table class="min-w-full text-sm">
-            <thead class="bg-slate-50 border-b border-slate-200">
+            <thead class="border-b border-[#0B265A] bg-[#0B265A] text-white">
                 <tr>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">ID</th>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Proveedor</th>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">RFC</th>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Teléfono</th>
-                    <th class="px-4 py-3 text-center text-xs font-semibold text-slate-500">Credito</th>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-slate-500">Estatus</th>
-                    <th class="px-4 py-3 text-right text-xs font-semibold text-slate-500">Acciones</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold">ID</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold">Proveedor</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold">RFC</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold">Teléfono</th>
+                    <th class="px-4 py-3 text-center text-xs font-semibold">Credito</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold">Estatus</th>
+                    <th class="px-4 py-3 text-right text-xs font-semibold">Acciones</th>
                 </tr>
             </thead>
 

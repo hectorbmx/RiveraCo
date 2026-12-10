@@ -52,6 +52,16 @@
         </div>
     @endif
 
+    @if ($errors->any())
+        <div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <ul class="list-disc pl-5">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- KPIS --}}
     @php
         $filtroBase = $busqueda !== '' ? ['q' => $busqueda] : [];
@@ -162,7 +172,8 @@
                             </button>
                         </th>
                         <th class="px-5 py-4 text-right" title="Total menos pagos y notas de crédito aplicadas">Saldo</th>
-                        <th class="px-5 py-4 text-left">Estado</th>
+                        <th class="px-5 py-4 text-center">Cobro local</th>
+                        {{-- <th class="px-5 py-4 text-left">Estado</th> --}}
                         <th class="px-5 py-4 text-left">Estatus SAT</th>
                         <th class="px-5 py-4 text-right">Acciones</th>
                     </tr>
@@ -265,6 +276,19 @@
                     @endif
                 </td>
 
+                <td class="px-5 py-4 text-center">
+                    @unless ($esBorradorObra || $esBorradorCfdi)
+                        @if ($cobro = $cobrosPue->get($factura->id))
+                            @include('sat.facturacion._estado_cobro_local', ['cobro' => $cobro])
+                        @else
+                            <span class="text-slate-500" title="El cobro local aplica a facturas PUE timbradas">—</span>
+                        @endif
+                    @else
+                        <span class="text-slate-500">—</span>
+                    @endunless
+                </td>
+
+                {{--
                 <td class="px-5 py-4">
                     <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-medium
                         @class([
@@ -282,6 +306,7 @@
                         @endif
                     </span>
                 </td>
+                --}}
                <td class="px-5 py-4">
     @php
         $estatusSat = match (true) {
@@ -364,6 +389,9 @@
         </div>
     </div>
 
+    @if ($puedeRegistrarCobro)
+        @include('sat.facturacion._modal_cobro_local')
+    @endif
 </div>
 @endsection
 

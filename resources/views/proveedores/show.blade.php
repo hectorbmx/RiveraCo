@@ -155,7 +155,7 @@
             @if(isset($llamadasSeguimiento) && $llamadasSeguimiento && $llamadasSeguimiento->count())
                 <div class="overflow-x-auto rounded-xl border border-slate-200">
                     <table class="min-w-full text-sm">
-                        <thead class="bg-slate-50 text-slate-600 text-xs font-semibold uppercase tracking-wide">
+                        <thead class="bg-[#0B265A] text-xs font-semibold uppercase tracking-wide text-white">
                             <tr>
                                 <th class="text-left px-4 py-3">Fecha</th>
                                 <th class="text-left px-4 py-3">Empleado</th>
