@@ -25,6 +25,28 @@
         }
     @endphp
 
+    @if(auth()->user()?->can('empleados.access') && auth()->user()?->can(\App\Http\Controllers\EmpleadoDocumentoController::PERMISO_EXPORTAR_EXPEDIENTES))
+        <form id="formExportarExpedientes" method="POST" action="{{ route('empleados.documentos.exportar') }}"
+              data-total="{{ $empleados->total() }}">
+            @csrf
+            <input type="hidden" name="q" value="{{ $search }}">
+            <input type="hidden" name="estatus" value="{{ $estatus }}">
+            <input type="hidden" name="area" value="{{ $area }}">
+            <input type="hidden" name="sin_foto" value="{{ $sinFoto ? 1 : 0 }}">
+        </form>
+        @push('scripts')
+        <script>
+        document.getElementById('formExportarExpedientes').addEventListener('submit', (evento) => {
+            const total = Number(evento.currentTarget.dataset.total);
+            const seleccion = total === 1 ? '1 empleado' : total + ' empleados';
+            if (!window.confirm('¿Descargar los documentos vigentes de ' + seleccion + ' del listado filtrado?')) {
+                evento.preventDefault();
+            }
+        });
+        </script>
+        @endpush
+    @endif
+
     <x-filters.card action="{{ route('empleados.index') }}" class="mb-6">
         @if($sinFoto)
             <input type="hidden" name="sin_foto" value="1">
@@ -80,6 +102,13 @@
                 Excel
             </a>
 
+            @if(auth()->user()?->can('empleados.access') && auth()->user()?->can(\App\Http\Controllers\EmpleadoDocumentoController::PERMISO_EXPORTAR_EXPEDIENTES))
+                <button type="submit" form="formExportarExpedientes" @disabled($empleados->total() === 0)
+                        class="h-[38px] whitespace-nowrap rounded-xl border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white shadow transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+                    Exportar expedientes
+                </button>
+            @endif
+
             <a href="{{ route('empleados.create') }}"
                class="bg-[#FFC107] text-[#0B265A] font-semibold px-3 py-2 rounded-xl shadow hover:bg-[#e0ac05] transition flex items-center gap-1.5 text-xs h-[38px] whitespace-nowrap mb-[2px]">
                 + Nuevo empleado
@@ -93,6 +122,10 @@
             {{ session('success') }}
         </div>
     @endif
+
+    @error('expedientes')
+        <p role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>
+    @enderror
 
     @php
         $avanceGeneral = $resumenCaptura['documentos_posibles'] > 0

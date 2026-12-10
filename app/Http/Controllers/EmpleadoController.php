@@ -62,30 +62,8 @@ public function index(Request $request)
         ->values()
         ->toArray();
 
-    $empleadosQuery = Empleado::with(['areaRef', 'documentos.documentoTipo'])  
-        ->when($search, function ($q) use ($search) {
-            $q->where(function($q) use ($search) {
-                $q->where('Nombre', 'like', "%{$search}%")
-                  ->orWhere('Apellidos', 'like', "%{$search}%")
-                  ->orWhere('Puesto', 'like', "%{$search}%")
-                  ->orWhereHas('areaRef', function ($areaQ) use ($search) {
-                      $areaQ->where('nombre', 'like', "%{$search}%")
-                            ->orWhere('codigo', 'like', "%{$search}%");
-                  });
-            });
-        })
-
-        ->when($estatus === 'activo', function ($q) {
-            $q->where('Estatus', 1);
-        })
-        ->when($estatus === 'baja', function ($q) {
-            $q->where('Estatus', 2);
-        })
-
-        ->when($sinFoto, fn ($q) => $q->sinFoto())
-        ->when($area, function ($q) use ($area) {
-            $q->where('Area', $area);
-        });
+    $empleadosQuery = Empleado::with(['areaRef', 'documentos.documentoTipo'])
+        ->filtrarListado($search, $estatus, $area, $sinFoto);
 
     if ($documentosSort && count($documentosObligatoriosIds) > 0) {
         $documentosIdsSql = implode(',', $documentosObligatoriosIds);
@@ -501,21 +479,7 @@ if ($tab === 'epp') {
                 ->where(fn ($vigencia) => $vigencia->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', $hoy))]);
         }
         $query
-            ->when($search, function ($q) use ($search) {
-                $q->where(function ($q) use ($search) {
-                    $q->where('Nombre', 'like', "%{$search}%")
-                        ->orWhere('Apellidos', 'like', "%{$search}%")
-                        ->orWhere('Puesto', 'like', "%{$search}%")
-                        ->orWhereHas('areaRef', function ($areaQ) use ($search) {
-                            $areaQ->where('nombre', 'like', "%{$search}%")
-                                ->orWhere('codigo', 'like', "%{$search}%");
-                        });
-                });
-            })
-            ->when($estatus === 'activo', fn ($q) => $q->where('Estatus', 1))
-            ->when($estatus === 'baja', fn ($q) => $q->where('Estatus', 2))
-            ->when($area, fn ($q) => $q->where('Area', $area))
-            ->when($request->boolean('sin_foto'), fn ($q) => $q->sinFoto())
+            ->filtrarListado($search, $estatus, $area, $request->boolean('sin_foto'))
             ->orderByRaw('LOWER(TRIM(COALESCE(Apellidos, ""))) ASC')
             ->orderByRaw('LOWER(TRIM(COALESCE(Nombre, ""))) ASC');
 

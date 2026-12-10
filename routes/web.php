@@ -1207,6 +1207,10 @@ Route::middleware('auth','verified')->group(function () {
                 ->name('vehiculos.combustible.destroy');
         });
     // Rutas para gestion de empleados
+    Route::post('empleados/documentos/exportar', [EmpleadoDocumentoController::class, 'descargarMasivo'])
+        ->middleware(['can:empleados.access', 'can:'.EmpleadoDocumentoController::PERMISO_EXPORTAR_EXPEDIENTES])
+        ->name('empleados.documentos.exportar');
+
      Route::resource('empleados', EmpleadoController::class)->except(['destroy']);
 
     Route::post('empleados/{empleado}/hora-extra-tarifas', [\App\Http\Controllers\EmpleadoHoraExtraTarifaController::class, 'store'])

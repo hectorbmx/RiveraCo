@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Area;
 use App\Models\Empleado;
 use App\Models\EmpleadoDocumento;
 use App\Models\EmpresaDocumentoTipo;
+use App\Services\Empleados\EmpleadoExpedienteZipService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +15,49 @@ use Illuminate\Validation\Rule;
 
 class EmpleadoDocumentoController extends Controller
 {
+    public const PERMISO_EXPORTAR_EXPEDIENTES = 'empleados.documentos.exportar.access';
+
+    public function descargarMasivo(Request $request, EmpleadoExpedienteZipService $expedientes)
+    {
+        $filtros = $request->validate([
+            'q' => ['nullable', 'string'],
+            'estatus' => ['nullable', Rule::in(['activo', 'baja', 'todos'])],
+            'area' => ['nullable', 'integer', 'exists:areas,id'],
+            'sin_foto' => ['nullable', 'boolean'],
+        ]);
+
+        if (! class_exists(\ZipArchive::class)) {
+            return back()->withErrors(['expedientes' => 'El servidor no tiene habilitada la extensión ZIP.']);
+        }
+
+        $area = isset($filtros['area']) ? Area::find($filtros['area']) : null;
+        $empleados = Empleado::query()->filtrarListado(
+            $filtros['q'] ?? null,
+            $filtros['estatus'] ?? 'activo',
+            $filtros['area'] ?? null,
+            $request->boolean('sin_foto'),
+        );
+
+        if (! $empleados->exists()) {
+            return back()->withErrors(['expedientes' => 'No hay empleados que coincidan con estos filtros.']);
+        }
+
+        try {
+            $ruta = $expedientes->exportar($empleados);
+        } catch (\Throwable $error) {
+            report($error);
+
+            return back()->withErrors(['expedientes' => 'No fue posible generar la descarga de expedientes.']);
+        }
+
+        $grupo = Str::slug($area?->nombre ?? 'empleados', '_') ?: 'empleados';
+
+        return response()->download($ruta, 'expedientes_'.$grupo.'_'.now()->format('Ymd_His').'.zip', [
+            'Content-Type' => 'application/zip',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend(true);
+    }
+
     public function descargarSeleccion(Request $request, Empleado $empleado)
     {
         $data = $request->validate([
@@ -30,17 +75,14 @@ class EmpleadoDocumentoController extends Controller
             abort(404);
         }
 
-        $disco = Storage::disk('public');
-        $base = realpath($disco->path('empleados/'.$empleado->id_Empleado.'/documentos'));
+        $expedientes = app(EmpleadoExpedienteZipService::class);
         $archivos = [];
         foreach ($documentos as $documento) {
-            $ruta = $documento->archivo_path ? realpath($disco->path($documento->archivo_path)) : false;
-            if (! $base || ! $ruta || ! str_starts_with($ruta, $base.DIRECTORY_SEPARATOR) || ! is_file($ruta) || ! is_readable($ruta)) {
+            $archivo = $expedientes->archivo($documento);
+            if ($archivo === null) {
                 return back()->withErrors(['documentos' => 'No se encontró uno de los archivos seleccionados. Revisa el expediente antes de descargar.']);
             }
-            $extension = strtolower(pathinfo($ruta, PATHINFO_EXTENSION));
-            $nombre = Str::slug($documento->nombre_mostrar ?: 'documento', '_') ?: 'documento';
-            $archivos[] = [$ruta, $nombre.'_'.$documento->id.($extension !== '' ? '.'.$extension : '')];
+            $archivos[] = $archivo;
         }
 
         $temporal = tempnam(sys_get_temp_dir(), 'expediente_');

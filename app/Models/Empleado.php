@@ -73,6 +73,25 @@ class Empleado extends Model
         return $query->where(fn ($empleados) => $empleados->whereNull('foto')->orWhereRaw("TRIM(foto) = ''"));
     }
 
+    public function scopeFiltrarListado(Builder $query, ?string $busqueda, string $estatus, int|string|null $area, bool $sinFoto): Builder
+    {
+        return $query
+            ->when($busqueda, function (Builder $empleados) use ($busqueda) {
+                $empleados->where(function (Builder $coincidencias) use ($busqueda) {
+                    $coincidencias->where('Nombre', 'like', "%{$busqueda}%")
+                        ->orWhere('Apellidos', 'like', "%{$busqueda}%")
+                        ->orWhere('Puesto', 'like', "%{$busqueda}%")
+                        ->orWhereHas('areaRef', fn (Builder $areas) => $areas
+                            ->where('nombre', 'like', "%{$busqueda}%")
+                            ->orWhere('codigo', 'like', "%{$busqueda}%"));
+                });
+            })
+            ->when($estatus === 'activo', fn (Builder $empleados) => $empleados->where('Estatus', 1))
+            ->when($estatus === 'baja', fn (Builder $empleados) => $empleados->where('Estatus', 2))
+            ->when($area, fn (Builder $empleados) => $empleados->where('Area', $area))
+            ->when($sinFoto, fn (Builder $empleados) => $empleados->sinFoto());
+    }
+
     public function scopeAsignableAObra(Builder $query): Builder
     {
         return $query->where('Estatus', 1)
