@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Models\OrdenCompra;
 
 class UpdateOrdenCompraRequest extends FormRequest
 {
@@ -19,7 +20,7 @@ class UpdateOrdenCompraRequest extends FormRequest
             'gastos_sin_factura' => ['nullable', 'boolean'],
             'proveedor_id'       => ['nullable', Rule::requiredIf(fn() => !$this->boolean('es_caja_chica') && !$this->boolean('gastos_sin_factura')), 'integer', 'exists:proveedores,id'],
             'obra_id'      => ['nullable','integer','exists:obras,id'],
-            'modalidad_entrega' => ['nullable', Rule::in(['almacen', 'obra_directa'])],
+            'modalidad_entrega' => ['nullable', Rule::in(OrdenCompra::MODALIDADES_ENTREGA)],
             'almacen_destino_id' => ['nullable', 'integer', 'exists:almacenes,id'],
             'centro_costo_id' => ['nullable','integer','exists:centros_costo,id'],
 

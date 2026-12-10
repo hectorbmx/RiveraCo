@@ -81,6 +81,39 @@ class OrdenCompraEntregaTest extends TestCase
         }
     }
 
+    public function test_office_order_uses_its_cost_center_without_a_work_or_warehouse(): void
+    {
+        $order = new OrdenCompra(['area_id' => 1, 'centro_costo_id' => 17, 'almacen_destino_id' => 1]);
+
+        app(OrdenCompraEntregaService::class)->asignar($order, ['modalidad_entrega' => OrdenCompra::ENTREGA_OFICINA_DIRECTA]);
+
+        $this->assertTrue($order->esEntregaOficina());
+        $this->assertNull($order->obra_id);
+        $this->assertNull($order->almacen_destino_id);
+        $this->assertSame(17, (int) $order->centro_costo_id);
+    }
+
+    public function test_office_destination_rejects_work_warehouse_and_maintenance_links(): void
+    {
+        $service = app(OrdenCompraEntregaService::class);
+        $existing = OrdenCompra::create(['area_id' => 1, 'obra_id' => 41]);
+        $existing->obra_id = null;
+
+        foreach ([
+            [$existing, []],
+            [new OrdenCompra(['obra_id' => 41]), []],
+            [new OrdenCompra(), ['almacen_destino_id' => 1]],
+            [new OrdenCompra(), ['mantenimiento_abastecimiento_id' => 1]],
+        ] as [$order, $links]) {
+            try {
+                $service->asignar($order, ['modalidad_entrega' => OrdenCompra::ENTREGA_OFICINA_DIRECTA] + $links);
+                $this->fail('Debe rechazar vínculos incompatibles con la recepción en oficina.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('modalidad_entrega', $e->errors());
+            }
+        }
+    }
+
     public function test_destination_cannot_change_after_direct_receipt(): void
     {
         $order = OrdenCompra::create(['area_id' => 1, 'obra_id' => 41]);

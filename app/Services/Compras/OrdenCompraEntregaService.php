@@ -16,8 +16,26 @@ class OrdenCompraEntregaService
             ? ($data['almacen_destino_id'] ?: null)
             : $orden->almacen_destino_id;
 
-        if (! in_array($modalidad, [OrdenCompra::ENTREGA_ALMACEN, OrdenCompra::ENTREGA_OBRA_DIRECTA], true)) {
+        if (! in_array($modalidad, OrdenCompra::MODALIDADES_ENTREGA, true)) {
             throw ValidationException::withMessages(['modalidad_entrega' => 'Selecciona una modalidad de entrega válida.']);
+        }
+
+        if ($modalidad === OrdenCompra::ENTREGA_OFICINA_DIRECTA) {
+            if ($orden->obra_id || $orden->getOriginal('obra_id') || $orden->mantenimiento_abastecimiento_id
+                || $orden->solicitud_compra_requisicion_id || $orden->planeacion_gasto_id
+                || filled($data['almacen_destino_id'] ?? null) || filled($data['mantenimiento_abastecimiento_id'] ?? null)
+                || filled($data['civil_partida_id'] ?? null)
+                || ($orden->exists && $orden->detalles()->where(fn ($partidas) => $partidas
+                    ->whereNotNull('obra_requisicion_detalle_id')->orWhereNotNull('mantenimiento_abastecimiento_detalle_id')
+                    ->orWhereNotNull('civil_concept_id')->orWhereNotNull('obra_civil_insumo_id'))->exists())) {
+                throw ValidationException::withMessages([
+                    'modalidad_entrega' => 'La entrega a oficina requiere una orden sin vínculos de obra, almacén o mantenimiento.',
+                ]);
+            }
+            $orden->modalidad_entrega = $modalidad;
+            $orden->almacen_destino_id = null;
+
+            return;
         }
 
         // Clientes anteriores conservan el flujo normal y el valor predeterminado de la base.

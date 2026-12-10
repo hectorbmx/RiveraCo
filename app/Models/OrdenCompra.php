@@ -10,7 +10,24 @@ class OrdenCompra extends Model
 {
     public const ENTREGA_ALMACEN = 'almacen';
     public const ENTREGA_OBRA_DIRECTA = 'obra_directa';
+    public const ENTREGA_OFICINA_DIRECTA = 'oficina_directa';
+    public const MODALIDADES_ENTREGA = [self::ENTREGA_ALMACEN, self::ENTREGA_OBRA_DIRECTA, self::ENTREGA_OFICINA_DIRECTA];
 
+    public function esEntregaOficina(): bool
+    {
+        return $this->modalidad_entrega === self::ENTREGA_OFICINA_DIRECTA;
+    }
+
+    public function esEntregaDirecta(): bool
+    {
+        return $this->esEntregaOficina() || $this->modalidad_entrega === self::ENTREGA_OBRA_DIRECTA;
+    }
+
+    public function scopeParaRecepcionAlmacen(Builder $query): Builder
+    {
+        return $query->where(fn ($ordenes) => $ordenes->whereNull('modalidad_entrega')
+            ->orWhere('modalidad_entrega', self::ENTREGA_ALMACEN));
+    }
     protected $table = 'ordenes_compra';
 
     protected $fillable = [

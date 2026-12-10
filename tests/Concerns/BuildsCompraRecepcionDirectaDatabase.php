@@ -31,7 +31,7 @@ trait BuildsCompraRecepcionDirectaDatabase
             $t->string('unidad_base')->nullable(); $t->string('unidad_compra')->nullable(); $t->decimal('cantidad_por_unidad_compra', 18, 6)->nullable();
         });
         Schema::create('ordenes_compra', function (Blueprint $t) {
-            $t->id(); $t->string('folio'); $t->unsignedBigInteger('obra_id'); $t->unsignedBigInteger('area_id');
+            $t->id(); $t->string('folio'); $t->unsignedBigInteger('obra_id')->nullable(); $t->unsignedBigInteger('area_id');
             $t->unsignedBigInteger('proveedor_id')->nullable(); $t->string('estado'); $t->string('estado_recepcion')->default('pendiente');
             $t->string('moneda')->default('MXN'); $t->decimal('tipo_cambio', 18, 8)->default(1); $t->timestamps();
         });
@@ -81,7 +81,8 @@ trait BuildsCompraRecepcionDirectaDatabase
             '2026_11_06_000100_link_direct_receipt_lines_to_inventory_costs.php',
             '2026_11_06_010000_link_purchase_lines_to_obra_requisiciones.php',
             '2026_12_03_000000_create_solicitudes_compra_requisicion.php',
-            '2026_12_03_000500_add_purchase_quantity_adjustment_to_order_details.php'] as $file) {
+            '2026_12_03_000500_add_purchase_quantity_adjustment_to_order_details.php',
+            '2026_12_10_130000_allow_recepciones_directas_de_oficina.php'] as $file) {
             (require base_path('database/migrations/'.$file))->up();
         }
         DB::table('users')->insert(['id' => 1, 'name' => 'Compras de prueba']);

@@ -1,7 +1,7 @@
 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
     <div class="border-b border-slate-200 p-4"><h2 class="font-semibold text-[#0B265A]">Partidas de esta entrega</h2><p class="text-xs text-slate-500">Las cantidades y costos de entrega son históricos. El avance de OC y saldo de requisición corresponden al momento de consulta.</p></div>
     <div class="overflow-x-auto"><table class="min-w-full text-left text-sm">
-        <thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Material / requisición</th><th class="px-4 py-3 text-right">Recibido de OC</th><th class="px-4 py-3 text-right">Entregado a obra</th><th class="px-4 py-3 text-right">Costo unitario MXN</th><th class="px-4 py-3 text-right">Importe MXN</th><th class="px-4 py-3">Avance actual</th></tr></thead>
+        <thead class="bg-slate-50 text-slate-600"><tr><th class="px-4 py-3">Material / requisición</th><th class="px-4 py-3 text-right">Recibido de OC</th><th class="px-4 py-3 text-right">{{ $recepcion->ordenCompra?->esEntregaOficina() ? 'Entregado en oficina' : 'Entregado a obra' }}</th><th class="px-4 py-3 text-right">Costo unitario MXN</th><th class="px-4 py-3 text-right">Importe MXN</th><th class="px-4 py-3">Avance actual</th></tr></thead>
         <tbody>
         @foreach($recepcion->detalles as $detalleEntrega)
             <tr class="border-t border-slate-200 align-top">

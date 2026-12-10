@@ -206,6 +206,7 @@ public function create(Request $request)
 // En tu Controller
 if ($tipo === 'entrada') {
     $ordenesCompra = OrdenCompra::query()
+        ->paraRecepcionAlmacen()
         ->with('proveedor')
         ->whereIn('estado', ['AUTORIZADA', 'APROBADA']) // Ajusta según tus datos reales
         ->whereIn('estado_recepcion', ['pendiente', 'parcial'])
@@ -495,6 +496,7 @@ public function update(Request $request, InventarioDocumento $doc)
         $q = trim((string) $request->get('q', ''));
 
         $query = OrdenCompra::query()
+            ->paraRecepcionAlmacen()
             ->with('proveedor')
             ->whereIn('estado', ['AUTORIZADA', 'APROBADA'])
             ->whereIn('estado_recepcion', ['pendiente', 'parcial'])
@@ -579,7 +581,7 @@ public function update(Request $request, InventarioDocumento $doc)
     public function detalleOrdenCompra(OrdenCompra $ordenCompra)
     {
         abort_unless(
-            in_array($ordenCompra->estado, ['AUTORIZADA', 'APROBADA'], true)
+            !$ordenCompra->esEntregaDirecta() && in_array($ordenCompra->estado, ['AUTORIZADA', 'APROBADA'], true)
                 && in_array($ordenCompra->estado_recepcion, ['pendiente', 'parcial'], true),
             404
         );

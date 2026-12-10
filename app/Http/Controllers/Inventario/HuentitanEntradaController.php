@@ -78,7 +78,7 @@ class HuentitanEntradaController extends Controller
             ->with(['proveedor', 'detalles.producto'])
             ->where('estado', 'AUTORIZADA')
             ->whereIn('estado_recepcion', ['pendiente', 'parcial'])
-            ->where(fn ($q) => $q->whereNull('modalidad_entrega')->orWhere('modalidad_entrega', '!=', OrdenCompra::ENTREGA_OBRA_DIRECTA))
+            ->paraRecepcionAlmacen()
             ->where(fn ($q) => $q->whereNull('almacen_destino_id')->orWhere('almacen_destino_id', $almacen->id))
             ->whereHas('detalles', function ($dQuery) {
                 $dQuery->whereRaw('cantidad > cantidad_recibida');
@@ -200,8 +200,8 @@ class HuentitanEntradaController extends Controller
 
     private function validarOrdenCompraRecepcion(OrdenCompra $ordenCompra, ?Area $area): ?string
     {
-        if ($ordenCompra->modalidad_entrega === OrdenCompra::ENTREGA_OBRA_DIRECTA) {
-            return 'Esta OC tiene entrega directa a obra; registra su recepción desde Compras.';
+        if ($ordenCompra->esEntregaDirecta()) {
+            return 'Esta OC tiene entrega directa; registra su recepción desde Compras.';
         }
         $almacen = $this->almacenHuentitan();
         if ($ordenCompra->almacen_destino_id && (int) $ordenCompra->almacen_destino_id !== (int) $almacen->id) {
@@ -322,8 +322,8 @@ class HuentitanEntradaController extends Controller
                     throw new \RuntimeException('La entrada no tiene una orden de compra origen.');
                 }
 
-                if ($entrada->ordenCompra->modalidad_entrega === OrdenCompra::ENTREGA_OBRA_DIRECTA) {
-                    throw new \RuntimeException('Esta OC tiene entrega directa a obra; registra su recepción desde Compras.');
+                if ($entrada->ordenCompra->esEntregaDirecta()) {
+                    throw new \RuntimeException('Esta OC tiene entrega directa; registra su recepción desde Compras.');
                 }
                 if ($entrada->ordenCompra->almacen_destino_id && (int) $entrada->ordenCompra->almacen_destino_id !== (int) $entrada->almacen_id) {
                     throw new \RuntimeException('La orden de compra tiene otro almacén de destino.');

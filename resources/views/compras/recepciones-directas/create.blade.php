@@ -1,12 +1,17 @@
 @extends('layouts.admin')
 
-@section('title', 'Recepción directa en obra')
+@php
+    $oficina = $ordenCompra->esEntregaOficina();
+    $destino = $oficina ? 'oficina' : 'obra';
+@endphp
+
+@section('title', 'Recepción directa en '.$destino)
 
 @section('content')
 <div class="mx-auto max-w-7xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-[#0B265A]">Recepción directa en obra</h1>
+            <h1 class="text-2xl font-bold text-[#0B265A]">Recepción directa en {{ $destino }}</h1>
             <p class="text-sm text-slate-500">Orden {{ $ordenCompra->folio }} · {{ $ordenCompra->proveedor?->nombre ?? 'Sin proveedor' }}</p>
         </div>
         <a href="{{ route('ordenes_compra.edit', $ordenCompra) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Volver a la orden</a>
@@ -19,10 +24,14 @@
     @endif
 
     <div class="grid gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 md:grid-cols-3">
+        @if($oficina)
+        <div><div class="text-xs font-semibold uppercase text-slate-500">Destino</div><div class="font-semibold">Oficina</div></div>
+        @else
         <div><div class="text-xs font-semibold uppercase text-slate-500">Obra destino</div><div class="font-semibold">{{ $ordenCompra->obra?->nombre ?? '-' }}</div></div>
         <div><div class="text-xs font-semibold uppercase text-slate-500">Almacén responsable</div><div class="font-semibold">{{ $ordenCompra->almacenDestino?->nombre ?? '-' }}</div></div>
+        @endif
         <div><div class="text-xs font-semibold uppercase text-slate-500">Moneda de compra</div><div class="font-semibold">{{ $ordenCompra->moneda }}</div></div>
-        <p class="text-sm text-slate-600 md:col-span-3">El destino está fijado en la orden. Compras confirma la entrega después de verificarla con el receptor en obra.</p>
+        <p class="text-sm text-slate-600 md:col-span-3">El destino está fijado en la orden. Compras confirma la entrega después de verificarla con el receptor en {{ $destino }}.</p>
     </div>
 
     <form method="POST" enctype="multipart/form-data" action="{{ $accionConfirmar ?? '#' }}"
@@ -38,7 +47,7 @@
                        value="{{ old('fecha_recepcion', now('America/Mexico_City')->toDateString()) }}" class="w-full rounded-lg border-slate-300">
             </div>
             <div>
-                <label for="receptor_nombre" class="mb-1 block text-sm font-semibold">Quién recibió en obra</label>
+                <label for="receptor_nombre" class="mb-1 block text-sm font-semibold">Quién recibió en {{ $destino }}</label>
                 <input id="receptor_nombre" name="receptor_nombre" required maxlength="160" value="{{ old('receptor_nombre') }}" class="w-full rounded-lg border-slate-300">
             </div>
             <div>
@@ -58,7 +67,7 @@
                     @forelse($partidas as $partida)
                         @php
                             $capturaAnterior = collect(old('partidas', []))->firstWhere('orden_compra_detalle_id', $partida['id']);
-                            $recepcionable = $partida['es_insumo_civil'] || $partida['producto_id'];
+                            $recepcionable = $oficina || $partida['es_insumo_civil'] || $partida['producto_id'];
                             $seleccionada = $capturaAnterior !== null && $recepcionable;
                         @endphp
                         <tr class="border-t border-slate-200" data-partida-recepcion>
@@ -85,16 +94,16 @@
         </div>
 
         <div>
-            <label for="evidencias" class="mb-1 block text-sm font-semibold">Remisión o fotografías de entrega</label>
-            <input id="evidencias" name="evidencias[]" type="file" multiple required accept=".pdf,.jpg,.jpeg,.png,.webp" class="block w-full text-sm">
-            <p class="mt-1 text-xs text-slate-500">Adjunta de 1 a 5 archivos, hasta 10 MB cada uno. No necesitas la factura para confirmar la recepción.</p>
+            <label for="evidencias" class="mb-1 block text-sm font-semibold">Remisión o fotografías de entrega{{ $oficina ? ' (opcional)' : '' }}</label>
+            <input id="evidencias" name="evidencias[]" type="file" multiple @required(! $oficina) accept=".pdf,.jpg,.jpeg,.png,.webp" class="block w-full text-sm">
+            <p class="mt-1 text-xs text-slate-500">{{ $oficina ? 'Puedes adjuntar hasta 5 archivos' : 'Adjunta de 1 a 5 archivos' }}, hasta 10 MB cada uno. No necesitas la factura para confirmar la recepción.</p>
         </div>
         <div>
             <label for="observaciones" class="mb-1 block text-sm font-semibold">Observaciones</label>
             <textarea id="observaciones" name="observaciones" maxlength="2000" rows="3" class="w-full rounded-lg border-slate-300">{{ old('observaciones') }}</textarea>
         </div>
         <div class="flex justify-end">
-            <button type="submit" data-confirmar-recepcion @disabled(! $confirmacionHabilitada) class="rounded-lg bg-[#0B265A] px-5 py-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirmar recepción en obra</button>
+            <button type="submit" data-confirmar-recepcion @disabled(! $confirmacionHabilitada) class="rounded-lg bg-[#0B265A] px-5 py-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirmar recepción en {{ $destino }}</button>
         </div>
     </form>
 </div>
@@ -104,6 +113,7 @@
 <script>
 const receiptForm = document.querySelector('[data-recepcion-directa]');
 const receiptButton = receiptForm?.querySelector('[data-confirmar-recepcion]');
+const receiptIdleLabel = receiptButton?.textContent.trim();
 const updateReceiptButton = () => {
     if (receiptButton) receiptButton.disabled = receiptForm.dataset.confirmacionHabilitada !== '1'
         || receiptForm.dataset.enviando === '1'
@@ -129,7 +139,7 @@ receiptForm?.addEventListener('submit', (event) => {
 });
 window.addEventListener('pageshow', () => {
     if (receiptForm) receiptForm.dataset.enviando = '0';
-    if (receiptButton) receiptButton.textContent = 'Confirmar recepción en obra';
+    if (receiptButton) receiptButton.textContent = receiptIdleLabel;
     updateReceiptButton();
 });
 updateReceiptButton();

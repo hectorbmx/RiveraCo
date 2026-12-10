@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 class CompraRecepcionDirectaConsultaService
 {
     private const RELACIONES = [
-        'ordenCompra:id,folio,obra_id', 'obra:id,nombre', 'almacen:id,nombre',
+        'ordenCompra:id,folio,obra_id,modalidad_entrega', 'obra:id,nombre', 'almacen:id,nombre',
         'entrada:id,folio,estado', 'salida:id,folio,estado', 'confirmadoPor:id,name',
         'detalles.ordenCompraDetalle', 'detalles.requisicionDetalle.requisicion',
     ];

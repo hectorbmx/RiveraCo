@@ -789,7 +789,8 @@ public function edit($id)
             $oc->fecha        = $request->fecha;
 
             $entrega = $request->all();
-            if ($oc->solicitud_compra_requisicion_id) {
+            if ($oc->solicitud_compra_requisicion_id
+                && ($entrega['modalidad_entrega'] ?? null) !== OrdenCompra::ENTREGA_OFICINA_DIRECTA) {
                 $entrega['modalidad_entrega'] = OrdenCompra::ENTREGA_OBRA_DIRECTA;
             }
             app(\App\Services\Compras\OrdenCompraEntregaService::class)->asignar($oc, $entrega);
@@ -1202,6 +1203,10 @@ public function print(OrdenCompra $orden_compra)
 
     $obraFolio = $oc->obra->clave_obra
         ?? ($centroCostoNombre ?: 'Compra general');
+    if ($oc->esEntregaOficina()) {
+        $obraFolio = $centroCostoNombre ?: 'Sin centro de costo';
+        $obraNombre = $centroCostoNombre ? 'Oficina / '.$centroCostoNombre : 'Oficina';
+    }
 
     $datoBancario = function ($valor): string {
         $valor = trim((string) $valor);
@@ -1322,7 +1327,7 @@ public function print(OrdenCompra $orden_compra)
     $pdf->Cell(
         71,
         6,
-        $utf8('NO. DE OBRA: ') . $utf8($obraFolio),
+        $utf8($oc->esEntregaOficina() ? 'CENTRO DE COSTO: ' : 'NO. DE OBRA: ') . $utf8($obraFolio),
         1,
         1,
         'L'
@@ -1447,7 +1452,7 @@ public function print(OrdenCompra $orden_compra)
     $pdf->Cell(
         0,
         6,
-        $utf8('OBRA: ') . $utf8($obraNombre),
+        $utf8($oc->esEntregaOficina() ? 'DESTINO: ' : 'OBRA: ') . $utf8($obraNombre),
         0,
         0,
         'L'

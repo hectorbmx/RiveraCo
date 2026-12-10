@@ -54,6 +54,41 @@ class CompraRecepcionDirectaAplicacionTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
+    public function test_office_receives_in_parts_without_evidence_or_inventory_entries(): void
+    {
+        DB::table('ordenes_compra')->where('id', 1)->update([
+            'modalidad_entrega' => OrdenCompra::ENTREGA_OFICINA_DIRECTA,
+            'obra_id' => null,
+            'almacen_destino_id' => null,
+        ]);
+        $order = OrdenCompra::findOrFail(1);
+        $service = app(CompraRecepcionDirectaService::class);
+        $stock = (array) DB::table('inventario_stock')->first();
+        $first = $this->receiptInput(4);
+        unset($first['evidencias']);
+
+        $receipt = $service->confirmar($order, $first, $this->buyer());
+
+        $this->assertStringStartsWith('ROF-', $receipt->folio);
+        $this->assertNull($receipt->obra_id);
+        $this->assertNull($receipt->almacen_id);
+        $this->assertSame('parcial', $order->fresh()->estado_recepcion);
+        $this->assertSame(0, $receipt->archivos()->count());
+
+        $service->confirmar($order, $this->receiptInput(6), $this->buyer());
+
+        $this->assertSame('recibida', $order->fresh()->estado_recepcion);
+        $this->assertSame(10.0, (float) $order->detalles()->sole()->cantidad_recibida);
+        $this->assertSame(0, DB::table('inventario_documentos')->count());
+        $this->assertSame(0, DB::table('inventario_movimientos')->count());
+        $this->assertSame($stock, (array) DB::table('inventario_stock')->first());
+        $this->assertFalse(OrdenCompra::paraRecepcionAlmacen()->whereKey($order->id)->exists());
+        $this->assertStringContainsString('RECEPCIÓN DIRECTA EN OFICINA', view(
+            'compras.recepciones-directas.imprimir',
+            ['recepcion' => app(\App\Services\Compras\CompraRecepcionDirectaConsultaService::class)->cargar($receipt)]
+        )->render());
+    }
+
     public function test_pair_cannot_be_cancelled_using_the_normal_inventory_action(): void
     {
         $receipt = app(CompraRecepcionDirectaService::class)->confirmar(OrdenCompra::findOrFail(1), $this->receiptInput(), $this->buyer());

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Models\OrdenCompra;
 
 class StoreOrdenCompraRequest extends FormRequest
 {
@@ -19,7 +20,7 @@ class StoreOrdenCompraRequest extends FormRequest
         'gastos_sin_factura'   => ['nullable', 'boolean'],
         'proveedor_id'         => ['nullable', Rule::requiredIf(fn() => !$this->boolean('es_caja_chica') && !$this->boolean('gastos_sin_factura')), 'integer', 'exists:proveedores,id'],
         'obra_id'              => ['nullable', 'integer', 'exists:obras,id'],
-        'modalidad_entrega' => ['nullable', Rule::in(['almacen', 'obra_directa'])],
+        'modalidad_entrega' => ['nullable', Rule::in(OrdenCompra::MODALIDADES_ENTREGA)],
         'almacen_destino_id' => ['nullable', 'integer', 'exists:almacenes,id'],
         'mantenimiento_abastecimiento_id' => ['nullable', 'integer', 'exists:mantenimiento_abastecimientos,id'],
         'centro_costo_id'      => ['nullable', 'integer', 'exists:centros_costo,id'],
@@ -56,6 +57,18 @@ class StoreOrdenCompraRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($v) {
+            if ($this->input('modalidad_entrega') === OrdenCompra::ENTREGA_OFICINA_DIRECTA) {
+                foreach (['obra_id', 'almacen_destino_id', 'mantenimiento_abastecimiento_id', 'planeacion_gasto_id',
+                    'civil_partida_id', 'obra_requisicion_id', 'solicitud_compra_requisicion_id',
+                    'obra_civil_material_request_id', 'obra_civil_material_request_items',
+                    'huentitan_orden_fabricacion_id', 'huentitan_salida_id',
+                    'huentitan_orden_fabricacion_materiales', 'huentitan_salida_materiales'] as $campo) {
+                    if (filled($this->input($campo))) {
+                        $v->errors()->add('modalidad_entrega', 'La entrega a oficina requiere una orden sin vínculos de obra, almacén o mantenimiento.');
+                        break;
+                    }
+                }
+            }
             $moneda = $this->input('moneda', 'MXN');
             $tc     = $this->input('tipo_cambio');
 

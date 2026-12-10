@@ -27,7 +27,7 @@ class CompraRecepcionDirectaService
         if (! $compras->can(CompraRecepcionDirecta::PERMISO_CONFIRMAR)) {
             throw new AuthorizationException('No tienes permiso para confirmar recepciones directas.');
         }
-        $datos = Validator::make($datos, (new StoreCompraRecepcionDirectaRequest())->rules())->validate();
+        $datos = Validator::make($datos, StoreCompraRecepcionDirectaRequest::reglas(! $orden->esEntregaOficina()))->validate();
         $solicitudHash = $this->solicitudHash($orden, $datos, $compras);
         $archivosCreados = [];
 
@@ -55,9 +55,10 @@ class CompraRecepcionDirectaService
                     'tipo_cambio' => $moneda === 'MXN' ? 1 : $tipoCambioReferencia,
                     'confirmado_por' => $compras->id,
                 ]);
-                $recepcion->update(['folio' => 'RDO-'.str_pad((string) $recepcion->id, 8, '0', STR_PAD_LEFT)]);
+                $prefijo = $orden->esEntregaOficina() ? 'ROF-' : 'RDO-';
+                $recepcion->update(['folio' => $prefijo.str_pad((string) $recepcion->id, 8, '0', STR_PAD_LEFT)]);
 
-                foreach ($datos['evidencias'] as $archivo) {
+                foreach ($datos['evidencias'] ?? [] as $archivo) {
                     $path = Storage::disk('local')->putFile('compras/recepciones-directas/'.$recepcion->operacion_uuid, $archivo);
                     if (! $path) throw new RuntimeException('No se pudo guardar la evidencia de entrega.');
                     $archivosCreados[] = $path;
@@ -190,7 +191,7 @@ class CompraRecepcionDirectaService
             'id' => (int) $partida['orden_compra_detalle_id'],
             'cantidad' => number_format((float) $partida['cantidad_recibida'], 3, '.', ''),
         ])->sortBy('id')->values()->all();
-        $archivos = collect($datos['evidencias'])->map(fn ($archivo) => [
+        $archivos = collect($datos['evidencias'] ?? [])->map(fn ($archivo) => [
             'sha256' => hash_file('sha256', $archivo->getRealPath()),
             'size' => $archivo->getSize(), 'mime' => $archivo->getMimeType(),
         ])->sortBy(fn ($archivo) => $archivo['sha256'].':'.$archivo['size'].':'.$archivo['mime'])->values()->all();

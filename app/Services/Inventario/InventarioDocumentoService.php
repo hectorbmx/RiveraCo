@@ -58,9 +58,9 @@ class InventarioDocumentoService
         }
 
         if ($doc->tipo === 'entrada' && $ordenesCompra->contains(
-            fn ($ordenCompra) => $ordenCompra->modalidad_entrega === OrdenCompra::ENTREGA_OBRA_DIRECTA
+            fn ($ordenCompra) => $ordenCompra->esEntregaDirecta()
         )) {
-            throw new RuntimeException('Esta OC tiene entrega directa a obra; registra su recepción desde Compras.');
+            throw new RuntimeException('Esta OC tiene entrega directa; registra su recepción desde Compras.');
         }
 
         if ($doc->tipo === 'entrada' && $ordenesCompra->contains(

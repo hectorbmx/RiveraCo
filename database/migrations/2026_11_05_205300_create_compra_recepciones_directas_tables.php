@@ -13,8 +13,8 @@ return new class extends Migration
             $table->uuid('operacion_uuid')->unique('crd_operacion_unique');
             $table->string('folio', 40)->nullable()->unique('crd_folio_unique');
             $table->foreignId('orden_compra_id')->constrained('ordenes_compra')->restrictOnDelete();
-            $table->foreignId('obra_id')->constrained('obras')->restrictOnDelete();
-            $table->foreignId('almacen_id')->constrained('almacenes')->restrictOnDelete();
+            $table->foreignId('obra_id')->nullable()->constrained('obras')->restrictOnDelete();
+            $table->foreignId('almacen_id')->nullable()->constrained('almacenes')->restrictOnDelete();
             $table->string('estado', 20)->default('borrador');
             $table->date('fecha_recepcion');
             $table->string('receptor_nombre', 160);

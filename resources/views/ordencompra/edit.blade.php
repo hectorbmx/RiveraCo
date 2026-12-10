@@ -32,9 +32,9 @@
             @if(app(\App\Services\Compras\FacturaOrdenCompraService::class)->esFacturable($oc))
                 @include('ordencompra.partials.adjuntar-factura', ['etiqueta' => 'Ver o adjuntar facturas'])
             @endif
-            @if($oc->modalidad_entrega === 'obra_directa' && strtoupper((string) $oc->estado) === 'AUTORIZADA' && $oc->detalles->contains(fn ($detalle) => round((float) $detalle->cantidad - (float) $detalle->cantidad_recibida, 3) > 0))
+            @if($oc->esEntregaDirecta() && strtoupper((string) $oc->estado) === 'AUTORIZADA' && $oc->detalles->contains(fn ($detalle) => round((float) $detalle->cantidad - (float) $detalle->cantidad_recibida, 3) > 0))
                 @can(\App\Models\CompraRecepcionDirecta::PERMISO_CONFIRMAR)
-                    <a href="{{ route('ordenes_compra.recepciones_directas.create', $oc) }}" class="inline-flex rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Recibir directo en obra</a>
+                    <a href="{{ route('ordenes_compra.recepciones_directas.create', $oc) }}" class="inline-flex rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white"> {{ $oc->esEntregaOficina() ? 'Recibir en oficina' : 'Recibir directo en obra' }}</a>
                 @endcan
             @endif
             <!-- @if(!$bloqueado)
@@ -266,6 +266,7 @@
 
 
     <div class="bg-white border rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-3">
+        {{--
         <div class="col-span-full flex flex-wrap items-center gap-3">
             <label class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
                 <input form="formEncabezadoOc" type="checkbox" name="es_caja_chica" value="1" class="rounded border-amber-300" @checked(old('es_caja_chica', $oc->es_caja_chica)) @disabled($bloqueado)>
@@ -277,6 +278,16 @@
                 Gastos sin factura
             </label>
         </div>
+        --}}
+
+        @unless($bloqueado)
+            @if($oc->es_caja_chica)
+                <input form="formEncabezadoOc" type="hidden" name="es_caja_chica" value="1">
+            @endif
+            @if($oc->gastos_sin_factura)
+                <input form="formEncabezadoOc" type="hidden" name="gastos_sin_factura" value="1">
+            @endif
+        @endunless
 
         <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Proveedor</label>
@@ -303,7 +314,7 @@
 
         <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Obra</label>
-            <select form="formEncabezadoOc" name="obra_id" id="edit_obra_id" class="w-full border p-2 rounded" @disabled($bloqueado)>
+            <select form="formEncabezadoOc" name="obra_id" id="edit_obra_id" class="w-full border p-2 rounded disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" @disabled($bloqueado)>
                 <option value="">Compra general</option>
                 @foreach($obras as $o)
                     <option value="{{ $o->id }}" @selected(old('obra_id', $oc->obra_id) == $o->id)>{{ $o->nombre }}</option>
@@ -314,7 +325,7 @@
 
         <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Centro de costo</label>
-            <select form="formEncabezadoOc" name="centro_costo_id" id="edit_centro_costo_id" class="w-full border p-2 rounded" @disabled($bloqueado)>
+            <select form="formEncabezadoOc" name="centro_costo_id" id="edit_centro_costo_id" class="w-full border p-2 rounded disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400" @disabled($bloqueado)>
                 <option value="">Sin centro de costo</option>
                 @foreach($centrosCosto as $centro)
                     <option value="{{ $centro->id }}" @selected(old('centro_costo_id', $oc->centro_costo_id) == $centro->id)>
@@ -399,19 +410,6 @@
         @endif
     </div>
 
-    <script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const obra = document.getElementById('edit_obra_id');
-        const centro = document.getElementById('edit_centro_costo_id');
-        obra?.addEventListener('change', () => {
-            if (obra.value && centro) centro.value = '';
-        });
-        centro?.addEventListener('change', () => {
-            if (centro.value && obra) obra.value = '';
-        });
-    });
-    </script>
-
     {{-- Totales --}}
     <div id="ocTotalesResumen"
          class="grid grid-cols-4 gap-4 mb-4"
@@ -426,7 +424,7 @@
 
     {{-- Agregar detalle --}}
     @can(\App\Models\CompraRecepcionDirecta::PERMISO_VER)
-        @if($oc->modalidad_entrega === \App\Models\OrdenCompra::ENTREGA_OBRA_DIRECTA)
+        @if($oc->esEntregaDirecta())
             @include('compras.recepciones-directas.partials.avance_orden')
             @include('compras.recepciones-directas.partials.historial')
         @endif

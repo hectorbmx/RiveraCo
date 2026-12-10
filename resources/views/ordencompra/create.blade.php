@@ -29,6 +29,7 @@
             </p>
         @endif
 
+        {{--
         <div class="flex flex-wrap items-center gap-2">
             <label class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800">
                 <input type="checkbox" name="es_caja_chica" value="1" class="rounded border-amber-300" @checked(old('es_caja_chica'))>
@@ -40,6 +41,7 @@
                 Gastos sin factura
             </label>
         </div>
+        --}}
 
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             @include('ordencompra.partials.entrega')
@@ -88,7 +90,7 @@
                 </select>
                 <button type="button" id="obra_buscar" aria-expanded="false" aria-controls="obra_busqueda"
                     aria-labelledby="obra_label obra_seleccion"
-                    class="hidden w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                    class="hidden w-full items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400">
                     <span id="obra_seleccion" class="truncate"></span>
                     <span aria-hidden="true" class="shrink-0 text-slate-500">⌕</span>
                 </button>
@@ -316,6 +318,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function select(item) {
+        if (obra.disabled) return;
         const previous = obra.value;
         obra.options.length = 1;
         if (item) {
@@ -408,7 +411,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const partida = document.getElementById('partida_select');
     const concepto = document.getElementById('subpartida_select');
     const destino = document.getElementById('planeacion_gasto_id');
-    const centroCosto = document.getElementById('centro_costo_id');
     const estado = document.getElementById('partidas_estado');
     const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
     let carga;
@@ -488,18 +490,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    obra.addEventListener('change', () => {
-        if (obra.value && centroCosto) centroCosto.value = '';
-        cargarPartidas();
-    });
+    obra.addEventListener('change', () => cargarPartidas());
     partida.addEventListener('change', () => mostrarConceptos());
     concepto.addEventListener('change', actualizarConcepto);
-    centroCosto?.addEventListener('change', () => {
-        if (centroCosto.value && obra.value) {
-            obra.value = '';
-            obra.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-    });
     cargarPartidas(destino.value);
 })();
 </script>
@@ -824,8 +817,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function syncHuentitanUi() {
-        const active = isHuentitanArea();
-        const entregaDirecta = document.getElementById('modalidad_entrega')?.value === 'obra_directa';
+        const modalidad = document.getElementById('modalidad_entrega')?.value;
+        const active = isHuentitanArea() && modalidad !== 'oficina_directa';
+        const entregaDirecta = modalidad === 'obra_directa';
         for (const option of origenSelect.options) {
             option.disabled = active && entregaDirecta && option.value !== 'obra';
         }
@@ -1233,7 +1227,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <label for="mantenimiento_abastecimiento_select" class="block text-sm font-medium mb-1">Solicitud de mantenimiento</label>
                 <input type="hidden" name="mantenimiento_abastecimiento_id" id="mantenimiento_abastecimiento_id" value="{{ old('mantenimiento_abastecimiento_id') }}">
                 <select id="mantenimiento_abastecimiento_select"
-                        class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                        class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400">
                     <option value="">Compra manual / sin solicitud</option>
                     @foreach(($solicitudesMantenimientoPendientes ?? []) as $solicitud)
                         @php

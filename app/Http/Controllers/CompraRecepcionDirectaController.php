@@ -52,8 +52,8 @@ class CompraRecepcionDirectaController extends Controller
     public function create(OrdenCompra $ordenCompra)
     {
         abort_unless(auth()->user()?->can(CompraRecepcionDirecta::PERMISO_CONFIRMAR), 403);
-        abort_unless($ordenCompra->modalidad_entrega === OrdenCompra::ENTREGA_OBRA_DIRECTA, 422,
-            'La orden de compra no tiene entrega directa a obra.');
+        abort_unless($ordenCompra->esEntregaDirecta(), 422,
+            'La orden de compra no tiene entrega directa a obra u oficina.');
         abort_unless(strtoupper((string) $ordenCompra->estado) === 'AUTORIZADA', 422,
             'La orden de compra debe estar autorizada para recibir material.');
 
@@ -72,6 +72,6 @@ class CompraRecepcionDirectaController extends Controller
         $recepcion = $service->confirmar($ordenCompra, $request->validated(), $request->user());
 
         return redirect()->route('ordenes_compra.edit', $ordenCompra)
-            ->with('success', 'Recepción '.$recepcion->folio.' registrada y entregada a la obra.');
+            ->with('success', 'Recepción '.$recepcion->folio.' registrada correctamente.');
     }
 }

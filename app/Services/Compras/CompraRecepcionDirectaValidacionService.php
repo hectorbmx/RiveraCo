@@ -19,25 +19,33 @@ class CompraRecepcionDirectaValidacionService
             'partidas.*.cantidad_recibida' => ['required', 'numeric', 'gt:0', 'decimal:0,3'],
         ])->validate();
 
-        if ($orden->modalidad_entrega !== OrdenCompra::ENTREGA_OBRA_DIRECTA
+        if (!$orden->esEntregaDirecta()
             || strtoupper((string) $orden->estado) !== 'AUTORIZADA') {
-            $this->error('orden_compra', 'La recepción directa requiere una OC autorizada con entrega directa a obra.');
+            $this->error('orden_compra', 'La recepción directa requiere una OC autorizada con entrega directa a obra u oficina.');
         }
 
         $orden->loadMissing(['obra', 'almacenDestino', 'detalles.producto', 'detalles.requisicionDetalle']);
-        if (! $orden->obra || ! in_array((int) $orden->obra->estatus_nuevo,
-            [Obra::ESTATUS_PLANEACION, Obra::ESTATUS_EJECUCION], true)) {
-            $this->error('obra', 'La obra fijada en la OC ya no está disponible para recibir material.');
-        }
-        $almacen = $orden->almacenDestino;
-        if (! $almacen || ! $almacen->activo || ! app(AreaAlmacenCompraService::class)->permite($orden->area_id ? (int) $orden->area_id : null, $almacen->area_id ? (int) $almacen->area_id : null)) {
-            $this->error('almacen', 'El almacén fijado en la OC no está activo o no corresponde al área de la orden.');
+        $oficina = $orden->esEntregaOficina();
+        if ($oficina) {
+            if ($orden->obra_id || $orden->almacen_destino_id || $orden->mantenimiento_abastecimiento_id
+                || $orden->solicitud_compra_requisicion_id || $orden->planeacion_gasto_id) {
+                $this->error('orden_compra', 'Revisa los vínculos de esta orden antes de confirmar la recepción en oficina.');
+            }
+        } else {
+            if (! $orden->obra || ! in_array((int) $orden->obra->estatus_nuevo,
+                [Obra::ESTATUS_PLANEACION, Obra::ESTATUS_EJECUCION], true)) {
+                $this->error('obra', 'La obra fijada en la OC ya no está disponible para recibir material.');
+            }
+            $almacen = $orden->almacenDestino;
+            if (! $almacen || ! $almacen->activo || ! app(AreaAlmacenCompraService::class)->permite($orden->area_id ? (int) $orden->area_id : null, $almacen->area_id ? (int) $almacen->area_id : null)) {
+                $this->error('almacen', 'El almacén fijado en la OC no está activo o no corresponde al área de la orden.');
+            }
         }
 
-        $esHuentitan = strtoupper((string) $almacen->codigo) === 'AL-HUENTITAN';
+        $esHuentitan = strtoupper((string) $orden->almacenDestino?->codigo) === 'AL-HUENTITAN';
         $detalles = $orden->detalles->keyBy('id');
 
-        return collect($partidas)->map(function (array $partida, $index) use ($detalles, $orden, $esHuentitan) {
+        return collect($partidas)->map(function (array $partida, $index) use ($detalles, $orden, $esHuentitan, $oficina) {
             $campo = 'partidas.'.$index;
             $detalle = $detalles->get((int) $partida['orden_compra_detalle_id']);
             if (! $detalle || (int) $detalle->orden_compra_id !== (int) $orden->id) {
@@ -49,10 +57,15 @@ class CompraRecepcionDirectaValidacionService
                 $this->error($campo.'.cantidad_recibida', 'La cantidad recibida excede el saldo pendiente de la OC.');
             }
 
-            if ($detalle->esInsumoCivil()) {
-                $unidad = UnidadMedidaCatalogo::normalizar($detalle->unidad);
+            if ($oficina && ($detalle->obra_requisicion_detalle_id || $detalle->mantenimiento_abastecimiento_detalle_id
+                || $detalle->civil_concept_id || $detalle->obra_civil_insumo_id)) {
+                $this->error($campo, 'Esta partida tiene un vínculo incompatible con la recepción en oficina.');
+            }
+            if ($oficina || $detalle->esInsumoCivil()) {
+                $unidad = UnidadMedidaCatalogo::normalizar($detalle->unidad
+                    ?: ($oficina ? $detalle->producto?->unidad : null));
                 if (!$unidad) {
-                    $this->error($campo, 'La partida de obra civil requiere una unidad de medida.');
+                    $this->error($campo, 'La partida requiere una unidad de medida.');
                 }
 
                 return [

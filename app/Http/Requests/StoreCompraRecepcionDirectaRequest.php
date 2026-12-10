@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\CompraRecepcionDirecta;
+use App\Models\OrdenCompra;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreCompraRecepcionDirectaRequest extends FormRequest
@@ -16,13 +17,20 @@ class StoreCompraRecepcionDirectaRequest extends FormRequest
 
     public function rules(): array
     {
+        $orden = $this->route('ordenCompra');
+
+        return self::reglas(!($orden instanceof OrdenCompra && $orden->esEntregaOficina()));
+    }
+
+    public static function reglas(bool $evidenciaObligatoria): array
+    {
         return [
             'operacion_uuid' => ['required', 'uuid'],
             'fecha_recepcion' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'receptor_nombre' => ['required', 'string', 'max:160'],
             'remision' => ['nullable', 'string', 'max:160'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
-            'evidencias' => ['required', 'array', 'min:1', 'max:5'],
+            'evidencias' => [$evidenciaObligatoria ? 'required' : 'nullable', 'array', 'min:1', 'max:5'],
             'evidencias.*' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
             'partidas' => ['required', 'array', 'min:1'],
             'partidas.*.orden_compra_detalle_id' => ['required', 'integer', 'min:1', 'distinct'],
@@ -47,7 +55,7 @@ class StoreCompraRecepcionDirectaRequest extends FormRequest
             'evidencias.required' => 'Adjunta al menos una remisión o fotografía de la entrega.',
             'evidencias.*.mimes' => 'La evidencia debe ser PDF o imagen JPG, PNG o WebP.',
             'evidencias.*.max' => 'Cada evidencia puede ocupar hasta 10 MB.',
-            'receptor_nombre.required' => 'Indica quién recibió físicamente el material en obra.',
+            'receptor_nombre.required' => 'Indica quién recibió físicamente el material.',
             'fecha_recepcion.before_or_equal' => 'La recepción no puede tener una fecha futura.',
             'partidas.*.orden_compra_detalle_id.distinct' => 'Una partida no puede repetirse en la misma recepción.',
             'partidas.*.cantidad_recibida.gt' => 'La cantidad recibida debe ser mayor que cero.',

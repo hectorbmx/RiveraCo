@@ -405,7 +405,10 @@
                     
                     <td class="py-3 px-4">{{ $oc->areaCatalogo->nombre ?? $oc->area }}</td>
                     <td class="py-3 px-4">
-                        @if($oc->obra)
+                        @if($oc->esEntregaOficina())
+                            <span class="font-semibold text-slate-900">Oficina</span>
+                            @if($oc->centroCosto)<div class="text-xs text-slate-500">{{ $oc->centroCosto->nombre }}</div>@endif
+                        @elseif($oc->obra)
                             <a href="{{ route('obras.edit', $oc->obra) }}"
                                class="font-semibold text-blue-700 hover:text-blue-900 hover:underline">
                                 {{ $oc->obra->nombre }}
