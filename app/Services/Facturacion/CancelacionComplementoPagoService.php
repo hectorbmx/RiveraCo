@@ -3,6 +3,7 @@
 namespace App\Services\Facturacion;
 
 use App\Models\SatFacturaPago;
+use App\Models\SatPagoCancelacionIntento;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -35,30 +36,44 @@ class CancelacionComplementoPagoService
                 throw new DomainException('Facturapi no permite otra solicitud. '.$this->mensaje($pago, $remoto));
             }
 
-            $pago->update([
-                'estado' => 'cancelacion_pendiente',
-                'cancelado_por' => $usuario,
-                'motivo_cancelacion' => $motivo,
-                'sustitucion_uuid' => $motivo === '01' ? $sustitucion : null,
-                'error_message' => null,
-            ]);
+            $uuidSustitucion = $motivo === '01' ? $sustitucion : null;
+            $intento = DB::transaction(function () use ($pago, $usuario, $motivo, $uuidSustitucion) {
+                $pago->update([
+                    'estado' => 'cancelacion_pendiente',
+                    'cancelado_por' => $usuario,
+                    'motivo_cancelacion' => $motivo,
+                    'sustitucion_uuid' => $uuidSustitucion,
+                    'error_message' => null,
+                ]);
+
+                return $pago->intentosCancelacion()->create([
+                    'solicitado_por' => $usuario,
+                    'motivo' => $motivo,
+                    'sustitucion_uuid' => $uuidSustitucion,
+                    'fecha_envio' => now(),
+                    'estado' => 'sin_confirmar',
+                ]);
+            });
 
             $respuesta = $this->facturapi->solicitar($id, $motivo, $sustitucion);
             if ($respuesta->clientError() && ! in_array($respuesta->status(), [408, 409, 429], true)) {
-                $pago->update(['estado' => 'timbrado']);
+                DB::transaction(function () use ($pago, $intento) {
+                    $pago->update(['estado' => 'timbrado']);
+                    $intento->update(['estado' => 'error_envio', 'estado_detectado_en' => now()]);
+                });
             }
 
             $estado = $this->facturapi->leer($respuesta, 'No se pudo confirmar la cancelación del complemento');
             if ($estado['status'] !== 'canceled' && ($estado['status'] !== 'valid' || $estado['cancellation_status'] === 'none')) {
                 throw new DomainException('Facturapi aún no confirma la solicitud. Actualiza el estatus antes de repetirla.');
             }
-            $this->guardarEstado($pago, $estado);
+            $this->guardarEstado($pago, $estado, $intento);
 
             return $this->mensaje($pago, $estado);
         });
     }
 
-    private function guardarEstado(SatFacturaPago $pago, array $respuesta): void
+    private function guardarEstado(SatFacturaPago $pago, array $respuesta, ?SatPagoCancelacionIntento $intento = null): void
     {
         $cancelacion = $respuesta['cancellation_status'];
         $nuevo = match (true) {
@@ -72,8 +87,11 @@ class CancelacionComplementoPagoService
             throw new DomainException('El estado de Facturapi no permite corregir la cancelación registrada. Revisa el CFDI ante el SAT.');
         }
 
-        DB::transaction(function () use ($pago, $respuesta, $nuevo) {
+        DB::transaction(function () use ($pago, $respuesta, $nuevo, $intento) {
             $seConfirmo = $nuevo === 'cancelado' && $pago->estado !== 'cancelado';
+            $estadoIntento = $nuevo === 'cancelado' ? 'cancelado' : $respuesta['cancellation_status'];
+            $this->guardarEstadoIntento($pago, $estadoIntento, $intento);
+
             $pago->update([
                 'estado' => $nuevo,
                 'fecha_cancelacion' => $nuevo === 'cancelado' ? ($pago->fecha_cancelacion ?? now()) : null,
@@ -85,6 +103,33 @@ class CancelacionComplementoPagoService
                 $pago->pagosInternosObra()->update(['sat_factura_pago_id' => null]);
             }
         });
+    }
+
+    private function guardarEstadoIntento(SatFacturaPago $pago, string $estado, ?SatPagoCancelacionIntento $intento): void
+    {
+        if ($intento === null) {
+            $intento = $pago->intentosCancelacion()->latest('id')->first();
+            if ($intento?->estado === $estado) {
+                return;
+            }
+
+            // Una consulta puede seguir devolviendo el rechazo anterior tras un envío incierto.
+            if (in_array($intento?->estado, ['sin_confirmar', 'error_envio'], true)
+                && in_array($estado, ['rejected', 'expired'], true)
+                && data_get($pago->facturapi_response, 'cancellation_status') === $estado) {
+                return;
+            }
+
+            if ($intento === null || in_array($intento->estado, ['rejected', 'expired', 'cancelado', 'error_envio', 'none'], true)) {
+                if ($estado !== 'none') {
+                    $pago->intentosCancelacion()->create(['estado' => $estado, 'estado_detectado_en' => now()]);
+                }
+
+                return;
+            }
+        }
+
+        $intento->update(['estado' => $estado, 'estado_detectado_en' => now()]);
     }
 
     private function mensaje(SatFacturaPago $pago, array $estado): string

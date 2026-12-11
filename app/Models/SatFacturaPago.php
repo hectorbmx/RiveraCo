@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\SatFactura;
 
 class SatFacturaPago extends Model
@@ -82,6 +83,11 @@ class SatFacturaPago extends Model
     public function pagosInternosObra()
     {
         return $this->hasMany(ObraFacturaPago::class, 'sat_factura_pago_id');
+    }
+
+    public function intentosCancelacion(): HasMany
+    {
+        return $this->hasMany(SatPagoCancelacionIntento::class);
     }
 
     public function tipoAcuseCancelacion(): ?string

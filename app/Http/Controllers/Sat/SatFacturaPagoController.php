@@ -26,6 +26,7 @@ class SatFacturaPagoController extends Controller
             'factura.obra',
             'documentos.factura.cliente',
             'documentos.factura.obra',
+            'intentosCancelacion' => fn ($intentos) => $intentos->latest('id')->with('solicitante:id,name'),
         ]);
 
         return view('sat.facturacion.pagos.show', compact('pago'));

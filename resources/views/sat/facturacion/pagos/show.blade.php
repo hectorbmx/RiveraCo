@@ -99,6 +99,37 @@
                 </tbody></table></div><p class="p-4 text-xs text-slate-500">Importes en {{ $pago->moneda }}. El XML y PDF corresponden a un solo complemento con todas estas facturas. Cancelarlo afecta al comprobante completo.</p>
             </section>
 
+            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <h2 class="px-5 py-4 bg-[#0B265A] text-white font-semibold">Historial de cancelación</h2>
+                @if($pago->intentosCancelacion->isEmpty())
+                    <p class="p-4 text-sm text-slate-500">Sin intentos registrados en SIRICO.</p>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm">
+                            <thead class="bg-slate-50">
+                                <tr>
+                                    <th scope="col" class="p-3 text-left">Envío en SIRICO</th>
+                                    <th scope="col" class="p-3 text-left">Solicitó</th>
+                                    <th scope="col" class="p-3 text-left">Motivo</th>
+                                    <th scope="col" class="p-3 text-left">Estado</th>
+                                    <th scope="col" class="p-3 text-left">Estado detectado el</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach($pago->intentosCancelacion as $intento)
+                                    <tr>
+                                        <td class="p-3">{{ $intento->fecha_envio?->format('d/m/Y H:i') ?? 'Sin registro' }}</td>
+                                        <td class="p-3">{{ $intento->solicitante?->name ?? '—' }}</td>
+                                        <td class="p-3">{{ $intento->motivo ?? '—' }}</td>
+                                        <td class="p-3 font-semibold">{{ $intento->etiquetaEstado() }}</td>
+                                        <td class="p-3">{{ $intento->estado_detectado_en?->format('d/m/Y H:i') ?? '—' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
         </div>
 
         <aside class="space-y-6">
