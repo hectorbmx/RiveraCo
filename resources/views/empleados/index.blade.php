@@ -313,7 +313,18 @@
                         @endphp
 
                         <td class="py-2 px-3">
-                            <div class="group relative w-36 cursor-help">
+                            <div class="w-36 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+                                 tabindex="0"
+                                 aria-describedby="documentos-tooltip-{{ $emp->id_Empleado }}"
+                                 x-data="tooltipDocumentosEmpleado('documentos-tooltip-{{ $emp->id_Empleado }}')"
+                                 x-ref="activador"
+                                 @mouseenter="sobre = true; mostrar()"
+                                 @mouseleave="sobre = false; ocultarSiInactivo()"
+                                 @focus="enfocado = true; mostrar()"
+                                 @blur="enfocado = false; ocultarSiInactivo()"
+                                 @keydown.escape.window="visible = false"
+                                 @scroll.window.capture="if (visible) posicionar()"
+                                 @resize.window="if (visible) posicionar()">
                                 <div class="flex items-center justify-between mb-1">
                                     <span class="text-xs font-semibold {{ $colorTexto }}">
                                         {{ $porcentajeDocumentos }}%
@@ -329,31 +340,35 @@
                                     </div>
                                 </div>
 
-                                <div class="pointer-events-none absolute left-0 top-full z-30 mt-2 hidden w-72 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-xl group-hover:block">
-                                    @if($documentosFaltantes->isEmpty())
-                                        <div class="text-xs font-semibold text-green-700">
-                                            Expediente completo
-                                        </div>
-                                    @else
-                                        <div class="mb-2 text-xs font-semibold text-slate-700">
-                                            Documentos faltantes
-                                        </div>
-                                        <ul class="space-y-1 text-xs text-slate-600">
-                                            @foreach($documentosFaltantes->take(5) as $documentoFaltante)
-                                                <li class="flex gap-1.5">
-                                                    <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
-                                                    <span>{{ $documentoFaltante }}</span>
-                                                </li>
-                                            @endforeach
-                                        </ul>
-
-                                        @if($documentosFaltantes->count() > 5)
-                                            <div class="mt-2 text-xs font-medium text-slate-500">
-                                                +{{ $documentosFaltantes->count() - 5 }} más
+                                <template x-teleport="body">
+                                    <div id="documentos-tooltip-{{ $emp->id_Empleado }}"
+                                         role="tooltip" x-cloak x-show="visible"
+                                         class="pointer-events-none fixed z-50 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200 bg-white p-3 text-left shadow-xl">
+                                        @if($documentosFaltantes->isEmpty())
+                                            <div class="text-xs font-semibold text-green-700">
+                                                Expediente completo
                                             </div>
+                                        @else
+                                            <div class="mb-2 text-xs font-semibold text-slate-700">
+                                                Documentos faltantes
+                                            </div>
+                                            <ul class="space-y-1 text-xs text-slate-600">
+                                                @foreach($documentosFaltantes->take(5) as $documentoFaltante)
+                                                    <li class="flex gap-1.5">
+                                                        <span class="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"></span>
+                                                        <span>{{ $documentoFaltante }}</span>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+
+                                            @if($documentosFaltantes->count() > 5)
+                                                <div class="mt-2 text-xs font-medium text-slate-500">
+                                                    +{{ $documentosFaltantes->count() - 5 }} más
+                                                </div>
+                                            @endif
                                         @endif
-                                    @endif
-                                </div>
+                                    </div>
+                                </template>
                             </div>
                         </td>
                         <td class="py-2 px-3">
@@ -444,3 +459,42 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    function tooltipDocumentosEmpleado(id) {
+        return {
+            visible: false,
+            sobre: false,
+            enfocado: false,
+
+            mostrar() {
+                this.visible = true;
+                this.$nextTick(() => {
+                    if (this.visible) this.posicionar();
+                });
+            },
+
+            ocultarSiInactivo() {
+                if (!this.sobre && !this.enfocado) this.visible = false;
+            },
+
+            posicionar() {
+                const tooltip = document.getElementById(id);
+                const activador = this.$refs.activador.getBoundingClientRect();
+                const ancho = tooltip.offsetWidth;
+                const alto = tooltip.offsetHeight;
+                const margen = 8;
+                const derecha = document.documentElement.clientWidth - ancho - margen;
+                const abajo = activador.bottom + margen;
+                const arriba = activador.top - alto - margen;
+                const limiteInferior = document.documentElement.clientHeight - alto - margen;
+                const top = abajo <= limiteInferior ? abajo : Math.max(margen, arriba);
+
+                tooltip.style.left = Math.max(margen, Math.min(activador.left, derecha)) + 'px';
+                tooltip.style.top = top + 'px';
+            },
+        };
+    }
+</script>
+@endpush

@@ -1,0 +1,76 @@
+MANUAL DE PROCEDIMIENTO
+Compra de materiales y pago a proveedores en SIRICO
+Versión para revisión interna
+
+OBJETIVO
+
+Atender las necesidades de material desde la requisición hasta el pago al proveedor. El expediente de la compra debe permitir identificar qué se pidió, quién lo autorizó, qué se recibió, qué se facturó y cuándo se pagó.
+
+RESPONSABLES
+
+- Residente de obra. Solicita materiales para su obra, explica la necesidad y confirma lo que se entrega directamente en obra.
+- Almacén. Solicita reposiciones, revisa existencias y equivalencias, da de alta productos nuevos, surte materiales disponibles y registra las entradas que recibe.
+- Auxiliar de construcción u oficina de Compras. Cotiza, prepara la orden de compra, da seguimiento con el proveedor y relaciona el XML de la factura con la orden.
+- Gerencia. Revisa y autoriza la requisición y la orden de compra con los permisos correspondientes. También revisa la propuesta de pago antes de enviarla al CEO.
+- Administración o Tesorería. Valida la factura y el saldo, programa el pago, realiza el pago autorizado y registra el resultado. Se propone este responsable porque faltaba asignar la programación y la ejecución del pago.
+- CEO. Autoriza el pago programado una vez revisado por Gerencia.
+
+El procedimiento asigna responsabilidades operativas. Los accesos en SIRICO dependen de los permisos de cada usuario. Hay que confirmar quién tendrá los permisos de autorizar y ejecutar pagos en producción.
+
+1. LEVANTAR LA REQUISICIÓN
+
+Responsable | Residente de obra o Almacén.
+
+La compra comienza con una requisición como regla interna. Capturar la obra o área solicitante, el material, la cantidad, la unidad, la fecha en que se necesita y el motivo. Para materiales de obra, seleccionar el insumo de la explosión de insumos cuando esté identificado ahí, o buscarlo en el catálogo del almacén correspondiente.
+
+Si el producto es nuevo, el solicitante envía a Almacén la descripción, unidad y especificaciones para revisar si existe un equivalente. Almacén da de alta el producto si corresponde y lo deja disponible en el catálogo de requisiciones. Puede quedar con existencia cero. El solicitante lo selecciona y guarda la requisición, que queda pendiente de revisión. La petición de un producto nuevo mediante descripción libre queda como mejora futura.
+
+2. REVISAR Y AUTORIZAR LA REQUISICIÓN
+
+Responsable | Gerencia con permiso de autorización. Almacén apoya con existencias y equivalencias.
+
+Revisar el destino, la necesidad y las cantidades por partida. Autorizar únicamente las cantidades procedentes. SIRICO permite autorización parcial por partida y exige que autorice una persona distinta de quien solicitó. Si falta información, pedir al solicitante que la corrija antes de autorizar.
+
+Destinar las existencias disponibles al surtido interno de las partidas autorizadas y registrar lo entregado. Compras toma el saldo pendiente después de descontar lo surtido y lo cubierto por otras órdenes activas. Si el surtido cubre todo, la requisición se atiende sin emitir una orden de compra.
+
+3. COTIZAR Y PREPARAR LA ORDEN DE COMPRA
+
+Responsable | Auxiliar de construcción u oficina de Compras.
+
+Para la compra directa en obra, abrir la requisición autorizada desde Solicitudes de requisiciones en Órdenes de compra. SIRICO carga las partidas con saldo pendiente y prepara la orden como borrador. Revisar cantidades, unidades y equivalencias de la cotización, proveedor, moneda, precios, impuestos, condiciones de pago y lugar de entrega. Documentar en la partida cualquier ajuste de cantidad, conversión o material adicional.
+
+Confirmar el destino antes de enviar la orden a revisión. SIRICO contempla entrega en almacén, entrega directa a obra y entrega directa a oficina. La compra desde una requisición de obra se configura como entrega directa a esa obra con almacén responsable. Para compras de oficina, conservar la solicitud y su autorización en el expediente. La modalidad de oficina no admite vincular una requisición de obra. SIRICO permite órdenes manuales, por lo que contar con requisición o solicitud autorizada es un control operativo de Compras.
+
+4. REVISAR, AUTORIZAR Y ENVIAR LA ORDEN
+
+Responsable | Gerencia autoriza. Compras envía la orden autorizada al proveedor.
+
+Gerencia compara la orden con la requisición o solicitud, la cotización, el presupuesto aplicable y el destino. Revisa los ajustes documentados y autoriza la orden en SIRICO. Si hay diferencias sin justificar, solicita su corrección antes de autorizar. Compras entrega al proveedor el folio de la orden autorizada y confirma la fecha de entrega.
+
+5. RECIBIR EL MATERIAL
+
+Responsable | Almacén registra la entrada. En entregas directas, el residente o el responsable de oficina verifica lo recibido y el usuario con permiso registra la recepción.
+
+Comparar lo entregado con la orden y la remisión del proveedor. Registrar cantidades efectivamente aceptadas, fecha y evidencia. Si la entrega es parcial, dejar el saldo pendiente. Documentar faltantes, daños o diferencias y avisar a Compras para su aclaración. La recepción física es un control operativo para la revisión del pago.
+
+6. RECIBIR Y RELACIONAR LA FACTURA
+
+Responsable | Compras adjunta o vincula el CFDI. Administración valida los datos para pago.
+
+En la orden autorizada, usar Adjuntar factura. Cargar el XML del proveedor o seleccionar el CFDI ya registrado en SIRICO. Revisar el RFC del proveedor y de Rivera Construcciones, el UUID, la fecha, la moneda y el importe. Cotejar la factura con la orden y con la recepción. Si hay una diferencia, resolverla con el proveedor o documentar la autorización que corresponda antes de liberar el pago.
+
+7. PROGRAMAR Y REVISAR EL PAGO
+
+Responsable | Administración o Tesorería programa. Gerencia revisa la propuesta.
+
+Desde la orden, usar Programar pago para abrir Pagos a proveedores. Elegir la factura vinculada, capturar fecha e importe y completar la cuenta, el método y las observaciones según corresponda. SIRICO sugiere la fecha de emisión de la factura más los días de crédito del proveedor y valida el saldo disponible. Puede programarse un pago parcial.
+
+Gerencia revisa proveedor, factura, recepción, importe, saldo, fecha y datos de pago. En Pagos a proveedores esta revisión es un control operativo, ya que los estados del flujo son Programado, Autorizado y Pagado. Existe una pantalla independiente llamada Programación de pagos con estado de revisión administrativa. Para este procedimiento se usa Pagos a proveedores. Una programación activa del otro módulo puede dejar el CFDI sin saldo disponible para agendar por esta vía.
+
+8. AUTORIZAR, EJECUTAR Y CERRAR
+
+Responsable | CEO autoriza. Tesorería ejecuta y registra.
+
+El CEO revisa la propuesta y autoriza el pago programado con el permiso correspondiente. Tesorería realiza el pago en el medio acordado, conserva el comprobante y registra en SIRICO la fecha real y la referencia. La acción de SIRICO registra un pago ya ejecutado. En pagos parciales, revisar el saldo restante antes de programar otra exhibición.
+
+El expediente de la compra reúne la requisición o solicitud autorizada, la cotización, la orden autorizada, la evidencia de recepción, el XML vinculado, la autorización del pago y el comprobante. Si la factura es PPD, Administración da seguimiento al complemento de pago que emite el proveedor cuando corresponda.
