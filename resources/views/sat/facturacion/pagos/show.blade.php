@@ -99,52 +99,6 @@
                 </tbody></table></div><p class="p-4 text-xs text-slate-500">Importes en {{ $pago->moneda }}. El XML y PDF corresponden a un solo complemento con todas estas facturas. Cancelarlo afecta al comprobante completo.</p>
             </section>
 
-            <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                    <h2 class="text-lg font-semibold text-slate-900">Pagos internos ligados</h2>
-                    <span class="text-xs text-slate-500">{{ $pago->pagosInternosObra->count() }} registro(s)</span>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead class="bg-slate-50 border-b border-slate-200">
-                            <tr class="text-slate-500 uppercase text-xs tracking-wide">
-                                <th class="px-5 py-4 text-left">Fecha</th>
-                                <th class="px-5 py-4 text-left">Obra</th>
-                                <th class="px-5 py-4 text-left">Referencia</th>
-                                <th class="px-5 py-4 text-right">Monto</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse($pago->pagosInternosObra as $pagoInterno)
-                                <tr>
-                                    <td class="px-5 py-4">{{ $pagoInterno->fecha_pago?->format('d/m/Y') ?? '-' }}</td>
-                                    <td class="px-5 py-4">
-                                        @if($pagoInterno->obra)
-                                            <a href="{{ route('obras.edit', $pagoInterno->obra) }}"
-                                               class="font-semibold text-indigo-700 hover:text-indigo-900 hover:underline">
-                                                {{ $pagoInterno->obra->nombre ?? 'Obra #' . $pagoInterno->obra->id }}
-                                            </a>
-                                        @else
-                                            <span class="text-slate-400">Sin obra</span>
-                                        @endif
-                                    </td>
-                                    <td class="px-5 py-4">
-                                        <div>{{ $pagoInterno->referencia ?: '-' }}</div>
-                                        <div class="text-xs text-slate-500">{{ $pagoInterno->metodoPago?->nombre ?: '' }}</div>
-                                    </td>
-                                    <td class="px-5 py-4 text-right font-semibold">${{ number_format($pagoInterno->monto, 2) }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="4" class="px-5 py-10 text-center text-slate-500">
-                                        Este complemento no tiene pagos internos ligados.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </section>
         </div>
 
         <aside class="space-y-6">
@@ -238,15 +192,6 @@
             </section>
         </aside>
     </div>
-
-    @if(!empty($pago->facturapi_response))
-        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-6">
-            <div class="px-5 py-4 border-b border-slate-200">
-                <h2 class="text-lg font-semibold text-slate-900">Respuesta Facturapi</h2>
-            </div>
-            <pre class="p-5 text-xs overflow-x-auto bg-slate-950 text-slate-100">{{ json_encode($pago->facturapi_response, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-        </section>
-    @endif
 
     <div x-show="envioOpen"
          x-cloak

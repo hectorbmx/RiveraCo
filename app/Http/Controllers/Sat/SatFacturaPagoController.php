@@ -26,10 +26,6 @@ class SatFacturaPagoController extends Controller
             'factura.obra',
             'documentos.factura.cliente',
             'documentos.factura.obra',
-            'pagosInternosObra.obra',
-            'pagosInternosObra.cuentaBanco',
-            'pagosInternosObra.metodoPago',
-            'pagosInternosObra.registradoPor',
         ]);
 
         return view('sat.facturacion.pagos.show', compact('pago'));
