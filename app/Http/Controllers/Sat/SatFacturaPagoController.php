@@ -9,8 +9,9 @@ use App\Models\SatFacturaPago;
 use App\Mail\SatFacturaMail;
 use App\Services\Mail\MicrosoftGraphMailService;
 use App\Services\Facturacion\CancelacionComplementoPagoService;
+use App\Services\Facturacion\FacturapiCancelacionClient;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -103,46 +104,42 @@ public function pdf(SatFacturaPago $pago)
     ]);
 }
 
-public function acuseCancelacion(SatFacturaPago $pago, string $format)
+public function acuseCancelacion(SatFacturaPago $pago, string $format, FacturapiCancelacionClient $facturapi)
 {
-    if ($pago->estado !== 'cancelado') {
-        return back()->with('error', 'El complemento no esta cancelado.');
-    }
+    abort_unless(in_array($format, ['pdf', 'xml'], true), 404);
 
-    if (!in_array($format, ['pdf', 'xml'], true)) {
-        abort(404);
-    }
-
-    if (!$pago->facturapi_invoice_id) {
-        return back()->with('error', 'El complemento no tiene ID de Facturapi.');
+    $tipoAcuse = $pago->tipoAcuseCancelacion();
+    if ($tipoAcuse === null) {
+        return back()->with('error', 'El complemento no tiene una solicitud de cancelación confirmada para descargar el acuse.');
     }
 
     try {
-        $response = Http::withBasicAuth(config('services.facturapi.secret_key'), '')
-            ->get(
-                'https://www.facturapi.io/v2/invoices/' .
-                $pago->facturapi_invoice_id .
-                '/cancellation_receipt/' .
-                $format
-            );
+        $response = $facturapi->descargarAcuse($pago->facturapi_invoice_id, $format);
+    } catch (ConnectionException $error) {
+        report($error);
 
-        if (!$response->successful()) {
-            $error = $response->json('message')
-                ?? $response->json('error')
-                ?? $response->body();
-
-            return back()->with('error', 'Error al descargar acuse: ' . $error);
-        }
-
-        $filename = 'acuse-cancelacion-pago-' . ($pago->uuid ?? $pago->id) . '.' . $format;
-
-        return response($response->body(), 200, [
-            'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/xml',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-        ]);
-    } catch (\Throwable $e) {
-        return back()->with('error', 'Error al descargar acuse: ' . $e->getMessage());
+        return back()->with('error', 'No se pudo conectar con Facturapi para descargar el acuse.');
     }
+
+    if (! $response->successful()) {
+        $codigo = $response->json('errors.0.code') ?? $response->json('code');
+        $nombreAcuse = $tipoAcuse === 'solicitud' ? 'acuse de la solicitud' : 'acuse de cancelación';
+        $mensaje = match (true) {
+            $codigo === 'invoice_cancellation_receipt_external' => 'Facturapi solo dispone de acuses de solicitudes enviadas mediante su servicio.',
+            $codigo === 'invoice_cancellation_receipt_unavailable' || $response->notFound() => "Facturapi aún no tiene disponible el {$nombreAcuse}.",
+            default => "No se pudo descargar el {$nombreAcuse} desde Facturapi.",
+        };
+
+        return back()->with('error', $mensaje);
+    }
+
+    $prefijo = $tipoAcuse === 'solicitud' ? 'acuse-solicitud-cancelacion-pago-' : 'acuse-cancelacion-pago-';
+    $filename = $prefijo . ($pago->uuid ?? $pago->id) . '.' . $format;
+
+    return response($response->body(), 200, [
+        'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/xml',
+        'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+    ]);
 }
 
 public function enviar(Request $request, SatFacturaPago $pago, MicrosoftGraphMailService $graphMail)

@@ -49,9 +49,15 @@ class FacturapiCancelacionClient
         return $datos;
     }
 
-    private function api(): PendingRequest
+    public function descargarAcuse(string $id, string $formato): Response
     {
-        return Http::withToken((string) config('services.facturapi.secret_key'))->acceptJson()->connectTimeout(4)->timeout(10);
+        return $this->api($formato === 'pdf' ? 'application/pdf' : 'application/xml')
+            ->get($this->url($id).'/cancellation_receipt/'.$formato);
+    }
+
+    private function api(string $accept = 'application/json'): PendingRequest
+    {
+        return Http::withToken((string) config('services.facturapi.secret_key'))->accept($accept)->connectTimeout(4)->timeout(10);
     }
 
     private function url(string $id): string

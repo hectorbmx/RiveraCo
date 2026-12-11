@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Sat\SatFacturaPagoController;
 use App\Models\SatFacturaPago;
 use App\Services\Facturacion\CancelacionComplementoPagoService;
+use App\Services\Facturacion\FacturapiCancelacionClient;
 use DomainException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
@@ -117,6 +119,64 @@ class SatCancelacionComplementoTest extends TestCase
         $this->assertEquals($fecha, $pago->fresh()->fecha_cancelacion);
         Http::assertSentCount(1);
         Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
+    }
+
+    public static function formatosAcuse(): array
+    {
+        return [
+            ['cancelacion_pendiente', 'pending', 'xml', '<Acuse/>', 'acuse-solicitud-cancelacion-pago-'],
+            ['cancelacion_pendiente', 'verifying', 'pdf', '%PDF-1.7', 'acuse-solicitud-cancelacion-pago-'],
+            ['cancelado', 'accepted', 'pdf', '%PDF-1.7', 'acuse-cancelacion-pago-'],
+        ];
+    }
+
+    #[DataProvider('formatosAcuse')]
+    public function test_downloads_the_receipt_for_the_current_state(
+        string $estado,
+        string $solicitud,
+        string $formato,
+        string $archivo,
+        string $prefijo,
+    ): void {
+        $pago = $this->pago($estado);
+        $pago->update(['facturapi_response' => ['cancellation_status' => $solicitud]]);
+        $url = self::URL.'/cancellation_receipt/'.$formato;
+        Http::fake([$url => Http::response($archivo)]);
+
+        $response = app(SatFacturaPagoController::class)->acuseCancelacion($pago, $formato, app(FacturapiCancelacionClient::class));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($archivo, $response->getContent());
+        $this->assertStringContainsString($prefijo.$pago->id.'.'.$formato, $response->headers->get('Content-Disposition'));
+        Http::assertSent(fn (Request $request) => $request->method() === 'GET' && $request->url() === $url);
+        $this->assertSame($estado, $pago->fresh()->estado);
+    }
+
+    public function test_reports_when_the_request_receipt_is_unavailable_without_touching_the_payment(): void
+    {
+        $pago = $this->pago('cancelacion_pendiente');
+        $pago->update(['facturapi_response' => ['cancellation_status' => 'pending']]);
+        Http::fake([
+            self::URL.'/cancellation_receipt/pdf' => Http::response(['code' => 'invoice_cancellation_receipt_unavailable'], 409),
+        ]);
+
+        $response = app(SatFacturaPagoController::class)->acuseCancelacion($pago, 'pdf', app(FacturapiCancelacionClient::class));
+
+        $this->assertStringContainsString('aún no tiene disponible el acuse de la solicitud', $response->getSession()->get('error'));
+        $this->assertSame('cancelacion_pendiente', $pago->fresh()->estado);
+        $this->assertDatabaseHas('obra_factura_pagos', ['id' => 1, 'sat_factura_pago_id' => $pago->id]);
+    }
+
+    public function test_does_not_download_an_old_receipt_for_an_unconfirmed_retry(): void
+    {
+        $pago = $this->pago('cancelacion_pendiente');
+        $pago->update(['facturapi_response' => ['cancellation_status' => 'rejected']]);
+        Http::fake();
+
+        $response = app(SatFacturaPagoController::class)->acuseCancelacion($pago, 'pdf', app(FacturapiCancelacionClient::class));
+
+        $this->assertSame(302, $response->getStatusCode());
+        Http::assertNothingSent();
     }
 
     private function pago(string $estado): SatFacturaPago
