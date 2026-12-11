@@ -3,6 +3,51 @@
 @section('title', 'Empleados')
 
 @section('content')
+<style>
+    .empleados-filtros-fila {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: .625rem .75rem;
+    }
+
+    .empleados-filtros-campos {
+        display: grid;
+        flex: 1 1 24rem;
+        grid-template-columns: minmax(0, 1fr) minmax(6.5rem, .45fr) minmax(8rem, .65fr);
+        gap: .5rem;
+        max-width: 40rem;
+        min-width: 0;
+    }
+
+    .empleados-filtros-acciones {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        margin-left: auto;
+    }
+
+    .empleados-filtros-acciones > div > :is(a, button) {
+        display: inline-flex;
+        align-items: center;
+        height: 38px;
+    }
+
+    @media (max-width: 639px) {
+        .empleados-filtros-campos {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .empleados-filtros-buscar {
+            grid-column: 1 / -1;
+        }
+
+        .empleados-filtros-acciones {
+            margin-left: 0;
+        }
+    }
+</style>
 <div class="max-w-8xl mx-auto">
 
 
@@ -47,7 +92,7 @@
         @endpush
     @endif
 
-    <x-filters.card action="{{ route('empleados.index') }}" class="mb-6">
+    <x-filters.card action="{{ route('empleados.index') }}" columns="empleados-filtros-fila" class="mb-6">
         @if($sinFoto)
             <input type="hidden" name="sin_foto" value="1">
         @endif
@@ -57,34 +102,36 @@
         @if($documentosSortActual)
             <input type="hidden" name="documentos_sort" value="{{ $documentosSortActual }}">
         @endif
-        <x-filters.input
-            name="q"
-            label="Buscar"
-            :value="$search ?? ''"
-            placeholder="Nombre, area o puesto..."
-            span="md:col-span-4"
-            type="search"
-            glow />
+        <div class="empleados-filtros-campos">
+            <x-filters.input
+                name="q"
+                label="Buscar"
+                :value="$search ?? ''"
+                placeholder="Nombre, área o puesto..."
+                span="empleados-filtros-buscar min-w-0"
+                type="search"
+                glow />
 
-        <x-filters.select
-            name="estatus"
-            label="Estatus"
-            :value="$estatus ?? 'activo'"
-            :options="['activo' => 'Activos', 'baja' => 'Baja', 'todos' => 'Todos']"
-            span="md:col-span-2 md:max-w-44" />
+            <x-filters.select
+                name="estatus"
+                label="Estatus"
+                :value="$estatus ?? 'activo'"
+                :options="['activo' => 'Activos', 'baja' => 'Baja', 'todos' => 'Todos']"
+                span="min-w-0" />
 
-        <x-filters.select
-            name="area"
-            label="Area"
-            :value="$area ?? ''"
-            :options="$areaFiltroOpciones"
-            span="md:col-span-2" />
+            <x-filters.select
+                name="area"
+                label="Área"
+                :value="$area ?? ''"
+                :options="$areaFiltroOpciones"
+                span="min-w-0" />
+        </div>
 
-        <div class="md:col-span-4 flex flex-wrap items-end gap-2">
+        <div class="empleados-filtros-acciones">
             <x-filters.actions
                 submit-label="Filtrar"
                 clear-url="{{ route('empleados.index') }}"
-                class="flex-1" />
+                span="" />
 
             <a href="{{ route('empleados.index', $filtrosFoto) }}"
                aria-label="{{ $sinFoto ? 'Quitar filtro Sin foto' : 'Filtrar empleados sin foto' }}"
@@ -95,7 +142,7 @@
 
             <a href="{{ route('usuarios.export', request()->query()) }}"
                title="Exportar a Excel"
-               class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2 rounded-xl shadow transition flex items-center gap-1.5 text-xs h-[38px] whitespace-nowrap mb-[2px]">
+               class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-3 py-2 rounded-xl shadow transition flex items-center gap-1.5 text-xs h-[38px] whitespace-nowrap">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>

@@ -14,6 +14,7 @@ use App\Models\SatCfdi;
 use App\Models\SatFacturaBorrador;
 use App\Models\ObraFacturaBorrador;
 use App\Services\Facturacion\FacturapiService;
+use App\Services\Facturacion\CancelacionFacturaService;
 use App\Services\Facturacion\CobroLocalFacturaService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use App\Services\Mail\MicrosoftGraphMailService;
@@ -1388,6 +1389,7 @@ $invoice = $facturapi->Invoices->create($payload);
      */
    public function show(SatFactura $factura)
 {
+    app(CancelacionFacturaService::class)->actualizarPendiente($factura);
     $factura = SatFactura::whereKey($factura->id)->conSaldoPendiente()->firstOrFail();
     $factura->load([
         'empresa',
@@ -1496,144 +1498,43 @@ public function downloadZip(SatFactura $factura)
         ->deleteFileAfterSend(true);
 }
 
-public function cancelar(Request $request, SatFactura $factura)
+public function cancelar(Request $request, SatFactura $factura, CancelacionFacturaService $cancelaciones)
 {
     $data = $request->validate([
         'motivo_cancelacion' => ['nullable', 'string', 'in:01,02,03,04'],
-        'sustitucion_uuid' => ['nullable', 'string', 'max:80'],
-    ]);
-
-    if (!$factura->facturapi_invoice_id) {
-        return back()->with('error', 'La factura no tiene ID de Facturapi.');
-    }
-
-    if ($factura->estado === 'cancelada') {
-        return back()->with('error', 'Esta factura ya está cancelada.');
-    }
-
-    if ($factura->estado !== 'timbrada') {
-        return back()->with('error', 'Solo se pueden cancelar facturas timbradas.');
-    }
-
-    $motivo = $data['motivo_cancelacion'] ?? '02';
-    $sustitucion = trim((string) ($data['sustitucion_uuid'] ?? ''));
-
-    if ($motivo === '01' && $sustitucion === '') {
-        return back()->with('error', 'El motivo 01 requiere indicar el UUID o ID de la factura sustituta.');
-    }
+        'sustitucion_uuid' => ['required_if:motivo_cancelacion,01', 'nullable', 'string', 'max:80'],
+    ], ['sustitucion_uuid.required_if' => 'El motivo 01 requiere indicar el UUID o ID de la factura sustituta.']);
 
     try {
-        $factura->update([
-            'estado' => 'cancelacion_solicitada',
-            'error_message' => null,
-        ]);
-
-        $query = ['motive' => $motivo];
-
-        if ($sustitucion !== '') {
-            $query['substitution'] = $sustitucion;
-        }
-
-        $response = Http::withBasicAuth(config('services.facturapi.secret_key'), '')
-    ->delete(
-        'https://www.facturapi.io/v2/invoices/' .
-        $factura->facturapi_invoice_id .
-        '?' . http_build_query($query)
-    );
-
-        if (!$response->successful()) {
-            $error = $response->json('message')
-                ?? $response->json('error')
-                ?? $response->body();
-
-            $factura->update([
-                'estado' => 'timbrada',
-                'error_message' => $error,
-                'facturapi_response' => $response->json(),
-            ]);
-
-            return back()->with('error', 'Error al cancelar CFDI: ' . $error);
-        }
-
-        $body = $response->json();
-        $nuevoEstado = $this->actualizarEstadoLocalDesdeFacturapi($factura, $body);
-
-        return back()->with(
-            'success',
-            $nuevoEstado === 'cancelada'
-                ? 'CFDI cancelado correctamente.'
-                : 'Solicitud de cancelación enviada correctamente.'
+        $mensaje = $cancelaciones->solicitar(
+            $factura,
+            $data['motivo_cancelacion'] ?? '02',
+            $data['sustitucion_uuid'] ?? null,
         );
 
-    } catch (\Throwable $e) {
-        $factura->update([
-            'estado' => 'timbrada',
-            'error_message' => $e->getMessage(),
-        ]);
+        return back()->with('success', $mensaje);
+    } catch (\Illuminate\Http\Client\ConnectionException $error) {
+        report($error);
 
-        return back()->with('error', 'Error al cancelar CFDI: ' . $e->getMessage());
+        return back()->with('error', 'Facturapi no respondió. Actualiza el estatus antes de enviar otra solicitud.');
+    } catch (\DomainException $error) {
+        return back()->with('error', $error->getMessage());
     }
 }
 
-public function sincronizarCancelacion(SatFactura $factura)
+public function sincronizarCancelacion(SatFactura $factura, CancelacionFacturaService $cancelaciones)
 {
-    if (!$factura->facturapi_invoice_id) {
-        return back()->with('error', 'La factura no tiene ID de Facturapi.');
-    }
-
     try {
-        $response = Http::withBasicAuth(config('services.facturapi.secret_key'), '')
-            ->put('https://www.facturapi.io/v2/invoices/' . $factura->facturapi_invoice_id . '/status');
+        return back()->with('success', $cancelaciones->sincronizar($factura));
+    } catch (\Illuminate\Http\Client\ConnectionException $error) {
+        report($error);
 
-        if (!$response->successful()) {
-            $error = $response->json('message')
-                ?? $response->json('error')
-                ?? $response->body();
-
-            return back()->with('error', 'Error al actualizar estatus: ' . $error);
-        }
-
-        $nuevoEstado = $this->actualizarEstadoLocalDesdeFacturapi($factura, $response->json());
-
-        return back()->with(
-            'success',
-            $nuevoEstado === 'cancelada'
-                ? 'Estatus actualizado: la factura ya está cancelada.'
-                : 'Estatus actualizado desde Facturapi.'
-        );
-    } catch (\Throwable $e) {
-        return back()->with('error', 'Error al actualizar estatus: ' . $e->getMessage());
+        return back()->with('error', 'Facturapi no respondió al consultar la cancelación. Intenta actualizar el estatus más tarde.');
+    } catch (\DomainException $error) {
+        return back()->with('error', $error->getMessage());
     }
 }
 
-private function actualizarEstadoLocalDesdeFacturapi(SatFactura $factura, array $body): string
-{
-    $status = $body['status'] ?? null;
-    $cancelacion = $body['cancellation_status'] ?? null;
-
-    $nuevoEstado = match (true) {
-        $status === 'canceled' => 'cancelada',
-        in_array($cancelacion, ['pending', 'verifying'], true) => 'cancelacion_solicitada',
-        $factura->estado === 'cancelacion_solicitada' => 'timbrada',
-        default => $factura->estado,
-    };
-
-    $localResponse = data_get($factura->facturapi_response, '_local');
-
-    $factura->update([
-        'estado' => $nuevoEstado,
-        'fecha_cancelacion' => $nuevoEstado === 'cancelada'
-            ? ($factura->fecha_cancelacion ?? now())
-            : null,
-        'facturapi_response' => array_filter([
-            ...$body,
-            '_local' => $localResponse,
-        ], fn ($value) => $value !== null),
-        'error_message' => null,
-    ]);
-
-    return $nuevoEstado;
-}
 public function acuseCancelacion(SatFactura $factura, string $format)
 {
     if ($factura->estado !== 'cancelada') {
