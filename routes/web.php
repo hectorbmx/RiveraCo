@@ -248,6 +248,7 @@ Route::middleware(['auth', 'verified'])
             Route::get('/pagos/{pago}/acuse-cancelacion/{format}', [SatFacturaPagoController::class, 'acuseCancelacion'])->name('pagos.acuse');
             Route::post('/pagos/{pago}/enviar', [SatFacturaPagoController::class, 'enviar'])->name('pagos.enviar');
             Route::post('/pagos/{pago}/cancelar', [SatFacturaPagoController::class, 'cancelar'])->name('pagos.cancelar');
+            Route::post('/pagos/{pago}/sincronizar-cancelacion', [SatFacturaPagoController::class, 'sincronizarCancelacion'])->name('pagos.sincronizar-cancelacion');
         });
 
         Route::get('/notas-credito', [SatNotaCreditoController::class, 'index'])

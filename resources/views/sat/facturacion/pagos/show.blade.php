@@ -8,6 +8,8 @@
         $serieComplemento = data_get($pago->facturapi_response, 'series');
         $folioComplemento = data_get($pago->facturapi_response, 'folio_number');
         $serieFolioComplemento = trim(($serieComplemento ? $serieComplemento . '-' : '') . ($folioComplemento ?? ''));
+        $estadoSolicitud = data_get($pago->facturapi_response, 'cancellation_status');
+        $reintentarCancelacion = $pago->estado === 'timbrado' && in_array($estadoSolicitud, ['rejected', 'expired'], true);
     @endphp
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
@@ -30,22 +32,32 @@
                     Ver factura
                 </a>
             @endif
-            @if(in_array($pago->estado, ['timbrado', 'cancelacion_pendiente'], true))
+            @if($pago->facturapi_invoice_id && in_array($pago->estado, ['cancelacion_pendiente', 'cancelado'], true))
+                <form method="POST" action="{{ route('sat.facturacion.pagos.sincronizar-cancelacion', $pago) }}">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800 hover:bg-amber-100">
+                        Actualizar estatus SAT
+                    </button>
+                </form>
+            @endif
+            @if($pago->facturapi_invoice_id && $pago->estado === 'timbrado')
                 <form method="POST"
                       action="{{ route('sat.facturacion.pagos.cancelar', $pago) }}"
-                      onsubmit="return confirm('¿Cancelar este complemento de pago?');">
+                      onsubmit="return confirm('¿Enviar una solicitud de cancelación para este complemento de pago?');">
                     @csrf
                     <input type="hidden" name="motivo_cancelacion" value="02">
                     <button type="submit"
                             class="inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-3 text-sm font-semibold text-white hover:bg-red-700">
-                        {{ $pago->estado === 'cancelacion_pendiente' ? 'Consultar cancelación' : 'Cancelar complemento completo' }}
+                        {{ $reintentarCancelacion ? 'Volver a solicitar cancelación' : 'Cancelar complemento completo' }}
                     </button>
                 </form>
             @endif
         </div>
     </div>
 
+    @if(session('success'))<div class="mb-4 rounded-xl bg-emerald-50 text-emerald-900 p-4" role="status">{{ session('success') }}</div>@endif
     @if(session('warning'))<div class="mb-4 rounded-xl bg-amber-50 text-amber-900 p-4" role="status">{{ session('warning') }}</div>@endif
+    @if(session('error'))<div class="mb-4 rounded-xl bg-red-50 text-red-900 p-4" role="alert">{{ session('error') }}</div>@endif
     @if($pago->error_message)<div class="mb-4 rounded-xl bg-amber-50 text-amber-900 p-4" role="alert">{{ $pago->error_message }}</div>@endif
     @if($pago->solicitud_id && in_array($pago->estado, ['en_proceso', 'pendiente_confirmacion'], true))
         <form method="POST" action="{{ route('sat.complementos-pago.reintentar', $pago) }}" class="mb-5">@csrf<button type="submit" class="rounded-xl bg-[#0B265A] text-white px-4 py-3">Consultar / reintentar el mismo complemento</button><p class="mt-2 text-sm text-slate-600">Se conserva el reparto y la solicitud original; no se generará otro recibo por reintentar.</p></form>
@@ -68,7 +80,10 @@
 
         <div class="rounded-2xl bg-white border border-slate-200 p-5 shadow-sm">
             <p class="text-sm text-slate-500">Estado</p>
-            <p class="text-2xl font-bold text-slate-900 mt-1">{{ ucfirst($pago->estado) }}</p>
+            <p class="text-2xl font-bold text-slate-900 mt-1">{{ $pago->estado === 'cancelacion_pendiente' ? 'Cancelación en curso' : ucfirst($pago->estado) }}</p>
+            @if($reintentarCancelacion)
+                <p class="mt-1 text-sm font-medium text-amber-800">{{ $estadoSolicitud === 'rejected' ? 'Solicitud rechazada' : 'Solicitud vencida' }}</p>
+            @endif
         </div>
     </div>
 

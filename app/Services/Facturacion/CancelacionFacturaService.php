@@ -3,15 +3,14 @@
 namespace App\Services\Facturacion;
 
 use App\Models\SatFactura;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use DomainException;
 use Throwable;
 
 class CancelacionFacturaService
 {
+    public function __construct(private readonly FacturapiCancelacionClient $facturapi) {}
+
     public function actualizarPendiente(SatFactura $factura): void
     {
         if ($factura->estado !== 'cancelacion_solicitada' || ! $factura->facturapi_invoice_id) {
@@ -34,8 +33,7 @@ class CancelacionFacturaService
     {
         return $this->bloquear($factura, function () use ($factura) {
             $factura->refresh();
-            $respuesta = $this->api()->put($this->url($factura).'/status');
-            $estado = $this->leerRespuesta($respuesta, 'No se pudo actualizar el estatus');
+            $estado = $this->facturapi->actualizar((string) $factura->facturapi_invoice_id);
             $this->guardarEstado($factura, $estado);
 
             return match (true) {
@@ -64,19 +62,14 @@ class CancelacionFacturaService
                 throw new DomainException('Facturapi aún no permite otra solicitud de cancelación. Consulta el estatus.');
             }
 
-            $query = ['motive' => $motivo];
-            if ($motivo === '01') {
-                $query['substitution'] = $sustitucion;
-            }
-
             $factura->update(['estado' => 'cancelacion_solicitada', 'error_message' => null]);
-            $respuesta = $this->api()->delete($this->url($factura).'?'.http_build_query($query));
+            $respuesta = $this->facturapi->solicitar((string) $factura->facturapi_invoice_id, $motivo, $sustitucion);
 
             if ($respuesta->clientError() && ! in_array($respuesta->status(), [408, 409, 429], true)) {
                 $factura->update(['estado' => 'timbrada']);
             }
 
-            $estado = $this->leerRespuesta($respuesta, 'No se pudo confirmar la solicitud de cancelación');
+            $estado = $this->facturapi->leer($respuesta, 'No se pudo confirmar la solicitud de cancelación');
             if ($estado['status'] !== 'canceled' && ($estado['status'] !== 'valid' || $estado['cancellation_status'] === 'none')) {
                 throw new DomainException('Facturapi aún no confirma la solicitud. Actualiza el estatus antes de volver a enviarla.');
             }
@@ -93,8 +86,7 @@ class CancelacionFacturaService
 
     private function consultar(SatFactura $factura): array
     {
-        $respuesta = $this->api()->get($this->url($factura));
-        $estado = $this->leerRespuesta($respuesta, 'No se pudo consultar el estatus en Facturapi');
+        $estado = $this->facturapi->consultar((string) $factura->facturapi_invoice_id);
         $this->guardarEstado($factura, $estado);
 
         return $estado;
@@ -119,23 +111,6 @@ class CancelacionFacturaService
         ]);
     }
 
-    private function leerRespuesta(Response $respuesta, string $mensaje): array
-    {
-        if (! $respuesta->successful()) {
-            $detalle = $respuesta->json('message');
-
-            throw new DomainException($mensaje.(is_string($detalle) ? ': '.$detalle : ' (HTTP '.$respuesta->status().').'));
-        }
-
-        $datos = $respuesta->json();
-        if (! is_array($datos) || ! in_array($datos['status'] ?? null, ['valid', 'canceled', 'pending', 'draft', 'failed'], true)
-            || ! in_array($datos['cancellation_status'] ?? null, ['none', 'pending', 'verifying', 'accepted', 'rejected', 'expired'], true)) {
-            throw new DomainException($mensaje.': Facturapi devolvió un estatus incompleto.');
-        }
-
-        return $datos;
-    }
-
     private function bloquear(SatFactura $factura, callable $operacion): mixed
     {
         $lock = Cache::lock('sat-cancelacion-factura:'.$factura->getKey(), 45);
@@ -150,17 +125,4 @@ class CancelacionFacturaService
         }
     }
 
-    private function api(): PendingRequest
-    {
-        return Http::withToken((string) config('services.facturapi.secret_key'))->acceptJson()->connectTimeout(4)->timeout(10);
-    }
-
-    private function url(SatFactura $factura): string
-    {
-        if (! $factura->facturapi_invoice_id) {
-            throw new DomainException('La factura no tiene ID de Facturapi.');
-        }
-
-        return 'https://www.facturapi.io/v2/invoices/'.rawurlencode($factura->facturapi_invoice_id);
-    }
 }

@@ -1,0 +1,134 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SatFacturaPago;
+use App\Services\Facturacion\CancelacionComplementoPagoService;
+use DomainException;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class SatCancelacionComplementoTest extends TestCase
+{
+    private const URL = 'https://www.facturapi.io/v2/invoices/rep-prueba';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (! extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('Requiere pdo_sqlite.');
+        }
+        config([
+            'database.default' => 'sqlite',
+            'database.connections.sqlite.database' => ':memory:',
+            'cache.default' => 'array',
+        ]);
+        DB::purge('sqlite');
+        Http::preventStrayRequests();
+        Schema::create('sat_factura_pagos', function (Blueprint $table) {
+            $table->id();
+            $table->string('estado');
+            $table->string('facturapi_invoice_id');
+            $table->timestamp('fecha_cancelacion')->nullable();
+            $table->unsignedBigInteger('cancelado_por')->nullable();
+            $table->string('motivo_cancelacion')->nullable();
+            $table->string('sustitucion_uuid')->nullable();
+            $table->json('facturapi_response')->nullable();
+            $table->text('error_message')->nullable();
+            $table->timestamps();
+        });
+        Schema::create('obra_factura_pagos', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('sat_factura_pago_id')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public static function casosReintentables(): array
+    {
+        return [['rejected'], ['expired']];
+    }
+
+    #[DataProvider('casosReintentables')]
+    public function test_sat_refresh_recovers_a_legacy_canceled_payment_and_allows_an_explicit_retry(string $solicitud): void
+    {
+        $pago = $this->pago('cancelado');
+        $servicio = app(CancelacionComplementoPagoService::class);
+        $vigente = ['status' => 'valid', 'cancellation_status' => $solicitud];
+        Http::fake([
+            self::URL.'/status' => Http::response($vigente),
+            self::URL.'?motive=02' => Http::response(['status' => 'valid', 'cancellation_status' => 'pending']),
+            self::URL => Http::response($vigente),
+        ]);
+
+        $servicio->sincronizar($pago);
+        $this->assertSame('timbrado', $pago->fresh()->estado);
+        $this->assertNull($pago->fresh()->fecha_cancelacion);
+        $this->assertSame($solicitud, $pago->fresh()->facturapi_response['cancellation_status']);
+        $this->assertSame(12, $pago->fresh()->facturapi_response['folio_number']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request->method() === 'PUT');
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
+
+        $servicio->solicitar($pago, '02', null, 3);
+        $this->assertSame('cancelacion_pendiente', $pago->fresh()->estado);
+        $this->assertDatabaseHas('obra_factura_pagos', ['id' => 1, 'sat_factura_pago_id' => $pago->id]);
+        Http::assertSent(fn (Request $request) => $request->method() === 'DELETE' && $request->url() === self::URL.'?motive=02');
+    }
+
+    public function test_only_confirmed_fiscal_cancellation_releases_internal_payments(): void
+    {
+        $pago = $this->pago('timbrado');
+        Http::fake([
+            self::URL => Http::response(['status' => 'valid', 'cancellation_status' => 'accepted']),
+            self::URL.'/status' => Http::response(['status' => 'canceled', 'cancellation_status' => 'accepted']),
+        ]);
+        $servicio = app(CancelacionComplementoPagoService::class);
+        try {
+            $servicio->solicitar($pago, '02', null, 3);
+            $this->fail('La cancelación sigue en proceso en Facturapi.');
+        } catch (DomainException $error) {
+            $this->assertStringContainsString('no permite otra solicitud', $error->getMessage());
+        }
+
+        $this->assertSame('cancelacion_pendiente', $pago->fresh()->estado);
+        $this->assertDatabaseHas('obra_factura_pagos', ['id' => 1, 'sat_factura_pago_id' => $pago->id]);
+        $servicio->sincronizar($pago);
+        $this->assertSame('cancelado', $pago->fresh()->estado);
+        $this->assertNotNull($pago->fresh()->fecha_cancelacion);
+        $this->assertDatabaseHas('obra_factura_pagos', ['id' => 1, 'sat_factura_pago_id' => null]);
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
+    }
+
+    public function test_verified_canceled_payment_remains_canceled_without_another_request(): void
+    {
+        $pago = $this->pago('cancelado');
+        $fecha = $pago->fecha_cancelacion;
+        Http::fake([self::URL.'/status' => Http::response(['status' => 'canceled', 'cancellation_status' => 'accepted'])]);
+
+        app(CancelacionComplementoPagoService::class)->sincronizar($pago);
+
+        $this->assertSame('cancelado', $pago->fresh()->estado);
+        $this->assertEquals($fecha, $pago->fresh()->fecha_cancelacion);
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
+    }
+
+    private function pago(string $estado): SatFacturaPago
+    {
+        $pago = SatFacturaPago::create([
+            'estado' => $estado,
+            'facturapi_invoice_id' => 'rep-prueba',
+            'fecha_cancelacion' => $estado === 'cancelado' ? now()->subDay() : null,
+            'facturapi_response' => ['folio_number' => 12],
+        ]);
+        DB::table('obra_factura_pagos')->insert(['id' => 1, 'sat_factura_pago_id' => $pago->id]);
+
+        return $pago;
+    }
+}

@@ -8,6 +8,7 @@ use App\Models\SatFactura;
 use App\Models\SatFacturaPago;
 use App\Mail\SatFacturaMail;
 use App\Services\Mail\MicrosoftGraphMailService;
+use App\Services\Facturacion\CancelacionComplementoPagoService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -197,97 +198,42 @@ public function enviar(Request $request, SatFacturaPago $pago, MicrosoftGraphMai
         return back()->with('error', 'Error al enviar complemento de pago: ' . $e->getMessage());
     }
 }
-public function cancelar(Request $request, SatFacturaPago $pago)
+public function cancelar(Request $request, SatFacturaPago $pago, CancelacionComplementoPagoService $cancelaciones)
 {
     $data = $request->validate([
         'motivo_cancelacion' => ['nullable', 'string', 'in:01,02,03,04'],
-        'sustitucion_uuid' => ['nullable', 'string', 'max:80'],
-    ]);
-
-    if (!$pago->facturapi_invoice_id) {
-        return back()->with('error', 'El complemento no tiene ID de Facturapi.');
-    }
-
-    if ($pago->estado === 'cancelado') {
-        return back()->with('error', 'Este complemento ya esta cancelado.');
-    }
-
-    if (!in_array($pago->estado, ['timbrado', 'cancelacion_pendiente'], true)) {
-        return back()->with('error', 'Solo se pueden cancelar complementos timbrados.');
-    }
-
-    $motivo = $data['motivo_cancelacion'] ?? '02';
-    $sustitucion = trim((string) ($data['sustitucion_uuid'] ?? ''));
-
-    if ($motivo === '01' && $sustitucion === '') {
-        return back()->with('error', 'El motivo 01 requiere indicar el UUID del CFDI sustituto.');
-    }
+        'sustitucion_uuid' => ['required_if:motivo_cancelacion,01', 'nullable', 'string', 'max:80'],
+    ], ['sustitucion_uuid.required_if' => 'El motivo 01 requiere indicar el UUID del CFDI sustituto.']);
 
     try {
-        $query = ['motive' => $motivo];
+        $mensaje = $cancelaciones->solicitar(
+            $pago,
+            $data['motivo_cancelacion'] ?? '02',
+            $data['sustitucion_uuid'] ?? null,
+            auth()->id(),
+        );
 
-        if ($sustitucion !== '') {
-            $query['substitution'] = $sustitucion;
-        }
+        return redirect()->route('sat.facturacion.pagos.show', $pago)->with('success', $mensaje);
+    } catch (\Illuminate\Http\Client\ConnectionException $error) {
+        report($error);
 
-        // Consultar primero permite recuperar una cancelación fiscal aceptada
-        // cuya respuesta previa no alcanzó a guardarse en la base local.
-        $response = Http::withBasicAuth(config('services.facturapi.secret_key'), '')
-            ->get('https://www.facturapi.io/v2/invoices/'.$pago->facturapi_invoice_id);
-        $remoto = $response->json();
-        if ($response->successful() && $pago->estado !== 'cancelacion_pendiente'
-            && ! in_array($remoto['status'] ?? '', ['canceled', 'cancelled'], true)
-            && ! in_array($remoto['cancellation_status'] ?? '', ['accepted', 'pending', 'verifying'], true)) {
-            $response = Http::withBasicAuth(config('services.facturapi.secret_key'), '')->delete(
-                'https://www.facturapi.io/v2/invoices/' .
-                $pago->facturapi_invoice_id .
-                '?' . http_build_query($query)
-            );
-        }
+        return back()->with('error', 'Facturapi no respondió. Actualiza el estatus antes de repetir la solicitud.');
+    } catch (\DomainException $error) {
+        return back()->with('error', $error->getMessage());
+    }
+}
 
-        if (!$response->successful()) {
-            $error = $response->json('message')
-                ?? $response->json('error')
-                ?? $response->body();
+public function sincronizarCancelacion(SatFacturaPago $pago, CancelacionComplementoPagoService $cancelaciones)
+{
+    try {
+        return redirect()->route('sat.facturacion.pagos.show', $pago)
+            ->with('success', $cancelaciones->sincronizar($pago));
+    } catch (\Illuminate\Http\Client\ConnectionException $error) {
+        report($error);
 
-            $pago->update([
-                'error_message' => $error,
-                'facturapi_response' => $response->json(),
-            ]);
-
-            return back()->with('error', 'Error al cancelar complemento: ' . $error);
-        }
-
-        $body = $response->json();
-        $aceptada = in_array($body['status'] ?? '', ['canceled', 'cancelled'], true) || ($body['cancellation_status'] ?? '') === 'accepted';
-        $rechazada = in_array($body['cancellation_status'] ?? '', ['rejected', 'expired'], true);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($pago, $body, $aceptada, $rechazada, $motivo, $sustitucion) {
-        $pago->update([
-            'estado' => $aceptada ? 'cancelado' : ($rechazada ? 'timbrado' : 'cancelacion_pendiente'),
-            'fecha_cancelacion' => $aceptada ? now() : null,
-            'cancelado_por' => auth()->id(),
-            'motivo_cancelacion' => $motivo,
-            'sustitucion_uuid' => $sustitucion !== '' ? $sustitucion : null,
-            'facturapi_response' => $body,
-            'error_message' => $aceptada ? null : ($rechazada ? 'La cancelación fue rechazada o expiró; el complemento sigue vigente.' : 'Cancelación pendiente de confirmación. Los saldos siguen aplicados a todas las facturas.'),
-        ]);
-
-        if ($aceptada) {
-        $pago->pagosInternosObra()->update([
-            'sat_factura_pago_id' => null,
-        ]);
-        }
-        });
-
-        return redirect()
-            ->route('sat.facturacion.pagos.show', $pago)
-            ->with($aceptada ? 'success' : 'warning', $aceptada ? 'Complemento completo cancelado correctamente.' : 'Consulta el estado de cancelación antes de generar otro complemento.');
-    } catch (\Throwable $e) {
-        $pago->update([
-            'error_message' => $e->getMessage(),
-        ]);
-
-        return back()->with('error', 'Error al cancelar complemento: ' . $e->getMessage());
+        return back()->with('error', 'Facturapi no respondió al consultar el complemento.');
+    } catch (\DomainException $error) {
+        return back()->with('error', $error->getMessage());
     }
 }
 }
