@@ -1,0 +1,57 @@
+<!doctype html><html><head><link rel="stylesheet" href="assets/app-Chs34FbY.css"><style>
+    .dashboard-obras-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 1rem;
+    }
+
+    @media (min-width: 640px) {
+        .dashboard-obras-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 1200px) {
+        .dashboard-obras-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    .dashboard-obra {
+        --borde-obra: #b8c5d3;
+        --acento-obra: #64748b;
+        border: 1px solid var(--borde-obra);
+        border-left: 4px solid var(--acento-obra);
+    }
+
+    .dashboard-obra[data-tipo="PILAS"] {
+        --borde-obra: #9fbfe9;
+        --acento-obra: #2563b0;
+    }
+
+    .dashboard-obra[data-tipo="POZOS"] {
+        --borde-obra: #91c9bc;
+        --acento-obra: #0f766e;
+    }
+
+    .dashboard-obra[data-tipo="CIVIL"],
+    .dashboard-obra[data-tipo="OBRA_CIVIL"] {
+        --borde-obra: #dec18c;
+        --acento-obra: #b36b10;
+    }
+
+    .dashboard-obra-cover {
+        background: linear-gradient(135deg, #e6eefb, #f6faff);
+        min-height: 112px;
+    }
+</style></head>
+<body class="rivera-page text-slate-900 bg-slate-100"><main class="rivera-content">
+<article class="dashboard-obra bg-white shadow-sm" data-tipo="PILAS">
+<header class="dashboard-obra-cover"><h2 class="text-[#0B265A]">Obras</h2></header>
+<p class="text-slate-500">Listado general</p><div class="border-t bg-slate-50 text-slate-600">Personal</div>
+<a class="bg-[#FFC107] text-[#0B265A]">Nueva Obra</a><a class="text-blue-700">Ver</a>
+<ul class="divide-y divide-slate-200"><li>A</li><li>B</li></ul>
+<span class="bg-green-100 text-green-800">OK</span><div class="bg-blue-50">Aviso</div>
+<input class="bg-white text-gray-900"><table><tr><td class="text-slate-700">TD</td></tr></table>
+<div class="border border-red-500">Color</div></article></main>
+<pre id="out"></pre><script>
+function snap(){return [...document.querySelectorAll("article,header,h2,p,div,a,li:last-child,span,input,table,td")].map(e=>{let c=getComputedStyle(e);return [e.tagName,c.color,c.backgroundColor,c.borderTopColor,c.borderLeftColor,c.backgroundImage,c.boxShadow].join(' ').replaceAll('rgba(0, 0, 0, 0)','-').replaceAll(' none','')})}
+const light=snap();document.documentElement.classList.add('dark');const dark=snap();document.documentElement.classList.remove('dark');out.textContent=JSON.stringify([JSON.stringify(light)==JSON.stringify(snap()),dark]);
+</script></body></html>

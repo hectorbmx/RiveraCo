@@ -105,7 +105,7 @@
             </a>
         </div>
 
-        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-5">
+        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(12rem,auto)]">
             <div>
                 <div class="text-xs font-semibold uppercase text-slate-500">Insumos activos</div>
                 <div class="mt-1 text-xl font-bold text-slate-900">{{ number_format($insumoStats['total'] ?? 0) }}</div>

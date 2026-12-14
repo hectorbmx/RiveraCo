@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>PE-06 · Componentes interactivos</title>
+    <link rel="stylesheet" href="../../resources/css/app.css">
+</head>
+<body class="rivera-page bg-slate-100">
+<main class="rivera-content" x-data="{ open: false }">
+    <button id="toggle" @click="open = !open">Opciones</button>
+    <div id="menu" role="menu" class="bg-white" x-show="open">
+        <button id="option" class="text-gray-700 focus:bg-gray-100">Editar</button>
+    </div>
+    <template x-teleport="body">
+        <div id="tip" role="tooltip" class="bg-white"><span class="text-slate-600">Documentos</span></div>
+    </template>
+    <dialog id="modal" class="bg-white border-slate-200">
+        <button id="close" @click="$el.closest('dialog').close()">Cancelar</button>
+    </dialog>
+    <div id="error" role="alert" class="bg-red-50 text-red-700">Error</div>
+    <span id="active" class="bg-green-100 text-green-800">Activo</span>
+    <span id="pending" class="bg-amber-50 text-amber-800">Pendiente</span>
+    <span id="review" class="bg-cyan-100 text-cyan-700">En revisión</span>
+    <div data-theme="light"><span id="document" class="bg-green-100 text-green-800">Documento</span></div>
+    <div class="bg-white">
+        <div x-init="$iniciarNotaEjecucion($el, [{ insert: 'Nota', attributes: { color: '#000080' } }], () => window.edits++)"></div>
+    </div>
+</main>
+<div role="status" id="toast" class="fixed bg-green-600 text-white">Guardado</div>
+<output id="result">WAIT</output>
+<script>window.edits = 0;</script>
+<script type="module" src="../../resources/js/app.js"></script>
+<script>
+    const q = selector => document.querySelector(selector);
+    const css = selector => getComputedStyle(q(selector));
+    const bg = selector => css(selector).backgroundColor;
+    const errors = [];
+    const check = (ok, key) => { if (!ok) errors.push(key); };
+    const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+    window.addEventListener('load', async () => {
+        try {
+            for (let i = 0; i < 50 && !q('.ql-editor span'); i++) await wait();
+            const note = q('.ql-editor').innerHTML;
+            const original = ['#menu', '#tip', '#active', '#toast', '.ql-toolbar', '#document'];
+            const snap = () => original.map(bg).join('|');
+            const light = snap();
+            const savedColor = css('.ql-editor span').color;
+            document.documentElement.classList.add('dark');
+            const panel = 'rgb(30, 41, 59)';
+            q('#toggle').click();
+            for (let i = 0; i < 100 && !q('#menu').getClientRects().length; i++) await wait();
+            check(css('#menu').display !== 'none' && bg('#menu') === panel, 'dropdown');
+            q('#option').focus();
+            check(bg('#option') === 'rgb(51, 65, 85)', 'menu focus');
+            q('#modal').showModal();
+            check(bg('#modal') === panel && q('#modal').open, 'modal');
+            q('#close').click();
+            check(!q('#modal').open, 'close');
+            check(bg('#tip') === panel && q('#tip').parentElement === document.body, 'teleport');
+            check(bg('#error') === 'rgb(80, 35, 51)' && bg('#pending') === 'rgb(73, 53, 24)', 'alerts');
+            check(bg('#review') === 'rgb(22, 68, 84)' && css('#review').color === 'rgb(165, 243, 252)', 'review');
+            check(bg('#active') === 'rgb(16, 60, 54)' && bg('#document') === light.split('|').pop(), 'badge');
+            check(bg('#toast') === 'rgb(6, 95, 70)', 'toast');
+            window.showGlobalSubmitLoader('Prueba');
+            check(bg('#global-submit-loader > div') === panel && q('[data-loader-message]').textContent === 'Prueba', 'loader');
+            const spinner = css('#global-submit-loader .animate-spin');
+            check(spinner.borderTopColor !== spinner.borderLeftColor, 'spinner');
+            window.hideGlobalSubmitLoader();
+            check(css('#global-submit-loader').display === 'none', 'hide loader');
+            check(bg('.ql-toolbar') === panel && bg('.ql-container') === 'rgb(15, 23, 42)', 'editor');
+            check(css('.ql-editor span').webkitTextFillColor !== savedColor, 'note contrast');
+            document.documentElement.classList.remove('dark');
+            await wait();
+            check(q('.ql-editor').innerHTML === note && window.edits === 0, 'saved note');
+            check(snap() === light && css('.ql-editor span').color === savedColor, 'light restored');
+        } catch (error) {
+            errors.push(error.message);
+        }
+        q('#result').textContent = errors.length ? 'FAIL ' + errors.join(', ') : 'PASS';
+    });
+</script>
+</body>
+</html>

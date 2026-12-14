@@ -264,38 +264,38 @@
         @else
             <form method="POST" action="{{ route('nomina.corridas.recibos.guardar', $corrida) }}">
                 @csrf
-                <div class="border-b border-slate-100">
+                <div class="max-h-[70vh] overflow-auto border-b border-slate-100 print:max-h-none print:overflow-visible">
                     <table class="min-w-full text-xs border-collapse">
-                        <thead class="sticky top-16 z-30 bg-[#0B265A] text-white shadow-md">
+                        <thead class="sticky top-0 z-30 bg-[#0B265A] text-white shadow-md">
                             <tr class="border-b border-white/20">
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-left font-semibold border-b border-white/20">Empleado</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-left font-semibold border-b border-white/20">Empleado</th>
 
                                 {{-- Informativo --}}
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">IMSS</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Complemento</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Sueldo real</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">IMSS</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Complemento</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Sueldo real</th>
 
                                 {{-- Deducciones --}}
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Infonavit</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Faltas</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Descuentos</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Infonavit</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Faltas</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Descuentos</th>
 
                                 {{-- Operativo --}}
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">
                                     Horas extra ($)
                                     <div class="text-[10px] font-normal text-white/75">Giralda / Editable</div>
                                 </th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">M. lineales</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Comisiones</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Notas</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Extras</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">M. lineales</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Comisiones</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Notas</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Extras</th>
 
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Obra</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-center font-semibold border-b border-white/20">Obra</th>
 
                                 {{-- Totales --}}
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Bruto</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Deducciones</th>
-                                <th class="sticky top-16 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Neto</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Bruto</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Deducciones</th>
+                                <th class="sticky top-0 z-30 bg-[#0B265A] text-white px-3 py-2.5 text-right font-semibold border-b border-white/20">Neto</th>
                             </tr>
                         </thead>
 <tbody class="divide-y divide-slate-100 bg-white">

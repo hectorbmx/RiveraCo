@@ -1,3 +1,10 @@
+@import './dark-mode.css';
+@import './dark-content.css';
+@import './dark-tables.css';
+@import './dark-forms.css';
+@import './dark-interactions.css';
+@import './dark-special.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -6,3 +13,21 @@
     display: none !important;
 }
 
+
+@media screen {
+    /* A rounded card must not clip columns when its table is wider. */
+    .rivera-content .overflow-hidden:has(> table) {
+        overflow-x: auto;
+    }
+
+    /* Switch Laravel's paginator based on space after the sidebar and filters. */
+    .rivera-content nav[role="navigation"]:has(> .sm\:hidden) {
+        container: pagination / inline-size;
+        width: 100%;
+    }
+
+    @container pagination (max-width: 42rem) {
+        .rivera-content nav[role="navigation"] > .sm\:hidden { display: flex; }
+        .rivera-content nav[role="navigation"] > .sm\:flex { display: none; }
+    }
+}

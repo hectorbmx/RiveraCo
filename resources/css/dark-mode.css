@@ -1,0 +1,91 @@
+:root {
+    --rivera-page: #f1f5f9;
+    --rivera-surface: #ffffff;
+    --rivera-header: #ffffff;
+    --rivera-sidebar: #0b265a;
+    --rivera-text: #0f172a;
+    --rivera-muted: #64748b;
+    --rivera-border: #e2e8f0;
+    --rivera-field: #ffffff;
+    --rivera-hover: #f8fafc;
+}
+
+@media screen {
+    html.dark {
+        color-scheme: dark;
+        --rivera-page: #0f172a;
+        --rivera-surface: #1e293b;
+        --rivera-header: #1e293b;
+        --rivera-text: #f1f5f9;
+        --rivera-muted: #94a3b8;
+        --rivera-border: #334155;
+        --rivera-field: #0f172a;
+        --rivera-hover: #334155;
+        --rivera-panel: #172337;
+        --rivera-secondary: #cbd5e1;
+        --rivera-link: #93c5fd;
+    }
+
+    html.dark .rivera-page {
+        background-color: var(--rivera-page);
+    }
+
+    html.dark .rivera-nav {
+        background-color: var(--rivera-header);
+        color: var(--rivera-text);
+        border-color: var(--rivera-border);
+    }
+
+    html.dark .rivera-nav :is(.bg-white, .bg-slate-50, .bg-slate-50\/50) {
+        background-color: var(--rivera-surface);
+    }
+
+    html.dark .rivera-nav :is(.border-slate-50, .border-slate-100, .border-slate-200, .border-gray-200) {
+        border-color: var(--rivera-border);
+    }
+
+    html.dark .rivera-nav :is(.text-slate-900, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600, .text-indigo-700) {
+        color: var(--rivera-text);
+    }
+
+    html.dark .rivera-nav :is(.text-slate-400, .text-slate-500, .text-gray-400, .text-gray-500) {
+        color: var(--rivera-muted);
+    }
+
+    html.dark .rivera-nav a.text-blue-600 {
+        color: var(--rivera-link);
+    }
+
+    html.dark .rivera-nav .rivera-theme-toggle {
+        color: #fcd34d;
+    }
+
+    html.dark .rivera-nav :is(.bg-indigo-50, button:hover, a.hover\:bg-slate-50:hover, .hover\:bg-gray-100:hover, .hover\:bg-gray-50:hover, .focus\:bg-gray-100:focus, .focus\:bg-gray-50:focus, .focus\:bg-indigo-100:focus) {
+        background-color: var(--rivera-hover);
+        color: var(--rivera-text);
+    }
+
+    /* The available width also depends on the sidebar's current state. */
+    .rivera-topbar {
+        container-type: inline-size;
+    }
+
+    @container (max-width: 38rem) {
+        .rivera-topbar .rivera-actions {
+            gap: 0.25rem;
+        }
+
+        .rivera-user-name {
+            display: none;
+        }
+
+        .rivera-actions > .relative {
+            position: static;
+        }
+
+        .rivera-notifications {
+            right: 0.5rem;
+            max-width: calc(100% - 1rem);
+        }
+    }
+}

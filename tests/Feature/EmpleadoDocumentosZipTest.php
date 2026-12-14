@@ -3,14 +3,19 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\EmpleadoDocumentoController;
+use App\Http\Controllers\Api\V1\Gerencial\PersonalGerencialController;
 use App\Models\Empleado;
+use App\Models\User;
 use App\Services\Empleados\EmpleadoExpedienteZipService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class EmpleadoDocumentosZipTest extends TestCase
@@ -55,6 +60,59 @@ class EmpleadoDocumentosZipTest extends TestCase
         $empleado = new Empleado(); $empleado->id_Empleado = 12;
         $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
         app(EmpleadoDocumentoController::class)->descargarSeleccion(Request::create('/', 'POST', ['documentos' => [1, 3]]), $empleado);
+    }
+
+    public function test_mobile_employee_download_returns_a_private_file(): void
+    {
+        Storage::disk('public')->put('empleados/12/documentos/a.pdf', "%PDF-1.4\n");
+        $empleado = new Empleado();
+        $empleado->id_Empleado = 12;
+        $response = app(PersonalGerencialController::class)->documento(
+            $this->solicitudMovil(true), $empleado, 1, app(EmpleadoExpedienteZipService::class)
+        );
+
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->assertStringContainsString('identificacion_1.pdf', $response->headers->get('Content-Disposition'));
+        $this->assertSame("%PDF-1.4\n", file_get_contents($response->getFile()->getPathname()));
+    }
+
+    public function test_mobile_employee_download_requires_employee_permission(): void
+    {
+        $empleado = new Empleado();
+        $empleado->id_Empleado = 12;
+        $this->expectException(HttpException::class);
+        $this->expectExceptionCode(0);
+
+        try {
+            app(PersonalGerencialController::class)->documento(
+                $this->solicitudMovil(false), $empleado, 1, app(EmpleadoExpedienteZipService::class)
+            );
+        } catch (HttpException $error) {
+            $this->assertSame(403, $error->getStatusCode());
+            throw $error;
+        }
+    }
+
+    public function test_mobile_employee_download_rejects_a_document_from_another_employee(): void
+    {
+        $empleado = new Empleado();
+        $empleado->id_Empleado = 12;
+        $this->expectException(ModelNotFoundException::class);
+
+        app(PersonalGerencialController::class)->documento(
+            $this->solicitudMovil(true), $empleado, 3, app(EmpleadoExpedienteZipService::class)
+        );
+    }
+
+    private function solicitudMovil(bool $autorizado): Request
+    {
+        $usuario = Mockery::mock(User::class);
+        $usuario->shouldReceive('can')->with('empleados.access')->once()->andReturn($autorizado);
+        $solicitud = Request::create('/');
+        $solicitud->setUserResolver(fn () => $usuario);
+
+        return $solicitud;
     }
 
     public function test_missing_file_rejects_the_whole_download(): void

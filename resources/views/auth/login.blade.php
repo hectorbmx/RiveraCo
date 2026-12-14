@@ -229,7 +229,7 @@
             </div>
         </div>
 
-        <div class="relative z-10 w-full max-w-6xl mx-auto px-4 min-h-screen flex items-center">
+        <div class="relative z-10 w-full max-w-6xl mx-auto px-4 py-16 min-h-screen flex items-center">
             <div class="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-8 items-center w-full">
 
                 {{-- COLUMNA IZQUIERDA: HERO --}}
@@ -288,8 +288,8 @@
                 </div>
 
                 {{-- COLUMNA DERECHA: CARD DE LOGIN --}}
-                <div class="flex justify-center">
-                    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/30 px-8 py-10">
+                <div class="rivera-content rivera-login flex justify-center">
+                    <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl shadow-2xl shadow-black/30 px-5 sm:px-8 py-10">
                         <div class="mb-8">
                             <h2 class="text-2xl font-semibold text-slate-900">Iniciar Sesión</h2>
                             <p class="text-sm text-slate-500 mt-1">

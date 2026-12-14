@@ -1242,6 +1242,10 @@ Route::middleware('auth','verified')->group(function () {
     Route::post('empleados/{empleado}/documentos', [EmpleadoDocumentoController::class, 'store'])
         ->name('empleados.documentos.store');
 
+    Route::patch('empleados/{empleado}/documentos/{documento}/revision', [EmpleadoDocumentoController::class, 'revisar'])
+        ->middleware('can:'.EmpleadoDocumentoController::PERMISO_VALIDAR_DOCUMENTOS)
+        ->name('empleados.documentos.revisar');
+
     Route::post('empleados/{empleado}/documentos/descargar-seleccion', [EmpleadoDocumentoController::class, 'descargarSeleccion'])
         ->middleware('permission:empleados.access')->name('empleados.documentos.descargar-seleccion');
 

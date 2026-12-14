@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    @include('layouts.theme')
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>Rivera Construcciones — Panel</title>
@@ -12,7 +14,7 @@
     </style>
 </head>
 
-<body class="bg-slate-100 text-slate-900 antialiased h-screen overflow-hidden">
+<body class="rivera-page bg-slate-100 text-slate-900 antialiased h-screen overflow-hidden">
     @php
         $menuPermissions = auth()->user()
             ? auth()->user()->getAllPermissions()->pluck('name')->flip()
@@ -21,10 +23,13 @@
         $canMenu = fn (string $permission): bool => $menuPermissions->has($permission);
     @endphp
 
-    <div class="flex h-screen overflow-hidden">
+    <div class="rivera-shell flex h-screen overflow-hidden">
+        <div id="sidebar-backdrop" hidden class="fixed inset-0 z-50 bg-black/50"></div>
 
         {{-- SIDEBAR --}}
         <aside id="sidebar" class="w-64 h-screen flex-shrink-0 bg-[#0B265A] text-white flex flex-col transition-all duration-300">
+            <button type="button" id="sidebar-close" aria-label="Cerrar menú"
+                    class="absolute right-1 top-1 hidden h-10 w-10 text-2xl">&times;</button>
 
             {{-- Logo --}}
             
@@ -433,22 +438,24 @@
         <main class="flex-1 min-w-0 h-screen overflow-auto flex flex-col">
 
             {{-- TOPBAR --}}
-            <header class="sticky top-0 z-40 h-16 flex-shrink-0 bg-white shadow flex items-center justify-between px-6">
-                <div class="flex items-center gap-3">
+            <header class="rivera-nav rivera-topbar sticky top-0 z-40 h-16 flex-shrink-0 bg-white shadow flex items-center justify-between px-6">
+                <div class="flex min-w-0 items-center gap-3">
                     {{-- Botón para colapsar/expandir sidebar --}}
                     <button id="sidebar-toggle"
+                            aria-controls="sidebar"
                             type="button"
                             class="p-2 rounded-lg border border-slate-200 hover:bg-slate-100">
                         <span class="sr-only">Mostrar/ocultar menú</span>
                         ☰
                     </button>
 
-                    <div class="font-semibold text-lg">
+                    <div class="truncate font-semibold text-lg">
                         @yield('title', 'Dashboard')
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4">
+                <div class="rivera-actions flex shrink-0 items-center gap-4">
+                    @include('layouts.theme-toggle')
                     
                     {{-- NOTIFICACIONES --}}
                     <div class="relative" x-data="{ openNotifications: false }" @click.outside="openNotifications = false">
@@ -468,7 +475,7 @@
                              x-transition:enter="transition ease-out duration-200"
                              x-transition:enter-start="opacity-0 scale-95"
                              x-transition:enter-end="opacity-100 scale-100"
-                             class="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
+                             class="rivera-notifications absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
                             
                             <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
                                 <h3 class="font-semibold text-sm">Notificaciones</h3>
@@ -528,27 +535,32 @@
                             : null;
                     @endphp
 
-                    <span class="text-sm font-medium">{{ $headerUser->name }}</span>
+                    <span class="rivera-user-name max-w-48 truncate text-sm font-medium" title="{{ $headerUser->name }}">{{ $headerUser->name }}</span>
 
+                    <div x-data="{ photoFailed: false }">
                     @if($headerUserPhoto)
                         <img
                             src="{{ $headerUserPhoto }}"
                             alt="{{ $headerUser->name }}"
+                            x-init="photoFailed = $el.complete && !$el.naturalWidth"
+                            x-on:error="photoFailed = true"
+                            x-show="!photoFailed"
                             class="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-sm"
                         >
-                    @else
-                        <div class="w-9 h-9 rounded-full bg-[#0B265A] text-white flex items-center justify-center shadow-sm" aria-label="Avatar de {{ $headerUser->name }}">
+                    @endif
+                        <div @if($headerUserPhoto) x-cloak x-show="photoFailed" @endif
+                             class="w-9 h-9 rounded-full bg-[#0B265A] text-white flex items-center justify-center shadow-sm" aria-label="Avatar de {{ $headerUser->name }}">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5">
                                 <path d="M16 18a4 4 0 0 0-8 0"/>
                                 <circle cx="12" cy="8" r="4"/>
                             </svg>
                         </div>
-                    @endif
+                    </div>
                 </div>
             </header>
 
             {{-- CONTENIDO DE LA PAGINA --}}
-            <div class="flex-1 p-6">
+            <div class="rivera-content flex-1 p-6">
                 @yield('content')
             </div>
 
@@ -566,11 +578,34 @@
 
             const labels = sidebar.querySelectorAll('.sidebar-text');
             const collapsedVersions = sidebar.querySelectorAll('.sidebar-version-collapsed');
+            const mobile = window.matchMedia('(max-width: 767px)');
+            const backdrop = document.getElementById('sidebar-backdrop');
+            const close = document.getElementById('sidebar-close');
+            const main = toggle.closest('main');
+
+            function showMenu(open) {
+                sidebar.classList.toggle('mobile-open', open);
+                backdrop.hidden = !open;
+                main.inert = open;
+                toggle.setAttribute('aria-expanded', open || (!mobile.matches && sidebar.classList.contains('w-64')));
+                if (open) close.focus();
+                else if (mobile.matches) toggle.focus();
+            }
+
+            toggle.setAttribute('aria-expanded', !mobile.matches);
+            close.addEventListener('click', () => showMenu(false));
+            backdrop.addEventListener('click', () => showMenu(false));
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && !backdrop.hidden) showMenu(false);
+            });
+            mobile.addEventListener('change', () => showMenu(false));
 
             toggle.addEventListener('click', function () {
+                if (mobile.matches) return showMenu(true);
                 // Cambiar ancho
                 sidebar.classList.toggle('w-64');
                 sidebar.classList.toggle('w-20');
+                toggle.setAttribute('aria-expanded', sidebar.classList.contains('w-64'));
 
                 // Mostrar / ocultar textos
                 labels.forEach(function (el) {
@@ -589,6 +624,7 @@
 <div
     x-data="{ show: true }"
     x-init="setTimeout(() => show = false, 3000)"
+    role="status"
     x-show="show"
     x-transition
     class="fixed top-5 right-5 z-50 bg-green-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3"
@@ -609,6 +645,7 @@
 <div
     x-data="{ show: true }"
     x-init="setTimeout(() => show = false, 5000)"
+    role="alert"
     x-show="show"
     x-transition
     class="fixed top-5 right-5 z-50 bg-red-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3"

@@ -1,0 +1,93 @@
+@media screen {
+    @scope (html.dark .rivera-content) to ([data-theme="light"], .ql-editor) {
+        :scope table {
+            background-color: var(--rivera-surface);
+            color: var(--rivera-text);
+        }
+
+        :scope :is(table, thead, tbody, tfoot, tr, th, td):where(.border, .border-t, .border-b, .border-l, .border-r),
+        :scope :is(table, tbody).divide-y > :not([hidden]) ~ :not([hidden]) {
+            border-color: var(--rivera-border);
+        }
+
+        /* Keep branded headers and frozen columns opaque while scrolling. */
+        :scope :is(thead, tfoot, th.sticky):not(.bg-\[\#0B265A\], .bg-\[\#0b2f6b\]),
+        :scope thead :is(.bg-gray-50, .bg-slate-50, .bg-white) {
+            background-color: #25344b;
+        }
+
+        :scope.rivera-content table.presupuestos-table thead,
+        :scope thead.bg-\[\#0B265A\] th.sticky {
+            background-color: var(--rivera-sidebar);
+            color: white;
+        }
+
+        :scope tfoot:not(.bg-\[\#0B265A\]) {
+            color: var(--rivera-text);
+            border-top-color: #64748b;
+        }
+
+        /* Only stripe neutral rows. The pinned cell inherits the same opaque color. */
+        :scope tbody > tr:is(:not([class^="bg-"], [class*=" bg-"]), .bg-white, .bg-transparent) {
+            background-color: var(--rivera-surface);
+        }
+
+        :scope tbody > tr:nth-child(even):is(:not([class^="bg-"], [class*=" bg-"]), .bg-white, .bg-transparent) {
+            background-color: var(--rivera-panel);
+        }
+
+        :scope.rivera-content tbody > tr:is(:hover, :focus-within):where(:not(.bg-\[\#0B265A\])) {
+            background-color: var(--rivera-hover);
+        }
+
+        :scope.rivera-content tbody > tr > td.sticky.bg-white {
+            background-color: inherit;
+        }
+
+        /* Apply status colors to the row or cell, never to a badge inside it. */
+        :scope.rivera-content table :is(thead, tbody, tfoot, tr, td, th):is(
+            .bg-blue-50, .bg-blue-100, .bg-blue-50\/50, .bg-sky-50, .bg-sky-100,
+            .bg-indigo-50, .bg-indigo-100, .bg-violet-50, .bg-violet-100, .bg-purple-50, .bg-purple-100,
+            .bg-purple-50\/20, [aria-selected="true"], .target\:bg-blue-50:target
+        ) {
+            background-color: #19385d;
+        }
+
+        :scope.rivera-content table :is(tr, td, th):is(.bg-amber-50, .bg-amber-50\/60, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100) {
+            background-color: #493518;
+        }
+
+        :scope.rivera-content table :is(tr, td, th):is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100) {
+            background-color: #502333;
+        }
+
+        :scope.rivera-content table :is(tr, td, th):is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100, .bg-teal-50, .bg-teal-100) {
+            background-color: #103c36;
+        }
+
+        :scope nav[role="navigation"] :is(a, span).bg-white {
+            background-color: var(--rivera-surface);
+            border-color: #475569;
+            color: var(--rivera-secondary);
+        }
+
+        :scope nav[role="navigation"] a:is(:hover, :focus-visible) {
+            background-color: var(--rivera-hover);
+            color: white;
+        }
+
+        :scope nav[role="navigation"] [aria-current="page"] > span.bg-white {
+            background-color: #1d4ed8;
+            border-color: var(--rivera-link);
+            color: white;
+        }
+
+        :scope nav[role="navigation"] :is([aria-disabled="true"] > span, span.cursor-default.bg-white):where(:not([aria-current] > span)) {
+            color: var(--rivera-muted);
+        }
+
+        :scope, :scope :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto, .overflow-scroll) {
+            scrollbar-color: #64748b var(--rivera-panel);
+        }
+    }
+}

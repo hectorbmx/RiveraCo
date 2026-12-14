@@ -8,6 +8,12 @@
     </div>
 
     {{-- Errores del formulario de documentos --}}
+    @if ($errors->revisionDocumento->any())
+        <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {{ $errors->revisionDocumento->first() }}
+        </div>
+    @endif
+
     @if ($errors->any() && old('_formulario') === 'documento')
         <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             Revisa los campos del formulario de documentos.
@@ -219,7 +225,7 @@
                                 $nombreMostrar = $doc->nombre_documento ?: str_replace('_', ' ', $doc->tipo_documento);
                             @endphp
 
-                            <tr class="hover:bg-slate-50">
+                            <tr id="documento-{{ $doc->id }}" class="scroll-mt-24 hover:bg-slate-50 target:bg-blue-50">
                                 @can('empleados.access')<td class="px-4 py-3 align-top"><input type="checkbox" form="descargar-documentos-seleccion" name="documentos[]" value="{{ $doc->id }}" class="seleccion-documento" aria-label="Seleccionar {{ $nombreMostrar }}" @disabled(!$fileUrl)></td>@endcan
                                 <td class="px-4 py-3 align-top">
                                     {{ str_replace('_', ' ', $doc->tipo_documento) }}
@@ -281,7 +287,13 @@
                                     @if($doc->validado_en)
                                         <div class="text-xs text-slate-500 mt-1">
                                             {{ $doc->validado_en->format('d/m/Y H:i') }}
+                                            @if($doc->validador)
+                                                <span class="block">{{ $doc->validador->name }}</span>
+                                            @endif
                                         </div>
+                                    @endif
+                                    @if($doc->motivo_rechazo)
+                                        <p class="mt-1 max-w-64 whitespace-pre-wrap break-words text-xs text-red-700">{{ $doc->motivo_rechazo }}</p>
                                     @endif
                                 </td>
 
@@ -304,7 +316,7 @@
                                 </td>
 
                                 <td class="px-4 py-3 align-top">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
                                         @if($fileUrl)
                                             <a href="{{ $fileUrl }}"
                                                target="_blank"
@@ -312,6 +324,35 @@
                                                 Abrir
                                             </a>
                                         @endif
+
+                                        @can(\App\Http\Controllers\EmpleadoDocumentoController::PERMISO_VALIDAR_DOCUMENTOS)
+                                            @if($doc->vigente && $doc->archivo_path && $doc->estatus_validacion === 'pendiente')
+                                                <form method="POST" action="{{ route('empleados.documentos.revisar', [$empleado, $doc]) }}">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button type="submit" name="decision" value="validado"
+                                                            class="rounded-lg border border-green-300 px-3 py-1.5 text-xs text-green-700 hover:bg-green-50">
+                                                        Validar
+                                                    </button>
+                                                </form>
+                                                <details class="basis-full">
+                                                    <summary class="w-fit cursor-pointer rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">
+                                                        Rechazar
+                                                    </summary>
+                                                    <form method="POST" action="{{ route('empleados.documentos.revisar', [$empleado, $doc]) }}" class="mt-2 space-y-2">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <input type="hidden" name="decision" value="rechazado">
+                                                        <label for="motivo-rechazo-{{ $doc->id }}" class="block text-xs font-medium text-slate-700">Motivo del rechazo</label>
+                                                        <textarea id="motivo-rechazo-{{ $doc->id }}" name="motivo_rechazo" required maxlength="1000" rows="2"
+                                                                  class="w-full rounded-lg border-slate-300 text-xs"></textarea>
+                                                        <button type="submit" class="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800">
+                                                            Confirmar rechazo
+                                                        </button>
+                                                    </form>
+                                                </details>
+                                            @endif
+                                        @endcan
 
                                         <form method="POST"
                                               action="{{ route('empleados.documentos.destroy', [$empleado, $doc]) }}"

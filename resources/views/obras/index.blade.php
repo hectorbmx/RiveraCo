@@ -75,7 +75,7 @@
         <span>Resumen de obras <span class="ml-1 font-normal text-slate-500">· Según los filtros aplicados</span></span>
         <span class="text-xs font-medium text-slate-500">Mostrar / ocultar ▾</span>
     </summary>
-    <div class="grid grid-cols-2 gap-2 border-t border-slate-100 p-3 md:grid-cols-4">
+    <div class="grid grid-cols-2 gap-2 border-t border-slate-100 p-3 lg:grid-cols-4">
         @foreach([
             ['En ejecución', number_format($kpisObras['ejecucion']), 'text-blue-700'],
             ['Terminadas', number_format($kpisObras['terminadas']), 'text-emerald-700'],

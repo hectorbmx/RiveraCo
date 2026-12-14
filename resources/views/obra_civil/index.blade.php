@@ -37,7 +37,7 @@
         </div>
     @endif
 
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <div class="text-xs font-semibold uppercase text-slate-500">Obras civiles</div>
             <div class="mt-2 text-2xl font-bold text-slate-900">{{ number_format($stats['obras']) }}</div>

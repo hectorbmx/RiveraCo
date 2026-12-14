@@ -96,13 +96,13 @@
     @endif
 
     <form action="{{ route('sat.notas-credito.index') }}" method="GET" class="mb-4 rounded-2xl bg-[#0B265A] p-4 shadow-sm">
-        <div class="grid gap-3 md:grid-cols-12 md:items-end">
-            <div class="md:col-span-7">
+        <div class="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] md:items-end">
+            <div>
                 <label for="notas-q" class="mb-1 block text-sm font-medium text-white">Buscar</label>
                 <input id="notas-q" type="search" name="q" value="{{ $busqueda }}" placeholder="Folio, UUID, cliente, RFC u obra"
                     class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
             </div>
-            <div class="md:col-span-3">
+            <div>
                 <label for="notas-estado" class="mb-1 block text-sm font-medium text-white">Estado</label>
                 <select id="notas-estado" name="estado" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
                     <option value="">Todos</option>
@@ -111,7 +111,7 @@
                     @endforeach
                 </select>
             </div>
-            <div class="flex gap-2 md:col-span-2">
+            <div class="flex flex-wrap gap-2">
                 <button type="submit" class="rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-amber-300">Filtrar</button>
                 <a href="{{ route('sat.notas-credito.index') }}" class="rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">Limpiar</a>
             </div>

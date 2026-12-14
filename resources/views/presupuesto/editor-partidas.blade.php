@@ -50,7 +50,7 @@
     @endif
 
     <form x-ref="tabla" @submit.prevent="guardar()" class="rounded-2xl border border-slate-200 bg-white" x-cloak>
-        <fieldset :disabled="guardando">
+        <fieldset class="min-w-0" :disabled="guardando">
             <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <h2 class="text-lg font-semibold text-slate-800" id="titulo-partidas">Partidas y subpartidas</h2>
                 <div class="flex flex-wrap gap-2">

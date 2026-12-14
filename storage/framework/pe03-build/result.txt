@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html class=""><head><link rel="stylesheet" href="assets/app-Chs34FbY.css"><style>
+    .dashboard-obras-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 1rem;
+    }
+
+    @media (min-width: 640px) {
+        .dashboard-obras-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 1200px) {
+        .dashboard-obras-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    .dashboard-obra {
+        --borde-obra: #b8c5d3;
+        --acento-obra: #64748b;
+        border: 1px solid var(--borde-obra);
+        border-left: 4px solid var(--acento-obra);
+    }
+
+    .dashboard-obra[data-tipo="PILAS"] {
+        --borde-obra: #9fbfe9;
+        --acento-obra: #2563b0;
+    }
+
+    .dashboard-obra[data-tipo="POZOS"] {
+        --borde-obra: #91c9bc;
+        --acento-obra: #0f766e;
+    }
+
+    .dashboard-obra[data-tipo="CIVIL"],
+    .dashboard-obra[data-tipo="OBRA_CIVIL"] {
+        --borde-obra: #dec18c;
+        --acento-obra: #b36b10;
+    }
+
+    .dashboard-obra-cover {
+        background: linear-gradient(135deg, #e6eefb, #f6faff);
+        min-height: 112px;
+    }
+</style></head>
+<body class="rivera-page text-slate-900 bg-slate-100"><main class="rivera-content">
+<article class="dashboard-obra bg-white shadow-sm" data-tipo="PILAS">
+<header class="dashboard-obra-cover"><h2 class="text-[#0B265A]">Obras</h2></header>
+<p class="text-slate-500">Listado general</p><div class="border-t bg-slate-50 text-slate-600">Personal</div>
+<a class="bg-[#FFC107] text-[#0B265A]">Nueva Obra</a><a class="text-blue-700">Ver</a>
+<ul class="divide-y divide-slate-200"><li>A</li><li>B</li></ul>
+<span class="bg-green-100 text-green-800">OK</span><div class="bg-blue-50">Aviso</div>
+<input class="bg-white text-gray-900"><table><tbody><tr><td class="text-slate-700">TD</td></tr></tbody></table>
+<div class="border border-red-500">Color</div></article></main>
+<pre id="out">[true,["ARTICLE rgb(241, 245, 249) rgb(30, 41, 59) rgb(51, 65, 85) rgb(37, 99, 176) - 0px 0px 0px 0px, - 0px 0px 0px 0px, rgba(0, 0, 0, 0.3) 0px 1px 2px 0px","HEADER rgb(241, 245, 249) - rgb(229, 231, 235) rgb(229, 231, 235) linear-gradient(135deg, rgb(32, 56, 88), rgb(23, 35, 55))","H2 rgb(241, 245, 249) - rgb(229, 231, 235) rgb(229, 231, 235)","P rgb(168, 182, 202) - rgb(229, 231, 235) rgb(229, 231, 235)","DIV rgb(203, 213, 225) rgb(23, 35, 55) rgb(51, 65, 85) rgb(51, 65, 85)","A rgb(11, 38, 90) rgb(255, 193, 7) rgb(229, 231, 235) rgb(229, 231, 235)","A rgb(147, 197, 253) - rgb(229, 231, 235) rgb(229, 231, 235)","LI rgb(241, 245, 249) - rgb(51, 65, 85) rgb(51, 65, 85)","SPAN rgb(22, 101, 52) rgb(220, 252, 231) rgb(229, 231, 235) rgb(229, 231, 235)","DIV rgb(15, 23, 42) rgb(239, 246, 255) rgb(229, 231, 235) rgb(229, 231, 235)","INPUT rgb(17, 24, 39) rgb(255, 255, 255) rgb(107, 114, 128) rgb(107, 114, 128)","TABLE rgb(15, 23, 42) rgb(255, 255, 255) rgb(51, 65, 85) rgb(37, 99, 176)","TD rgb(51, 65, 85) - rgb(229, 231, 235) rgb(229, 231, 235)","DIV rgb(241, 245, 249) - rgb(239, 68, 68) rgb(239, 68, 68)"]]</pre><script>
+function snap(){return [...document.querySelectorAll("article,header,h2,p,div,a,li:last-child,span,input,table,td")].map(e=>{let c=getComputedStyle(e);return [e.tagName,c.color,c.backgroundColor,c.borderTopColor,c.borderLeftColor,c.backgroundImage,c.boxShadow].join(' ').replaceAll('rgba(0, 0, 0, 0)','-').replaceAll(' none','')})}
+const light=snap();document.documentElement.classList.add('dark');const dark=snap();document.documentElement.classList.remove('dark');out.textContent=JSON.stringify([JSON.stringify(light)==JSON.stringify(snap()),dark]);
+</script></body></html>

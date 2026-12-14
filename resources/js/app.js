@@ -19,6 +19,7 @@ function showGlobalSubmitLoader(message = 'Procesando...') {
     if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'global-submit-loader';
+        overlay.setAttribute('role', 'status');
         overlay.className = 'fixed inset-0 z-[9999] hidden items-center justify-center bg-slate-900/55 px-4';
         overlay.innerHTML = `
             <div class="w-full max-w-sm rounded-lg bg-white p-6 text-center shadow-xl">

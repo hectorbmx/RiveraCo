@@ -428,7 +428,7 @@
         </table>
     </div>
 
-    <div class="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div class="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <form method="GET" action="{{ route('empleados.index') }}" class="flex items-center gap-2 text-sm text-slate-600">
             @foreach(request()->except(['page', 'per_page']) as $key => $value)
                 @if(is_array($value))
@@ -453,7 +453,7 @@
             <span>registros</span>
         </form>
 
-        <div>
+        <div class="min-w-0 xl:flex-1">
             {{ $empleados->links() }}
         </div>
     </div>

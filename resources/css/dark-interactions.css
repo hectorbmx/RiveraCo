@@ -1,0 +1,153 @@
+@media screen {
+    @scope (html.dark .rivera-content) to ([data-theme="light"], .ql-editor, input, select, textarea) {
+        :scope dialog, :scope :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]).bg-white {
+            background-color: var(--rivera-surface);
+            color: var(--rivera-text);
+            border-color: var(--rivera-border);
+        }
+
+        :scope dialog::backdrop, :scope .fixed.inset-0.bg-black\/50,
+        :scope .absolute.inset-0.bg-gray-500.opacity-75 {
+            background-color: rgb(2 6 23 / 76%);
+        }
+
+        :scope :is(.bg-white\/75, .bg-white\/80, .bg-white\/90).inset-0 {
+            background-color: rgb(15 23 42 / 85%);
+        }
+
+        :scope :is([x-show], [role="menu"], [role="listbox"]).bg-white {
+            border-color: #475569;
+        }
+
+        :scope :is([x-show], [role="menu"], [role="listbox"]) :is(.focus\:bg-gray-100:focus, [role="option"][aria-selected="true"]) {
+            background-color: var(--rivera-hover);
+            color: var(--rivera-text);
+        }
+
+        /* Row and cell colors belong to dark-tables.css. */
+        :scope :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100):where(:not(tr, th, td, thead, tbody, tfoot)) {
+            background-color: #502333;
+            border-color: #994359;
+            color: #fecaca;
+        }
+
+        :scope :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-100, .bg-teal-50, .bg-teal-100):where(:not(tr, th, td, thead, tbody, tfoot)) {
+            background-color: #103c36;
+            border-color: #267263;
+            color: #a7f3d0;
+        }
+
+        :scope :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100):where(:not(tr, th, td, thead, tbody, tfoot)) {
+            background-color: #493518;
+            border-color: #986b26;
+            color: #fde68a;
+        }
+
+        :scope :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-sky-100):where(:not(tr, th, td, thead, tbody, tfoot)) {
+            background-color: #19385d;
+            border-color: #376299;
+            color: #bfdbfe;
+        }
+
+        :scope .bg-cyan-100 {
+            background-color: #164454;
+            border-color: #22778d;
+            color: #a5f3fc;
+        }
+
+        :scope :is(.bg-indigo-50, .bg-indigo-100, .bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100):where(:not(tr, th, td, thead, tbody, tfoot)) {
+            background-color: #35295b;
+            border-color: #6855a0;
+            color: #ddd6fe;
+        }
+
+        :scope :is(.hover\:bg-red-50, .hover\:bg-red-100, .hover\:bg-amber-100, .hover\:bg-emerald-50,
+                    .hover\:bg-emerald-100, .hover\:bg-indigo-100, .hover\:bg-green-100, .hover\:bg-cyan-200,
+                    .hover\:bg-amber-200, .hover\:bg-red-200, .hover\:bg-green-200, .hover\:bg-purple-100,
+                    .hover\:bg-indigo-200, .hover\:bg-emerald-200, .hover\:bg-blue-200, .hover\:bg-purple-200):hover {
+            background-color: var(--rivera-hover);
+            color: white;
+        }
+
+        :scope :is(.text-purple-600, .text-purple-700, .text-purple-800, .text-violet-600, .text-violet-700) { color: #ddd6fe; }
+        :scope .hover\:text-violet-800:hover { color: #f5f3ff; }
+        :scope :is(.text-orange-700, .text-orange-800, .text-yellow-800, .text-yellow-900) { color: #fde68a; }
+        :scope :is(.bg-amber-400, .bg-amber-500):is(.text-white, .text-slate-900) { color: #0f172a; }
+        :scope .bg-emerald-500.text-white { background-color: #047857; }
+        :scope .bg-emerald-500.text-white:hover { background-color: #065f46; }
+        :scope :is(.bg-purple-200, .bg-indigo-200) {
+            background-color: #443575;
+            color: #ede9fe;
+        }
+        :scope :is(.text-sky-700, .text-sky-800) { color: #bae6fd; }
+    }
+
+    /* These elements are mounted directly on the body by Alpine or app.js. */
+    html.dark :is(#global-submit-loader > div, body > [role="tooltip"].bg-white) {
+        background-color: var(--rivera-surface);
+        color: var(--rivera-text);
+        border-color: #475569;
+    }
+
+    html.dark #global-submit-loader [data-loader-message] { color: var(--rivera-text); }
+    html.dark #global-submit-loader .text-slate-500,
+    html.dark body > [role="tooltip"] :is(.text-slate-500, .text-slate-600, .text-slate-700) {
+        color: var(--rivera-secondary);
+    }
+    html.dark body > [role="tooltip"] .text-green-700 { color: #6ee7b7; }
+    html.dark .rivera-page > [role="status"].bg-green-600 { background-color: #065f46; }
+    html.dark .rivera-page > [role="alert"].bg-red-600 { background-color: #991b1b; }
+
+    html.dark :is(.rivera-content, #global-submit-loader) .animate-spin.border-4 {
+        border-color: #475569;
+        border-top-color: var(--rivera-link);
+    }
+
+    /* ApexCharts sets inline colors when rendering the CFDI charts. */
+    html.dark .rivera-content .apexcharts-canvas :is(.apexcharts-xaxis-label, .apexcharts-yaxis-label) {
+        fill: var(--rivera-secondary);
+    }
+
+    html.dark .rivera-content .apexcharts-legend-text {
+        color: var(--rivera-secondary) !important;
+    }
+
+    html.dark .rivera-content .apexcharts-gridline {
+        stroke: #475569;
+    }
+
+    html.dark .rivera-content .apexcharts-canvas :is(.apexcharts-tooltip, .apexcharts-tooltip-title,
+        .apexcharts-xaxistooltip, .apexcharts-yaxistooltip, .apexcharts-menu) {
+        color: var(--rivera-text);
+        background: var(--rivera-panel);
+        border-color: #475569;
+    }
+
+    html.dark .rivera-content .apexcharts-menu-item:hover {
+        background-color: var(--rivera-hover);
+    }
+
+    /* Quill Snow loads asynchronously. Keep the saved Delta and palette swatches intact. */
+    @scope (html.dark .rivera-content) to ([data-theme="light"]) {
+        :scope .ql-snow:is(.ql-toolbar, .ql-container),
+        :scope .ql-snow .ql-picker.ql-expanded .ql-picker-options {
+            background-color: var(--rivera-field);
+            border-color: #475569;
+            color: var(--rivera-text);
+        }
+
+        :scope .ql-snow.ql-toolbar { background-color: var(--rivera-surface); }
+        :scope .ql-snow .ql-editor.ql-blank::before { color: var(--rivera-muted); }
+        :scope .ql-snow .ql-editor:focus { outline: 2px solid var(--rivera-link); outline-offset: -2px; }
+        :scope .ql-snow.ql-toolbar :is(button, .ql-picker-label) { color: var(--rivera-secondary); }
+        :scope .ql-snow.ql-toolbar :is(button, .ql-picker-label):is(:hover, :focus, .ql-active) {
+            color: var(--rivera-link);
+            background-color: var(--rivera-hover);
+        }
+        :scope .ql-snow.ql-toolbar :is(button, .ql-picker-label) .ql-stroke { stroke: currentColor; }
+        :scope .ql-snow.ql-toolbar :is(button, .ql-picker-label) .ql-fill { fill: currentColor; }
+        :scope .ql-snow .ql-editor [style*="color:"] {
+            -webkit-text-fill-color: oklch(from currentColor max(l, 0.79) c h);
+        }
+    }
+}

@@ -191,6 +191,8 @@ Route::prefix('v1')->group(function () {
                 //catalogo de empleados
                 Route::get('empleados', [PersonalGerencialController::class, 'index']);
                 Route::get('empleados/{empleado}', [PersonalGerencialController::class, 'show']); 
+                Route::get('empleados/{empleado}/documentos/{documento}', [PersonalGerencialController::class, 'documento'])
+                    ->whereNumber('documento');
                 //catalogo de productos
                 Route::get('inventario/stock', [InventarioGerencialController::class, 'stock']);
                 Route::get('inventario/stock/resumen', [InventarioGerencialController::class, 'resumen']);

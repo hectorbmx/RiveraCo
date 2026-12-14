@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>PE-08 · Módulos administrativos</title>
+    <link rel="stylesheet" href="../../resources/css/app.css">
+</head>
+<body>
+<main class="rivera-content">
+    <div style="width: 480px" id="panel">
+        <div class="overflow-hidden" id="card"><table style="width: 900px"><tr><td>Stock</td></tr></table></div>
+        <nav role="navigation">
+            <div id="compact" class="flex sm:hidden">Anterior / Siguiente</div>
+            <div id="pages" class="hidden sm:flex">1 2 3</div>
+        </nav>
+    </div>
+    <span id="count" class="bg-amber-500 text-white">2</span>
+    <button id="filter" class="bg-amber-400 text-slate-900">Filtrar</button>
+    <span id="type" class="bg-purple-200 text-purple-800">Tipo</span>
+    <div class="bg-yellow-100"><span id="qty" class="text-yellow-900">Cantidad</span></div>
+    <div class="apexcharts-canvas">
+        <svg><text id="axis" class="apexcharts-yaxis-label" fill="#373d3f" y="20">Total</text></svg>
+        <span id="legend" class="apexcharts-legend-text" style="color:#373d3f">Ingresos</span>
+    </div>
+</main>
+<output id="result"></output>
+<script>
+    const el = id => document.getElementById(id);
+    const css = id => getComputedStyle(el(id));
+    const failures = [];
+    const check = (value, name) => { if (!value) failures.push(name); };
+    const palette = () => ['count', 'filter', 'type', 'qty', 'legend', 'axis']
+        .map(id => [css(id).backgroundColor, css(id).color, css(id).fill].join()).join();
+    const initial = palette();
+    for (const dark of [true, false]) {
+        document.documentElement.classList.toggle('dark', dark);
+        el('panel').style.width = '480px';
+        check(css('compact').display === 'flex' && css('pages').display === 'none', 'compact');
+        check(css('card').overflowX === 'auto' && el('card').scrollWidth > el('card').clientWidth, 'table');
+        el('panel').style.width = '900px';
+        if (matchMedia('(min-width:640px)').matches) check(css('pages').display === 'flex', 'pages');
+        if (dark) {
+            check(css('legend').color === 'rgb(203, 213, 225)' && css('axis').fill === css('legend').color, 'chart');
+            check(css('filter').color === 'rgb(15, 23, 42)' && css('count').color === css('filter').color, 'amber');
+            check(css('type').backgroundColor === 'rgb(68, 53, 117)', 'purple');
+            check(css('qty').color === 'rgb(253, 230, 138)', 'yellow');
+        }
+    }
+    check(initial === palette(), 'light restored');
+    el('result').textContent = failures.length ? 'FAIL ' + failures.join(', ') : 'PASS';
+</script>
+</body>
+</html>

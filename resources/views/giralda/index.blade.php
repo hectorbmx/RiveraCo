@@ -37,7 +37,7 @@
     </div>
 
     <div class="bg-white rounded-lg shadow p-4">
-        <form method="GET" action="{{ route('giralda.index') }}" class="grid md:grid-cols-5 gap-3 items-end">
+        <form method="GET" action="{{ route('giralda.index') }}" class="grid md:grid-cols-2 xl:grid-cols-5 gap-3 items-end">
             <div>
                 <label class="block text-sm font-medium mb-1">Desde</label>
                 <input type="date" name="desde" value="{{ $desde }}" class="w-full border rounded p-2">

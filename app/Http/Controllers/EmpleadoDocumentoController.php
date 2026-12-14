@@ -2,20 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\EnviarAvisoDocumentoEmpleadoRechazado;
 use App\Models\Area;
 use App\Models\Empleado;
 use App\Models\EmpleadoDocumento;
 use App\Models\EmpresaDocumentoTipo;
+use App\Models\User;
+use App\Notifications\DocumentoEmpleadoRechazado;
 use App\Services\Empleados\EmpleadoExpedienteZipService;
+use App\Services\NotificationRecipients;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EmpleadoDocumentoController extends Controller
 {
     public const PERMISO_EXPORTAR_EXPEDIENTES = 'empleados.documentos.exportar.access';
+    public const PERMISO_VALIDAR_DOCUMENTOS = 'validar.documentos.access';
 
     public function descargarMasivo(Request $request, EmpleadoExpedienteZipService $expedientes)
     {
@@ -193,7 +199,54 @@ DB::transaction(function () use ($request, $empleado, $data, $documentoTipo) {
             ->with('success', 'Documento guardado correctamente.');
     }
 
-    //borrar decous
+    public function revisar(Request $request, Empleado $empleado, EmpleadoDocumento $documento, NotificationRecipients $notificaciones)
+    {
+        abort_unless((int) $documento->empleado_id === (int) $empleado->getKey(), 404);
+
+        $datos = $request->validateWithBag('revisionDocumento', [
+            'decision' => ['required', Rule::in(['validado', 'rechazado'])],
+            'motivo_rechazo' => ['required_if:decision,rechazado', 'nullable', 'string', 'max:1000'],
+        ], [], ['motivo_rechazo' => 'motivo del rechazo']);
+
+        DB::transaction(function () use ($request, $empleado, $documento, $datos, $notificaciones) {
+            $actual = EmpleadoDocumento::query()->lockForUpdate()->findOrFail($documento->getKey());
+            if (! $actual->vigente || ! $actual->archivo_path || $actual->estatus_validacion !== 'pendiente') {
+                throw ValidationException::withMessages([
+                    'decision' => 'Solo puedes revisar documentos vigentes, con archivo y pendientes.',
+                ])->errorBag('revisionDocumento');
+            }
+
+            $rechazado = $datos['decision'] === 'rechazado';
+            $actual->update([
+                'estatus_validacion' => $datos['decision'],
+                'motivo_rechazo' => $rechazado ? $datos['motivo_rechazo'] : null,
+                'validado_por' => $request->user()->getKey(),
+                'validado_en' => now(),
+                'updated_by' => $request->user()->getKey(),
+            ]);
+
+            if ($rechazado) {
+                $aviso = new DocumentoEmpleadoRechazado($empleado, $actual);
+                $destinatarios = User::whereIn('email', DocumentoEmpleadoRechazado::DESTINATARIOS)->get()
+                    ->filter(fn (User $user) => $user->can('empleados.access'));
+                $notificaciones->send(DocumentoEmpleadoRechazado::TIPO, $destinatarios, $aviso);
+
+                // La cola de base de datos guarda el aviso en la misma transacción que la revisión.
+                EnviarAvisoDocumentoEmpleadoRechazado::dispatch(
+                    $aviso->nombreEmpleado,
+                    $aviso->nombreDocumento,
+                    $actual->motivo_rechazo,
+                    $aviso->url,
+                );
+            }
+        }, 3);
+
+        return redirect()->to(route('empleados.edit', ['empleado' => $empleado, 'tab' => 'documentos']).'#documento-'.$documento->id)
+            ->with('success', $datos['decision'] === 'validado'
+                ? 'Documento validado correctamente.'
+                : 'Documento rechazado. El correo de aviso quedó en cola.');
+    }
+
     public function destroy(Empleado $empleado, EmpleadoDocumento $documento)
 {
     if ((int) $documento->empleado_id !== (int) $empleado->id_Empleado) {

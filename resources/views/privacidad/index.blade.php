@@ -2,12 +2,16 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    @include('layouts.theme')
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Política de Privacidad | Rivera Construcciones</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased">
-    <div class="max-w-4xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
+<body class="rivera-page bg-slate-100 text-slate-800 antialiased">
+    <div class="rivera-content max-w-4xl mx-auto px-4 pt-3 pb-12 sm:px-6 lg:px-8">
+        <div class="rivera-nav ml-auto mb-3 w-fit rounded-full bg-white shadow print:hidden">
+            @include('layouts.theme-toggle')
+        </div>
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
             <header class="bg-[#0B265A] px-6 py-8 text-white">
                 <div class="flex items-center gap-4">

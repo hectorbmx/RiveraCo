@@ -1,0 +1,25 @@
+{
+  "resources/css/app.css": {
+    "file": "assets/app-P3od-eDW.css",
+    "src": "resources/css/app.css",
+    "isEntry": true
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-CBlhOswT.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/presupuesto-nota-ejecucion.js"
+    ]
+  },
+  "resources/js/presupuesto-nota-ejecucion.js": {
+    "file": "assets/presupuesto-nota-ejecucion-BXKLv3U5.js",
+    "name": "presupuesto-nota-ejecucion",
+    "src": "resources/js/presupuesto-nota-ejecucion.js",
+    "isDynamicEntry": true,
+    "css": [
+      "assets/presupuesto-nota-ejecucion-BzY4kI8E.css"
+    ]
+  }
+}

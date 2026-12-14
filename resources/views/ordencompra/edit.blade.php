@@ -569,6 +569,7 @@
     @endif
 
     {{-- Detalles --}}
+    <div class="overflow-x-auto">
     <table class="w-full text-sm border">
         <thead class="bg-[#0b2f6b] text-white">
         <tr>
@@ -590,6 +591,7 @@
 @endforeach
 </tbody>
     </table>
+    </div>
 </div>
 
 <script>

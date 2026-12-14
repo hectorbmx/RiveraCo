@@ -16,7 +16,7 @@
     </div>
 
     {{-- Filtros --}}
-    <form method="GET" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-5 gap-3 text-sm">
+    <form method="GET" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3 text-sm">
         <div>
             <label class="text-slate-500 text-xs">Almacén</label>
             <select name="almacen_id" class="w-full mt-1 rounded-xl border-slate-300">
@@ -49,7 +49,7 @@
                    class="w-full mt-1 rounded-xl border-slate-300">
         </div>
 
-        <div class="flex items-end gap-2">
+        <div class="flex flex-wrap items-end gap-2">
             <button class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm">Filtrar</button>
             <a href="{{ route('inventario.kardex.index') }}"
                class="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm">

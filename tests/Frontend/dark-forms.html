@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- Serve through Vite or replace the stylesheet path with the built app CSS. -->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>PE-04 · Formularios</title>
+    <link rel="stylesheet" href="../../resources/css/app.css">
+</head>
+<body class="rivera-page bg-slate-100">
+<main class="rivera-content p-6">
+    <section class="bg-white p-4">
+        <input id="text" required type="text" placeholder="Nombre" class="text-black bg-white border-gray-300 focus:bg-white focus:outline-none">
+        <input id="search" type="search" class="border-amber-300">
+        <input id="date" type="date">
+        <input id="time" type="time">
+        <textarea id="notes" class="bg-white text-gray-900"></textarea>
+        <select id="select" class="bg-white"><option>Obra</option></select>
+        <input id="check" type="checkbox" checked>
+        <input id="radio" type="radio" checked>
+        <input id="mixed" type="checkbox">
+        <input id="file" type="file">
+        <input id="readonly" readonly value="Folio" class="bg-slate-50">
+        <fieldset disabled><input id="disabled" value="Inactivo" class="disabled:opacity-50"></fieldset>
+        <input id="error" type="number" aria-invalid="true">
+        <input id="server" class="border-red-500">
+        <table><tr><td><input id="cell" type="number" class="bg-white"></td></tr></table>
+        <div data-theme="light"><input id="light" type="text" class="bg-white text-black"></div>
+    </section>
+</main>
+<output id="result"></output>
+<script>
+    const field = id => document.getElementById(id);
+    const style = (id, pseudo) => getComputedStyle(field(id), pseudo);
+    const errors = [];
+    const check = (ok, label) => { if (!ok) errors.push(label); };
+    const snapshot = () => [...document.querySelectorAll('input,select,textarea')].map(el => {
+        const s = getComputedStyle(el);
+        return [s.color, s.backgroundColor, s.borderColor, s.backgroundImage, s.colorScheme].join('|');
+    }).join(';');
+    field('mixed').indeterminate = true;
+    const light = snapshot();
+    document.documentElement.classList.add('dark');
+    const base = 'rgb(15, 23, 42)';
+    const red = 'rgb(252, 165, 165)';
+    for (const id of ['text', 'search', 'date', 'time', 'notes', 'select', 'file', 'cell']) {
+        check(style(id).backgroundColor === base && style(id).colorScheme === 'dark', id);
+    }
+    check(style('text', '::placeholder').color === 'rgb(148, 163, 184)', 'placeholder');
+    check(style('text').borderColor !== red, 'untouched');
+    check(style('light').backgroundColor === 'rgb(255, 255, 255)', 'light island');
+    check(style('readonly').borderStyle === 'dashed', 'readonly');
+    check(style('disabled').cursor === 'not-allowed', 'disabled');
+    check(style('server').borderColor === red, 'server error');
+    for (const id of ['check', 'radio', 'mixed']) {
+        check(style(id).backgroundImage !== 'none' && style(id).backgroundColor === 'rgb(37, 99, 235)', id);
+    }
+    field('check').checked = false;
+    check(style('check').backgroundColor === base, 'unchecked');
+    field('check').checked = true;
+    for (const [id, color] of [['text', 'rgb(96, 165, 250)'], ['search', 'rgb(251, 191, 36)'], ['error', red]]) {
+        field(id).focus();
+        check(style(id).outlineColor === color && style(id).outlineWidth === '2px', id + ' focus');
+    }
+    document.activeElement.blur();
+    document.documentElement.classList.remove('dark');
+    check(light === snapshot(), 'light restored');
+    field('result').textContent = errors.length ? 'FAIL ' + errors.join(', ') : 'PASS';
+</script>
+</body>
+</html>

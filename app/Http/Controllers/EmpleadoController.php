@@ -276,6 +276,7 @@ $documentosTipos = collect();
 if ($tab === 'documentos') {
     $empleado->load([
         'documentos.documentoTipo',
+        'documentos.validador:id,name',
     ]);
 
     $documentos = $empleado->documentos;

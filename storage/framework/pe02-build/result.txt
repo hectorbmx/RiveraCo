@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html class=""><head><script>window.requestAnimationFrame=fn=>setTimeout(fn,16)</script><style media="screen">
+    html.dark { background-color: var(--rivera-page, #0f172a); }
+</style>
+<script>
+    (() => {
+        const key = 'rivera.theme';
+        const root = document.documentElement;
+
+        function apply(theme) {
+            root.classList.toggle('dark', theme === 'dark');
+        }
+
+        let initial = 'light';
+        try {
+            initial = localStorage.getItem(key);
+        } catch {
+            // Storage may be disabled in this browser.
+        }
+        apply(initial);
+
+        window.riveraTheme = {
+            get current() {
+                return root.classList.contains('dark') ? 'dark' : 'light';
+            },
+            set(theme) {
+                if (theme !== 'dark' && theme !== 'light') return;
+                apply(theme);
+                try {
+                    localStorage.setItem(key, theme);
+                } catch {
+                    // Keep the selection for the current page.
+                }
+            },
+        };
+    })();
+</script>
+<link rel="stylesheet" href="assets/app-CXbnwTND.css"><script defer="" src="../../../node_modules/alpinejs/dist/cdn.min.js"></script></head><body class="rivera-page bg-slate-100"><header class="rivera-nav rivera-topbar sticky top-0 z-40 h-16 flex-shrink-0 bg-white shadow flex items-center justify-between px-6" style="width: 320px;">
+                <div class="flex min-w-0 items-center gap-3">
+                    
+                    <button id="sidebar-toggle" type="button" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-100">
+                        <span class="sr-only">Mostrar/ocultar menú</span>
+                        ☰
+                    </button>
+
+                    <div class="truncate font-semibold text-lg">
+                        Dashboard
+                    </div>
+                </div>
+
+                <div class="rivera-actions flex shrink-0 items-center gap-4">
+                    <button type="button" x-data="{ dark: window.riveraTheme.current === 'dark' }" @click="dark = !dark; window.riveraTheme.set(dark ? 'dark' : 'light')" aria-label="Modo oscuro" :aria-pressed="dark" :title="dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'" class="rivera-theme-toggle inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 print:hidden" aria-pressed="false" title="Cambiar a modo oscuro">
+    <svg aria-hidden="true" class="h-5 w-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"></path>
+    </svg>
+    <svg aria-hidden="true" class="hidden h-5 w-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"></path>
+    </svg>
+</button>
+
+                    
+                    
+                    <div class="relative" x-data="{ openNotifications: false }" @click.outside="openNotifications = false">
+                        <button @click.stop="openNotifications = !openNotifications" class="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors">
+                            <span class="text-xl">🔔</span>
+                            
+                        </button>
+
+                        
+                        <div x-show="openNotifications" @click.stop="" class="rivera-notifications absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden" style="display: none;">
+                            
+                            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                                <h3 class="font-semibold text-sm">Notificaciones</h3>
+                                <a href="Usuario de prueba" class="text-xs text-blue-600 hover:underline">Ver todas</a>
+                            </div>
+
+                            <div class="max-h-96 overflow-y-auto">
+                                
+                                    <div class="p-8 text-center">
+                                        <p class="text-sm text-slate-400 italic">No tienes notificaciones pendientes</p>
+                                    </div>
+                                
+                            </div>
+
+                            
+                        </div>
+                    </div>
+
+                    
+
+                    <span class="rivera-user-name max-w-48 truncate text-sm font-medium" title="Usuario de prueba">Usuario de prueba</span>
+
+                    
+                        <div class="w-9 h-9 rounded-full bg-[#0B265A] text-white flex items-center justify-center shadow-sm" aria-label="Avatar de Usuario de prueba">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5">
+                                <path d="M16 18a4 4 0 0 0-8 0"></path>
+                                <circle cx="12" cy="8" r="4"></circle>
+                            </svg>
+                        </div>
+                    
+                </div>
+            </header><pre id="out">["light","false","rgb(255, 255, 255)","rgb(241, 245, 249)","block","none",764,764]["dark","true","rgb(30, 41, 59)","rgb(15, 23, 42)","none","block",764,764]["dark","true","rgb(30, 41, 59)","rgb(15, 23, 42)","none","block",320,320][16,320,"rgb(30, 41, 59)"]["light","false","rgb(255, 255, 255)","rgb(241, 245, 249)","block","none",320,320]</pre><script>
+window.addEventListener('load',async()=>{
+ const q=s=>document.querySelector(s),b=q('.rivera-theme-toggle'),h=q('header'),p=q('.rivera-notifications'),out=q('#out');
+ const wait=()=>new Promise(r=>setTimeout(r,350));
+ function log(){out.textContent+=JSON.stringify([window.riveraTheme.current,b.getAttribute('aria-pressed'),getComputedStyle(h).backgroundColor,getComputedStyle(document.body).backgroundColor,...Array.from(b.children,e=>getComputedStyle(e).display),h.scrollWidth,h.clientWidth])}
+ log();b.click();await wait();log();h.style.width='320px';q('.rivera-actions div button').click();await wait();log();out.textContent+=JSON.stringify([p.getBoundingClientRect().left,p.getBoundingClientRect().right,getComputedStyle(p).backgroundColor]);b.click();await wait();log();
+});
+</script>
+
+
+</body></html>

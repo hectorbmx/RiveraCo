@@ -2,6 +2,7 @@
 
 namespace App\Console;
 
+use App\Jobs\EnviarAvisoDocumentoEmpleadoRechazado;
 use App\Jobs\EnviarAvisoRequisicionMaterial;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
@@ -19,7 +20,7 @@ class Kernel extends ConsoleKernel
         $schedule->command('maquinas:alertas-preventivo')->dailyAt('08:30')->withoutOverlapping();
         $schedule->command('queue:work', [
             'database',
-            '--queue' => EnviarAvisoRequisicionMaterial::COLA,
+            '--queue' => implode(',', [EnviarAvisoRequisicionMaterial::COLA, EnviarAvisoDocumentoEmpleadoRechazado::COLA]),
             '--stop-when-empty',
             '--max-time' => 50,
             '--timeout' => 55,

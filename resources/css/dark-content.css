@@ -1,0 +1,121 @@
+/* Keep the original palette for print, navigation and documents. */
+@media screen {
+    @scope (html.dark .rivera-content) to (
+        input, select, textarea, option, .ql-editor, [data-theme="light"],
+        .bg-\[\#FFC107\], .bg-\[\#e0ac05\]
+    ) {
+        :scope {
+            color: var(--rivera-text);
+        }
+
+        :scope .bg-white {
+            background-color: var(--rivera-surface);
+        }
+
+        :scope :is(.bg-slate-50, .bg-gray-50, .bg-slate-50\/30, .bg-slate-50\/50, .bg-slate-50\/60,
+                    .bg-slate-50\/70, .bg-slate-50\/80, .bg-gray-50\/50) {
+            background-color: var(--rivera-panel);
+        }
+
+        :scope :is(.bg-slate-100, .bg-gray-100, .bg-slate-200, .bg-gray-200) {
+            background-color: var(--rivera-border);
+        }
+
+        :scope table :is(.text-gray-950, .text-slate-950),
+        :scope :is(.text-black, .text-gray-900, .text-gray-800, .text-slate-900, .text-slate-800,
+                    .text-\[\#0B265A\], .text-\[\#0B1F3A\]) {
+            color: var(--rivera-text);
+        }
+
+        :scope :is(.text-slate-700, .text-slate-600, .text-gray-700, .text-gray-600) {
+            color: var(--rivera-secondary);
+        }
+
+        :scope :is(.text-slate-500, .text-slate-400, .text-gray-500, .text-gray-400) {
+            color: #a8b6ca;
+        }
+
+        :scope :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) {
+            color: var(--rivera-link);
+        }
+
+        :scope :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) {
+            color: #a5b4fc;
+        }
+
+        :scope :is(.text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900) {
+            color: #6ee7b7;
+        }
+
+        :scope :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-rose-600, .text-rose-700, .text-rose-900) {
+            color: #fca5a5;
+        }
+
+        :scope :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-yellow-700) {
+            color: #fcd34d;
+        }
+
+        /* A type selector leaves explicit Tailwind border colors in control. */
+        :where(:scope) :is(div, section, article, aside, header, footer, details, summary, ul, li, form, p, span, a, button, fieldset):where(
+            .border, .border-t, .border-b, .border-l, .border-r
+        ),
+        :scope :is(hr, .border-slate-50, .border-slate-100, .border-slate-200, .border-slate-300,
+                   .border-gray-100, .border-gray-200, .border-gray-300),
+        :scope :is(.divide-slate-100, .divide-slate-200, .divide-gray-100, .divide-gray-200) > :not([hidden]) ~ :not([hidden]) {
+            border-color: var(--rivera-border);
+        }
+
+        :scope :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl) {
+            --tw-shadow-color: rgb(0 0 0 / 30%);
+            --tw-shadow: var(--tw-shadow-colored);
+        }
+
+        :scope :is(.hover\:bg-white, .hover\:bg-gray-50, .hover\:bg-gray-100, .hover\:bg-slate-50,
+                   .hover\:bg-slate-100, .hover\:bg-slate-200, .hover\:bg-blue-50, .hover\:bg-blue-100):hover {
+            background-color: var(--rivera-hover);
+        }
+
+        :scope :is(.hover\:text-blue-700, .hover\:text-blue-800, .hover\:text-blue-900,
+                   .hover\:text-indigo-800, .hover\:text-slate-600, .hover\:text-slate-700,
+                   .hover\:text-slate-800, .hover\:text-slate-900, .hover\:text-gray-700):hover {
+            color: #fff;
+        }
+
+        :scope .dashboard-obra {
+            border-color: var(--rivera-border);
+            border-left-color: var(--acento-obra);
+        }
+
+        :scope .dashboard-obra-cover {
+            background: linear-gradient(135deg, #203858, var(--rivera-panel));
+        }
+    }
+
+    :where(html.dark .rivera-content) :where([data-theme="light"]) {
+        color: #0f172a;
+        background-color: white;
+        color-scheme: light;
+    }
+}
+
+@media screen {
+    @scope (html.dark .rivera-content) to ([data-theme="light"]) {
+        :scope .dashboard-obra-cover img {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 0.25rem;
+        }
+
+        :scope td.text-orange-600 {
+            color: #fdba74;
+        }
+
+        :scope :is(a, button).bg-emerald-600.text-white {
+            background-color: #047857;
+        }
+
+        :scope :is(a, button).bg-emerald-600.text-white:hover {
+            background-color: #065f46;
+        }
+    }
+}

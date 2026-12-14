@@ -26,7 +26,7 @@
 
     {{-- Filtros --}}
     <form method="GET" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_2fr_minmax(11rem,1fr)]">
             <div>
                 <label class="text-xs font-medium text-slate-600">Almacén</label>
                 <select name="almacen_id" class="mt-1 w-full rounded-xl border-slate-300">
@@ -39,7 +39,7 @@
                 </select>
             </div>
 
-            <div class="md:col-span-2">
+            <div>
                 <label class="text-xs font-medium text-slate-600">Buscar (SKU / descripción)</label>
                 <input name="q" value="{{ $q }}" class="mt-1 w-full rounded-xl border-slate-300" placeholder="Ej. CEM-001 o Cemento">
             </div>
@@ -57,7 +57,7 @@
         </div>
     </form>
 @if(isset($totalesPorAlmacen) && $totalesPorAlmacen->count())
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-3">
         @foreach($almacenes as $a)
             @php $t = $totalesPorAlmacen[$a->id] ?? null; @endphp
             @if(!$t) @continue @endif
@@ -120,7 +120,7 @@
             </table>
         </div>
 
-        <div class="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="stock-pagination flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3">
             <form method="GET" class="flex items-center gap-2 text-sm text-slate-600">
                 @foreach(request()->except(['page', 'per_page']) as $name => $value)
                     @if(!is_array($value))

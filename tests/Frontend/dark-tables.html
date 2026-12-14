@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>PE-05 · Tablas y paginación</title>
+    <link rel="stylesheet" href="../../resources/css/app.css">
+    <style>
+        #scroll { width: 320px; height: 120px; }
+        #scroll table { width: 640px; }
+        #scroll td, #scroll th { height: 40px; }
+        .presupuestos-table thead { background: #0B265A; color: white; }
+        .presupuestos-table tbody tr:focus-within { background: #dce9fa; }
+    </style>
+</head>
+<body>
+<main class="rivera-content">
+    <div class="overflow-auto" id="scroll">
+        <table>
+            <thead id="header" class="sticky top-0 bg-gray-50 text-gray-600">
+                <tr><th>Concepto</th><th>Importe</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                <tr id="first" class="group hover:bg-slate-50">
+                    <td id="pin" class="sticky left-0 bg-white group-hover:bg-slate-50">Obra</td>
+                    <td><input id="amount" type="number" value="10"></td>
+                </tr>
+                <tr id="second"><td class="text-slate-700">Servicio</td><td>20</td></tr>
+                <tr id="selected" aria-selected="true"><td>Seleccionado</td><td>30</td></tr>
+                <tr id="warning" class="bg-amber-50/60 hover:bg-slate-50"><td><button id="action">Revisar</button></td><td>40</td></tr>
+                <tr id="error" class="bg-red-50 text-red-900"><td>Baja</td><td><span id="badge" class="bg-green-100 text-green-800">OK</span></td></tr>
+                <tr><td id="credit" class="bg-green-50">Abono</td><td>50</td></tr>
+            </tbody>
+            <tfoot id="total" class="bg-slate-50 text-gray-900"><tr><td>Total</td><td>150</td></tr></tfoot>
+        </table>
+    </div>
+    <table class="presupuestos-table">
+        <thead id="brand"><tr><th>Presupuestos</th></tr></thead>
+        <tbody><tr id="budget"><td><a id="link" href="#budget">Ver</a></td></tr></tbody>
+    </table>
+    <nav role="navigation">
+        <span aria-disabled="true"><span id="disabled" class="bg-white text-gray-500 cursor-default">Anterior</span></span>
+        <span aria-current="page"><span id="current" class="bg-white text-gray-500 cursor-default dark:bg-gray-800">1</span></span>
+        <a class="bg-white text-gray-700 dark:bg-gray-800" id="next" href="#next">2</a>
+    </nav>
+    <div data-theme="light"><table class="bg-white" id="document"><tr><td>Documento</td></tr></table></div>
+</main>
+<output id="result"></output>
+<script>
+    const el = id => document.getElementById(id);
+    const css = id => getComputedStyle(el(id));
+    const bg = id => css(id).backgroundColor;
+    const errors = [];
+    const check = (ok, key) => { if (!ok) errors.push(key); };
+    const snap = () => [...document.querySelectorAll('main [id]')].map(node => {
+        const s = getComputedStyle(node);
+        return [s.backgroundColor, s.color, s.borderColor].join('|');
+    }).join(';');
+    const light = snap();
+
+    document.documentElement.classList.add('dark');
+    check(bg('first') !== bg('second'), 'stripe');
+    check(bg('header') === 'rgb(37, 52, 75)' && bg('total') === bg('header'), 'headers and totals');
+    check(bg('brand') === 'rgb(11, 38, 90)', 'brand');
+    check(bg('amount') === 'rgb(15, 23, 42)', 'field');
+    check(bg('badge') === 'rgb(16, 60, 54)' && bg('document') === 'rgb(255, 255, 255)', 'badge and document');
+    check(bg('selected') === 'rgb(25, 56, 93)', 'selection');
+    check(bg('credit') === 'rgb(16, 60, 54)' && bg('error') === 'rgb(80, 35, 51)', 'status');
+    check(bg('current') === 'rgb(29, 78, 216)' && css('current').color === 'rgb(255, 255, 255)', 'page');
+    check(css('disabled').color !== css('next').color, 'disabled page');
+    check(css('scroll').scrollbarColor !== 'auto', 'scrollbar');
+    el('amount').focus();
+    check(bg('pin') === bg('first') && bg('first') === 'rgb(51, 65, 85)', 'pinned focus');
+    el('action').focus();
+    check(bg('warning') === 'rgb(73, 53, 24)', 'warning focus');
+    el('link').focus();
+    check(bg('budget') === 'rgb(51, 65, 85)', 'custom focus');
+    el('link').blur();
+    const box = el('scroll');
+    box.scrollTo(100, 60);
+    check(box.scrollTop > 0 && el('header').getBoundingClientRect().top === box.getBoundingClientRect().top, 'sticky header');
+    check(box.scrollLeft > 0 && el('pin').getBoundingClientRect().left === box.getBoundingClientRect().left, 'sticky column');
+    box.scrollTo(0, 0);
+    document.documentElement.classList.remove('dark');
+    check(snap() === light, 'light restored');
+    el('result').textContent = errors.length ? 'FAIL ' + errors.join(', ') : 'PASS';
+</script>
+</body>
+</html>

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1\Gerencial;
 
 use App\Http\Controllers\Controller;
 use App\Models\Empleado; // AJUSTA: este es el modelo de tu tabla empleados
+use App\Models\EmpleadoDocumento;
 use App\Models\ObraAsistencia;
 use App\Models\ObraEmpleado;
 use App\Services\Asistencias\AsistenciaResumenService;
+use App\Services\Empleados\EmpleadoExpedienteZipService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
@@ -270,7 +272,36 @@ public function show(Request $request, Empleado $empleado, AsistenciaResumenServ
                 $obraActual?->id ? (int) $obraActual->id : null
             ),
             'asistencias' => $asistencias,
+            'documentos' => $request->user()?->can('empleados.access')
+                ? $empleado->documentos()->vigentes()->with('documentoTipo:id,nombre')->get()->map(
+                    fn (EmpleadoDocumento $documento) => [
+                        'id' => $documento->id,
+                        'nombre' => $documento->nombre_documento ?: $documento->documentoTipo?->nombre ?: $documento->nombre_mostrar,
+                        'fecha_documento' => $documento->fecha_documento?->toDateString(),
+                        'fecha_vencimiento' => $documento->fecha_vencimiento?->toDateString(),
+                        'archivo' => (bool) $documento->archivo_path,
+                    ]
+                )->values()
+                : null,
         ]
+    ]);
+}
+
+public function documento(Request $request, Empleado $empleado, int $documento, EmpleadoExpedienteZipService $expedientes)
+{
+    abort_unless($request->user()?->can('empleados.access'), 403);
+
+    $registro = $empleado->documentos()->vigentes()->findOrFail($documento);
+    $archivo = $expedientes->archivo($registro);
+    abort_if($archivo === null, 404);
+    [$ruta, $nombre] = $archivo;
+    $mime = mime_content_type($ruta);
+    abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true), 415);
+
+    return response()->download($ruta, $nombre, [
+        'Content-Type' => $mime,
+        'Cache-Control' => 'private, no-store',
+        'X-Content-Type-Options' => 'nosniff',
     ]);
 }
 }

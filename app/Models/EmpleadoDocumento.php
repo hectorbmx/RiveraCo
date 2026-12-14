@@ -29,6 +29,7 @@ class EmpleadoDocumento extends Model
         'estatus_validacion',
         'validado_por',
         'validado_en',
+        'motivo_rechazo',
         'observaciones',
         'created_by',
         'updated_by',

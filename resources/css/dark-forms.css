@@ -1,0 +1,97 @@
+@media screen {
+    /* A separate scope also reaches editable fields inside tables and notices. */
+    @scope (html.dark .rivera-content) to ([data-theme="light"], .ql-editor) {
+        :scope {
+            --rivera-field-border: #788ba5;
+            --rivera-focus: #60a5fa;
+            --rivera-error: #fca5a5;
+        }
+
+        :scope.rivera-content :is(input, select, textarea):not(:where(
+            [type="hidden"], [type="submit"], [type="reset"], [type="button"],
+            [type="image"], [type="color"], [type="range"]
+        )) {
+            color-scheme: dark;
+            color: var(--rivera-text);
+            caret-color: currentColor;
+            background-color: var(--rivera-field);
+            border-color: var(--rivera-field-border);
+            accent-color: var(--rivera-focus);
+        }
+
+        :scope.rivera-content :is(input, textarea)::placeholder {
+            color: var(--rivera-muted);
+            opacity: 1;
+        }
+
+        :scope.rivera-content select :is(option, optgroup) {
+            background-color: var(--rivera-field);
+            color: var(--rivera-text);
+        }
+
+        :scope.rivera-content select option:disabled {
+            color: var(--rivera-muted);
+        }
+
+        :scope.rivera-content select[multiple] option:checked {
+            background-color: #1d4ed8;
+            color: white;
+        }
+
+        :scope.rivera-content input[type="file"]::file-selector-button {
+            background-color: var(--rivera-hover);
+            color: var(--rivera-text);
+            border-color: var(--rivera-field-border);
+        }
+
+        :scope.rivera-content input[type="file"]:enabled::file-selector-button:hover {
+            background-color: #475569;
+        }
+
+        :scope.rivera-content :is(input, textarea)[readonly] {
+            background-color: var(--rivera-surface);
+            color: var(--rivera-secondary);
+            border-style: dashed;
+        }
+
+        :scope.rivera-content :is(input, select, textarea):disabled {
+            background-color: var(--rivera-border);
+            color: var(--rivera-secondary);
+            opacity: 1;
+            cursor: not-allowed;
+        }
+
+        /* Tailwind Forms draws the check and radio marks as background images. */
+        :scope.rivera-content input:is([type="checkbox"]:checked, [type="radio"]:checked, [type="checkbox"]:indeterminate) {
+            background-color: #2563eb;
+            border-color: var(--rivera-link);
+        }
+
+        :scope.rivera-content input:is([type="checkbox"], [type="radio"]):disabled {
+            opacity: 0.65;
+        }
+
+        :scope.rivera-content input.border-amber-300 {
+            --rivera-focus: #fbbf24;
+            border-color: var(--rivera-focus);
+        }
+
+        :scope.rivera-content :is(input, select, textarea):focus {
+            border-color: var(--rivera-focus);
+            outline: 2px solid var(--rivera-focus);
+            outline-offset: 2px;
+            --tw-ring-color: transparent;
+            --tw-ring-offset-color: transparent;
+        }
+
+        /* Avoid flagging untouched required fields on the initial render. */
+        :scope.rivera-content :is(input, select, textarea):is(
+            [aria-invalid="true"], :user-invalid, .is-invalid,
+            .border-red-200, .border-red-300, .border-red-400, .border-red-500, .border-red-600,
+            .border-rose-400, .border-rose-500, .ring-red-500
+        ) {
+            --rivera-focus: var(--rivera-error);
+            border-color: var(--rivera-error);
+        }
+    }
+}
