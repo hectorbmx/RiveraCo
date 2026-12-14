@@ -316,41 +316,31 @@
                                 </td>
 
                                 <td class="px-3 py-3 align-top">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        @if($fileUrl)
-                                            <a href="{{ $fileUrl }}"
-                                               target="_blank"
-                                               class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
-                                                Abrir
-                                            </a>
-                                        @endif
-
+                                    <div class="flex items-center gap-2 whitespace-nowrap">
                                         @can(\App\Http\Controllers\EmpleadoDocumentoController::PERMISO_VALIDAR_DOCUMENTOS)
                                             @if($doc->vigente && $doc->archivo_path && $doc->estatus_validacion === 'pendiente')
                                                 <form method="POST" action="{{ route('empleados.documentos.revisar', [$empleado, $doc]) }}">
                                                     @csrf
                                                     @method('PATCH')
                                                     <button type="submit" name="decision" value="validado"
-                                                            class="rounded-lg border border-green-300 px-3 py-1.5 text-xs text-green-700 hover:bg-green-50">
-                                                        Validar
+                                                            title="Validar" aria-label="Validar"
+                                                            class="inline-flex items-center justify-center rounded-lg border border-green-300 p-2 text-green-700 hover:bg-green-50">
+                                                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                            <path d="M20 6 9 17l-5-5" />
+                                                        </svg>
                                                     </button>
                                                 </form>
-                                                <details class="basis-full">
-                                                    <summary class="w-fit cursor-pointer rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">
-                                                        Rechazar
-                                                    </summary>
-                                                    <form method="POST" action="{{ route('empleados.documentos.revisar', [$empleado, $doc]) }}" class="mt-2 space-y-2">
-                                                        @csrf
-                                                        @method('PATCH')
-                                                        <input type="hidden" name="decision" value="rechazado">
-                                                        <label for="motivo-rechazo-{{ $doc->id }}" class="block text-xs font-medium text-slate-700">Motivo del rechazo</label>
-                                                        <textarea id="motivo-rechazo-{{ $doc->id }}" name="motivo_rechazo" required maxlength="1000" rows="2"
-                                                                  class="w-full rounded-lg border-slate-300 text-xs"></textarea>
-                                                        <button type="submit" class="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800">
-                                                            Confirmar rechazo
-                                                        </button>
-                                                    </form>
-                                                </details>
+                                                <button type="button"
+                                                        data-rechazar-toggle="{{ $doc->id }}"
+                                                        aria-expanded="false"
+                                                        aria-controls="rechazo-doc-{{ $doc->id }}"
+                                                        title="Rechazar" aria-label="Rechazar"
+                                                        class="inline-flex items-center justify-center rounded-lg border border-amber-300 p-2 text-amber-700 hover:bg-amber-50">
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <path d="M18 6 6 18" />
+                                                        <path d="m6 6 12 12" />
+                                                    </svg>
+                                                </button>
                                             @endif
                                         @endcan
 
@@ -361,11 +351,39 @@
                                             @method('DELETE')
 
                                             <button type="submit"
-                                                    class="rounded-lg border border-red-300 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50">
-                                                Eliminar
+                                                    title="Eliminar" aria-label="Eliminar"
+                                                    class="inline-flex items-center justify-center rounded-lg border border-red-300 p-2 text-red-600 hover:bg-red-50">
+                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <path d="M3 6h18" />
+                                                    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                                    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                                                    <line x1="10" x2="10" y1="11" y2="17" />
+                                                    <line x1="14" x2="14" y1="11" y2="17" />
+                                                </svg>
                                             </button>
                                         </form>
                                     </div>
+
+                                    @can(\App\Http\Controllers\EmpleadoDocumentoController::PERMISO_VALIDAR_DOCUMENTOS)
+                                        @if($doc->vigente && $doc->archivo_path && $doc->estatus_validacion === 'pendiente')
+                                            <form id="rechazo-doc-{{ $doc->id }}" method="POST" action="{{ route('empleados.documentos.revisar', [$empleado, $doc]) }}" class="hidden mt-2 w-56 space-y-2">
+                                                @csrf
+                                                @method('PATCH')
+                                                <input type="hidden" name="decision" value="rechazado">
+                                                <label for="motivo-rechazo-{{ $doc->id }}" class="block text-xs font-medium text-slate-700">Motivo del rechazo</label>
+                                                <textarea id="motivo-rechazo-{{ $doc->id }}" name="motivo_rechazo" required maxlength="1000" rows="2"
+                                                          class="w-full rounded-lg border-slate-300 text-xs"></textarea>
+                                                <div class="flex items-center gap-2">
+                                                    <button type="submit" class="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800">
+                                                        Confirmar rechazo
+                                                    </button>
+                                                    <button type="button" data-rechazar-cerrar="{{ $doc->id }}" class="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">
+                                                        Cancelar
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        @endif
+                                    @endcan
                                 </td>
                             </tr>
                         @endforeach
@@ -388,6 +406,27 @@
         document.getElementById('cancelar-modal-documento')?.addEventListener('click', () => modal.close());
         modal?.addEventListener('click', event => { if (event.target === modal) modal.close(); });
         if (@json($errors->any() && old('_formulario') === 'documento')) modal?.showModal();
+        document.querySelectorAll('[data-rechazar-toggle]').forEach((boton) => {
+            boton.addEventListener('click', () => {
+                const docId = boton.dataset.rechazarToggle;
+                const form = document.getElementById(`rechazo-doc-${docId}`);
+                if (!form) return;
+                const abierto = !form.classList.toggle('hidden');
+                boton.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+                if (abierto) {
+                    document.getElementById(`motivo-rechazo-${docId}`)?.focus();
+                }
+            });
+        });
+        document.querySelectorAll('[data-rechazar-cerrar]').forEach((boton) => {
+            boton.addEventListener('click', () => {
+                const docId = boton.dataset.rechazarCerrar;
+                const form = document.getElementById(`rechazo-doc-${docId}`);
+                const toggle = document.querySelector(`[data-rechazar-toggle="${docId}"]`);
+                form?.classList.add('hidden');
+                toggle?.setAttribute('aria-expanded', 'false');
+            });
+        });
         const todos = document.getElementById('seleccionar-todos-documentos');
         const opciones = Array.from(document.querySelectorAll('.seleccion-documento:not(:disabled)'));
         if (!todos) return;
