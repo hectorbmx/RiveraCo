@@ -48,7 +48,7 @@
         }
     }
 </style>
-<div class="max-w-8xl mx-auto">
+<div class="max-w-9xl mx-auto">
 
 
 

@@ -206,15 +206,15 @@
                 <table class="min-w-full text-sm">
                     <thead class="bg-[#0B265A] text-white">
                         <tr>
-                            @can('empleados.access')<th class="px-4 py-3 text-left"><label class="inline-flex items-center gap-2"><input type="checkbox" id="seleccionar-todos-documentos" aria-label="Seleccionar todos los documentos"> Todos</label></th>@endcan
-                            <th class="px-4 py-3 text-left font-semibold">Tipo</th>
-                            <th class="px-4 py-3 text-left font-semibold">Nombre</th>
-                            <th class="px-4 py-3 text-left font-semibold">Fecha</th>
-                            <th class="px-4 py-3 text-left font-semibold">Vencimiento</th>
-                            <th class="px-4 py-3 text-left font-semibold">Vigente</th>
-                            <th class="px-4 py-3 text-left font-semibold">Validación</th>
-                            <th class="px-4 py-3 text-left font-semibold">Archivo</th>
-                            <th class="px-4 py-3 text-left font-semibold">Acciones</th>
+                            @can('empleados.access')<th class="px-3 py-3 text-left"><label class="inline-flex items-center gap-2"><input type="checkbox" id="seleccionar-todos-documentos" aria-label="Seleccionar todos los documentos"> Todos</label></th>@endcan
+                            <th class="px-3 py-3 text-left font-semibold">Tipo</th>
+                            <th class="px-3 py-3 text-left font-semibold">Nombre</th>
+                            <th class="px-3 py-3 text-left font-semibold">Fecha</th>
+                            <th class="px-3 py-3 text-left font-semibold">Vencimiento</th>
+                            <th class="px-3 py-3 text-left font-semibold">Vigente</th>
+                            <th class="px-3 py-3 text-left font-semibold">Validación</th>
+                            <th class="px-3 py-3 text-left font-semibold">Archivo</th>
+                            <th class="px-3 py-3 text-left font-semibold">Acciones</th>
                         </tr>
                     </thead>
 
@@ -226,38 +226,38 @@
                             @endphp
 
                             <tr id="documento-{{ $doc->id }}" class="scroll-mt-24 hover:bg-slate-50 target:bg-blue-50">
-                                @can('empleados.access')<td class="px-4 py-3 align-top"><input type="checkbox" form="descargar-documentos-seleccion" name="documentos[]" value="{{ $doc->id }}" class="seleccion-documento" aria-label="Seleccionar {{ $nombreMostrar }}" @disabled(!$fileUrl)></td>@endcan
-                                <td class="px-4 py-3 align-top">
+                                @can('empleados.access')<td class="px-3 py-3 align-top"><input type="checkbox" form="descargar-documentos-seleccion" name="documentos[]" value="{{ $doc->id }}" class="seleccion-documento" aria-label="Seleccionar {{ $nombreMostrar }}" @disabled(!$fileUrl)></td>@endcan
+                                <td class="px-3 py-3 align-top">
                                     {{ str_replace('_', ' ', $doc->tipo_documento) }}
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top">
                                     <div class="font-medium text-slate-800">
                                         {{ $nombreMostrar }}
                                     </div>
 
                                     @if($doc->archivo_nombre_original)
-                                        <div class="text-xs text-slate-500 mt-1">
+                                        <div class="text-xs text-slate-500 mt-1 break-all">
                                             Archivo original: {{ $doc->archivo_nombre_original }}
                                         </div>
                                     @endif
 
                                     @if($doc->observaciones)
-                                        <div class="text-xs text-slate-500 mt-1">
+                                        <div class="text-xs text-slate-500 mt-1 break-words">
                                             {{ $doc->observaciones }}
                                         </div>
                                     @endif
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top whitespace-nowrap">
                                     {{ $doc->fecha_documento ? $doc->fecha_documento->format('d/m/Y') : '—' }}
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top whitespace-nowrap">
                                     {{ $doc->fecha_vencimiento ? $doc->fecha_vencimiento->format('d/m/Y') : '—' }}
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top">
                                     @if($doc->vigente)
                                         <span class="inline-flex rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
                                             Sí
@@ -269,7 +269,7 @@
                                     @endif
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top">
                                     @if($doc->estatus_validacion === 'validado')
                                         <span class="inline-flex rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-700">
                                             Validado
@@ -297,7 +297,7 @@
                                     @endif
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top">
                                     @if($fileUrl)
                                         <a href="{{ $fileUrl }}"
                                            target="_blank"
@@ -306,7 +306,7 @@
                                         </a>
 
                                         @if($doc->mime_type)
-                                            <div class="text-xs text-slate-500 mt-1">
+                                            <div class="text-xs text-slate-500 mt-1 break-all">
                                                 {{ $doc->mime_type }}
                                             </div>
                                         @endif
@@ -315,7 +315,7 @@
                                     @endif
                                 </td>
 
-                                <td class="px-4 py-3 align-top">
+                                <td class="px-3 py-3 align-top">
                                     <div class="flex flex-wrap items-center gap-2">
                                         @if($fileUrl)
                                             <a href="{{ $fileUrl }}"

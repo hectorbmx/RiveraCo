@@ -3,7 +3,7 @@
 @section('title', 'Expediente del empleado')
 
 @section('content')
-<div class="max-w-6xl mx-auto">
+<div class="w-full max-w-full mx-auto">
 
     {{-- Header expediente --}}
     <div class="flex items-center justify-between mb-4">
