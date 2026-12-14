@@ -117,6 +117,18 @@ class FacturaOrdenCompraService
         return max(0, round((float) $factura->total - (float) $factura->monto_comprometido - (float) $factura->monto_sat, 2));
     }
 
+    public function esProgramable(OrdenCompra $orden, SatCfdi $factura): bool
+    {
+        $monedaOrden = strtoupper(trim((string) ($orden->moneda ?: 'MXN')));
+        $monedaFactura = strtoupper(trim((string) ($factura->moneda ?: 'MXN')));
+
+        return $this->esFacturable($orden)
+            && (int) $factura->orden_compra_id === (int) $orden->id
+            && (bool) $factura->fecha_emision
+            && $monedaFactura === $monedaOrden
+            && $this->saldoProgramable($factura) > 0;
+    }
+
     private function leerXml(UploadedFile $xml): array
     {
         $contenido = $xml->getContent();

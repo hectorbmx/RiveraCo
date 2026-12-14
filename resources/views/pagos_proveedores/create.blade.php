@@ -3,11 +3,18 @@
 @section('title', 'Programar pago a proveedor')
 
 @section('content')
+@php
+    $facturasOrdenInicial = collect($facturasPorOrden->get($ordenSeleccionada, []));
+    $facturaInicial = $facturasOrdenInicial->firstWhere('id', $facturaSeleccionada)
+        ?? ($facturasOrdenInicial->count() === 1 ? $facturasOrdenInicial->first() : null);
+    $fechaSugeridaInicial = $facturaInicial['sugerida'] ?? now()->toDateString();
+    $saldoInicial = isset($facturaInicial['saldo']) ? number_format((float) $facturaInicial['saldo'], 2, '.', '') : '';
+@endphp
 <div class="max-w-4xl mx-auto p-6">
     <div class="flex items-center justify-between mb-6">
         <div>
             <h1 class="text-2xl font-bold text-[#0B265A]">Programar pago a proveedor</h1>
-            <p class="text-sm text-slate-500">Selecciona una orden autorizada que aun no tenga pago activo.</p>
+            <p class="text-sm text-slate-500">Selecciona una orden autorizada y la factura con saldo disponible por programar.</p>
         </div>
         <a href="{{ route('pagos-proveedores.index') }}" class="text-sm text-slate-600 hover:underline">Volver</a>
     </div>
@@ -16,11 +23,17 @@
         <div class="mb-4 rounded-lg bg-red-100 p-3 text-sm text-red-700">{{ session('error') }}</div>
     @endif
 
+    @if($ordenes->isEmpty())
+        <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            No hay órdenes autorizadas con facturas disponibles para programar pago.
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('pagos-proveedores.store') }}" class="bg-white rounded-2xl shadow p-6 space-y-5">
         @csrf
 
         <div>
-            <label class="block text-sm font-medium text-slate-700 mb-1">Orden de compra</label>
+            <label for="orden_compra_id" class="block text-sm font-medium text-slate-700 mb-1">Orden de compra</label>
             <input type="search"
                    id="orden_compra_search"
                    class="mb-2 w-full rounded-xl border-slate-300 text-sm"
@@ -33,32 +46,41 @@
                             ?? ($oc->centroCosto ? (($oc->centroCosto->codigo ? $oc->centroCosto->codigo.' - ' : '').$oc->centroCosto->nombre) : 'Compra general');
                     @endphp
                     <option value="{{ $oc->id }}"
-                            data-monto="{{ $oc->total }}"
-                            data-moneda="{{ $oc->moneda ?? 'MXN' }}"
-                            data-fecha-oc="{{ optional($oc->fecha)->format('Y-m-d') }}"
-                            data-dias-credito="{{ (int) ($oc->proveedor?->dias_credito ?? 0) }}"
-                            @selected(old('orden_compra_id', $ordenSeleccionada?->id) == $oc->id)>
-                        {{ $oc->folio }} | {{ $oc->proveedor->nombre ?? '-' }} | {{ $destino }} | ${{ number_format($oc->total, 2) }}
+                            @selected((int) $ordenSeleccionada === (int) $oc->id)>
+                        {{ $oc->folio }} | {{ $oc->proveedor->nombre ?? '-' }} | {{ $destino }} | ${{ number_format($oc->total, 2) }} {{ $oc->moneda ?? 'MXN' }}
                     </option>
                 @endforeach
             </select>
             @error('orden_compra_id')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
         </div>
 
+        <div>
+            <label for="sat_cfdi_id" class="block text-sm font-medium text-slate-700 mb-1">Factura (CFDI)</label>
+            <select name="sat_cfdi_id" id="sat_cfdi_id" class="w-full rounded-xl border-slate-300" required>
+                <option value="">Selecciona factura</option>
+                @foreach($facturasOrdenInicial as $factura)
+                    <option value="{{ $factura['id'] }}"
+                            @selected((int) ($facturaInicial['id'] ?? 0) === (int) $factura['id'])>
+                        {{ $factura['folio'] }} | Emisión: {{ $factura['emision'] }} | Saldo: ${{ number_format((float) $factura['saldo'], 2) }} {{ $factura['moneda'] }}
+                    </option>
+                @endforeach
+            </select>
+            @error('sat_cfdi_id')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+        </div>
+
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">Fecha probable de pago</label>
-                @php
-                    $fechaSugeridaInicial = $ordenSeleccionada?->fecha
-                        ? $ordenSeleccionada->fecha->copy()->addDays((int) ($ordenSeleccionada->proveedor?->dias_credito ?? 0))->toDateString()
-                        : now()->toDateString();
-                @endphp
+                <label for="fecha_programada" class="block text-sm font-medium text-slate-700 mb-1">Fecha probable de pago</label>
                 <input type="date" name="fecha_programada" id="fecha_programada"
                        data-has-old-value="{{ old('fecha_programada') ? '1' : '0' }}"
                        value="{{ old('fecha_programada', $fechaSugeridaInicial) }}"
                        class="w-full rounded-xl border-slate-300" required>
                 <p id="fecha_sugerida_hint" class="mt-1 text-xs text-slate-500">
-                    Selecciona una orden para calcular la fecha sugerida con los dias de credito del proveedor.
+                    @if($facturaInicial)
+                        Sugerido: {{ $facturaInicial['sugerida_texto'] }} ({{ $facturaInicial['dias'] }} dia{{ $facturaInicial['dias'] === 1 ? '' : 's' }} de credito desde la fecha de la factura).
+                    @else
+                        Selecciona una factura para calcular la fecha sugerida con los dias de credito del proveedor.
+                    @endif
                 </p>
                 @error('fecha_programada')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
@@ -88,10 +110,20 @@
             </div>
 
             <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">Monto</label>
-                <input type="number" step="0.01" min="0.01" name="monto" id="monto"
-                       value="{{ old('monto', $ordenSeleccionada?->total) }}"
+                <label for="monto" class="block text-sm font-medium text-slate-700 mb-1">Monto</label>
+                <input type="number" step="0.01" min="0.01"
+                       @if($saldoInicial !== '') max="{{ $saldoInicial }}" @endif
+                       name="monto" id="monto"
+                       data-has-old-value="{{ old('monto') !== null ? '1' : '0' }}"
+                       value="{{ old('monto', $saldoInicial) }}"
                        class="w-full rounded-xl border-slate-300" required>
+                <p id="monto_saldo_hint" class="mt-1 text-xs text-slate-500">
+                    @if($facturaInicial)
+                        Saldo disponible: ${{ number_format((float) $facturaInicial['saldo'], 2) }} {{ $facturaInicial['moneda'] }}
+                    @else
+                        Selecciona una factura para ver el saldo disponible.
+                    @endif
+                </p>
                 @error('monto')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
         </div>
@@ -116,60 +148,108 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const select = document.getElementById('orden_compra_id');
+    const facturaSelect = document.getElementById('sat_cfdi_id');
     const search = document.getElementById('orden_compra_search');
     const monto = document.getElementById('monto');
+    const montoHint = document.getElementById('monto_saldo_hint');
     const fechaProgramada = document.getElementById('fecha_programada');
     const fechaHint = document.getElementById('fecha_sugerida_hint');
     const originalOptions = Array.from(select?.options || []);
+    const facturasPorOrden = @json($facturasPorOrden);
+    let initialFacturaId = @json((int) ($facturaInicial['id'] ?? $facturaSeleccionada));
 
-    function formatDateMx(date) {
-        return date.toLocaleDateString('es-MX', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
+    function formatCurrency(value) {
+        return Number(value).toLocaleString('es-MX', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
         });
     }
 
-    function syncOrdenSeleccionada() {
-        const option = select.selectedOptions[0];
-        if (!option?.value) {
-            if (monto) monto.value = '';
+    function getFacturasOrden(ordenId) {
+        return Array.isArray(facturasPorOrden[ordenId]) ? facturasPorOrden[ordenId] : [];
+    }
+
+    function syncFacturaSeleccionada() {
+        const facturas = getFacturasOrden(select.value);
+        const factura = facturas.find((item) => String(item.id) === String(facturaSelect.value));
+
+        if (!factura) {
+            if (monto) {
+                if (monto.dataset.hasOldValue !== '1') {
+                    monto.value = '';
+                }
+                monto.dataset.hasOldValue = '0';
+                monto.removeAttribute('max');
+            }
+            if (montoHint) {
+                montoHint.textContent = 'Selecciona una factura para ver el saldo disponible.';
+            }
+            if (fechaProgramada) {
+                fechaProgramada.dataset.hasOldValue = '0';
+            }
             if (fechaHint) {
-                fechaHint.textContent = 'Selecciona una orden para calcular la fecha sugerida con los dias de credito del proveedor.';
+                fechaHint.textContent = 'Selecciona una factura para calcular la fecha sugerida con los dias de credito del proveedor.';
             }
             return;
         }
 
-        if (option?.dataset?.monto) {
-            monto.value = Number(option.dataset.monto).toFixed(2);
+        if (monto) {
+            const saldo = Number(factura.saldo || 0).toFixed(2);
+            monto.max = saldo;
+            if (monto.dataset.hasOldValue !== '1') {
+                monto.value = saldo;
+            }
+            monto.dataset.hasOldValue = '0';
+        }
+        if (montoHint) {
+            montoHint.textContent = `Saldo disponible: $${formatCurrency(factura.saldo)} ${factura.moneda}`;
         }
 
-        if (!fechaProgramada || !fechaHint) return;
-
-        const fechaOc = option?.dataset?.fechaOc;
-        const diasCredito = Number(option?.dataset?.diasCredito || 0);
-
-        if (!fechaOc) {
-            fechaHint.textContent = 'Selecciona una orden para calcular la fecha sugerida con los dias de credito del proveedor.';
-            return;
+        if (fechaProgramada) {
+            if (fechaProgramada.dataset.hasOldValue !== '1' && factura.sugerida) {
+                fechaProgramada.value = factura.sugerida;
+            }
+            fechaProgramada.dataset.hasOldValue = '0';
         }
-
-        const fechaSugerida = new Date(`${fechaOc}T00:00:00`);
-        if (Number.isNaN(fechaSugerida.getTime())) {
-            fechaHint.textContent = 'No se pudo calcular la fecha sugerida para esta orden.';
-            return;
+        if (fechaHint) {
+            const dias = Number(factura.dias || 0);
+            fechaHint.textContent = `Sugerido: ${factura.sugerida_texto} (${dias} dia${dias === 1 ? '' : 's'} de credito desde la fecha de la factura).`;
         }
+    }
 
-        fechaSugerida.setDate(fechaSugerida.getDate() + diasCredito);
-        const fechaIso = fechaSugerida.toISOString().slice(0, 10);
-        if (fechaProgramada.dataset.hasOldValue !== '1') {
-            fechaProgramada.value = fechaIso;
+    function syncOrdenSeleccionada() {
+        const facturas = getFacturasOrden(select.value);
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = facturas.length > 0 ? 'Selecciona factura' : 'Sin facturas disponibles';
+
+        facturaSelect.innerHTML = '';
+        facturaSelect.appendChild(placeholder);
+
+        facturas.forEach((factura) => {
+            const option = document.createElement('option');
+            option.value = String(factura.id);
+            option.textContent = `${factura.folio} | Emisión: ${factura.emision} | Saldo: $${formatCurrency(factura.saldo)} ${factura.moneda}`;
+            facturaSelect.appendChild(option);
+        });
+
+        facturaSelect.disabled = !select.value || facturas.length === 0;
+
+        if (initialFacturaId && facturas.some((item) => Number(item.id) === Number(initialFacturaId))) {
+            facturaSelect.value = String(initialFacturaId);
+        } else if (facturas.length === 1) {
+            facturaSelect.value = String(facturas[0].id);
+        } else {
+            facturaSelect.value = '';
         }
-        fechaProgramada.dataset.hasOldValue = '0';
-        fechaHint.textContent = `Sugerido: ${formatDateMx(fechaSugerida)} (${diasCredito} dia${diasCredito === 1 ? '' : 's'} de credito desde la fecha de la OC).`;
+        initialFacturaId = 0;
+
+        syncFacturaSeleccionada();
     }
 
     select?.addEventListener('change', syncOrdenSeleccionada);
+    facturaSelect?.addEventListener('change', syncFacturaSeleccionada);
+
     search?.addEventListener('input', () => {
         const term = search.value.trim().toLowerCase();
         const currentValue = select.value;
@@ -188,13 +268,11 @@ document.addEventListener('DOMContentLoaded', () => {
             select.value = currentValue;
         } else {
             select.value = '';
+            syncOrdenSeleccionada();
         }
-        syncOrdenSeleccionada();
     });
 
-    if (select?.value) {
-        syncOrdenSeleccionada();
-    }
+    syncOrdenSeleccionada();
 });
 </script>
 @endsection
