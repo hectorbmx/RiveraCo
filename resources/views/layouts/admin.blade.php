@@ -535,9 +535,10 @@
                             : null;
                     @endphp
 
-                    <span class="rivera-user-name max-w-48 truncate text-sm font-medium" title="{{ $headerUser->name }}">{{ $headerUser->name }}</span>
-
-                    <div x-data="{ photoFailed: false }">
+                    <div class="relative" x-data="{ open: false, photoFailed: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+                    <button type="button" @click="open = !open" :aria-expanded="open.toString()" aria-haspopup="true"
+                            aria-label="Abrir menú de usuario" class="flex items-center gap-2 rounded-lg p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500">
+                    <span class="rivera-user-name max-w-48 truncate text-sm font-medium">{{ $headerUser->name }}</span>
                     @if($headerUserPhoto)
                         <img
                             src="{{ $headerUserPhoto }}"
@@ -555,6 +556,15 @@
                                 <circle cx="12" cy="8" r="4"/>
                             </svg>
                         </div>
+                    </button>
+                    <div x-cloak x-show="open" class="rivera-nav absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                        <a href="{{ route('profile.edit') }}" class="block rounded-lg px-3 py-2 text-sm hover:bg-slate-100">Mi perfil</a>
+                        <a href="{{ route('profile.edit') }}#contrasena" class="block rounded-lg px-3 py-2 text-sm hover:bg-slate-100">Cambiar contraseña</a>
+                        <a href="{{ route('profile.edit') }}#actividad" class="block rounded-lg px-3 py-2 text-sm hover:bg-slate-100">Mi actividad</a>
+                        <form method="POST" action="{{ route('logout') }}">@csrf
+                            <button type="submit" class="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100">Cerrar sesión</button>
+                        </form>
+                    </div>
                     </div>
                 </div>
             </header>

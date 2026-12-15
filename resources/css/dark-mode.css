@@ -60,7 +60,7 @@
         color: #fcd34d;
     }
 
-    html.dark .rivera-nav :is(.bg-indigo-50, button:hover, a.hover\:bg-slate-50:hover, .hover\:bg-gray-100:hover, .hover\:bg-gray-50:hover, .focus\:bg-gray-100:focus, .focus\:bg-gray-50:focus, .focus\:bg-indigo-100:focus) {
+    html.dark .rivera-nav :is(.bg-indigo-50, button:hover, a.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover, .hover\:bg-gray-100:hover, .hover\:bg-gray-50:hover, .focus\:bg-gray-100:focus, .focus\:bg-gray-50:focus, .focus\:bg-indigo-100:focus) {
         background-color: var(--rivera-hover);
         color: var(--rivera-text);
     }
