@@ -506,7 +506,7 @@
         @if($tab === 'general')
     <h2 class="text-xl font-bold text-slate-800 mb-6 tracking-tight">Información general</h2>
 
-    <form action="{{ route('obras.update', $obra) }}" method="POST" class="space-y-6">
+    <form action="{{ route('obras.update', $obra) }}" method="POST" class="rivera-obra-general space-y-6">
         @csrf
         @method('PUT')
 

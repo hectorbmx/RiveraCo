@@ -1,4 +1,14 @@
 @media screen {
+    html.dark .rivera-obra-general > div.rounded-2xl {
+        background-color: var(--rivera-panel);
+        border-color: var(--rivera-border);
+    }
+
+    html.dark .rivera-obra-general div[class*="bg-white/"] {
+        background-color: var(--rivera-surface);
+        border-color: var(--rivera-border);
+    }
+
     html:not(.dark) .rivera-login a {
         color: #805600;
     }
