@@ -26,23 +26,4 @@
             <p class="text-sm text-slate-500">Registra la serie y genera un token de SIRICO Connect para el checador.</p>
         @endunless
     </form>
-    @foreach ($syncDevices as $syncDevice)
-        @if ($syncDevice->usesConnect() && ($sync = $syncDevice->connect_sync))
-            <p class="mt-2 text-sm text-slate-600">
-                {{ $syncDevice->name }} ·
-                @switch($sync['status'])
-                    @case('pending')
-                        Pendiente de SIRICO Connect.
-                        <a class="font-medium underline" href="{{ request()->fullUrl() }}">Actualizar estado</a>
-                        @break
-                    @case('completed')
-                        Sincronización completada. {{ $sync['records'] }} checadas confirmadas.
-                        @break
-                    @case('failed')
-                        SIRICO Connect no pudo leer el reloj. Revisa el estado en la PC.
-                        @break
-                @endswitch
-            </p>
-        @endif
-    @endforeach
 @endif

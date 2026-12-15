@@ -6,9 +6,12 @@
     (() => {
         const key = 'rivera.theme';
         const root = document.documentElement;
+        let selected;
+        let printing = false;
 
         function apply(theme) {
-            root.classList.toggle('dark', theme === 'dark');
+            selected = theme === 'dark' ? 'dark' : 'light';
+            root.classList.toggle('dark', !printing && selected === 'dark');
         }
 
         let initial = 'light';
@@ -19,13 +22,23 @@
         }
         apply(initial);
 
+        // Tailwind's dark utilities also apply to print, including pagination.
+        window.addEventListener('beforeprint', () => {
+            printing = true;
+            apply(selected);
+        });
+        window.addEventListener('afterprint', () => {
+            printing = false;
+            apply(selected);
+        });
+
         window.addEventListener('storage', event => {
             if (event.key === key || event.key === null) apply(event.newValue);
         });
 
         window.riveraTheme = {
             get current() {
-                return root.classList.contains('dark') ? 'dark' : 'light';
+                return selected;
             },
             set(theme) {
                 if (theme !== 'dark' && theme !== 'light') return;

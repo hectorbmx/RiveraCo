@@ -29,6 +29,10 @@
 @endif
 
 {{-- FILTROS --}}
+@hasanyrole('admin|super-admin')
+    @include('attendance.logs._connect_status')
+@endhasanyrole
+
 <x-filters.card action="{{ route('attendance.logs.index') }}" class="mb-6 p-3">
     {{-- Dispositivo --}}
     <div class="md:col-span-3">

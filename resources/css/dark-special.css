@@ -7,6 +7,15 @@
         text-decoration: underline;
     }
 
+    html.dark .rivera-login button[type="submit"] {
+        background-color: #ffc107;
+        color: #0b265a;
+    }
+
+    html.dark .rivera-login button[type="submit"]:hover {
+        background-color: #e0ac05;
+    }
+
     html.dark main.rivera-content button.bg-gray-800 {
         background-color: #1d4ed8;
         color: white;
@@ -45,7 +54,7 @@
 }
 
 @media print {
-    .rivera-shell #sidebar, #sidebar-backdrop, .rivera-topbar {
+    .rivera-shell #sidebar, #sidebar-backdrop, .rivera-topbar, nav.rivera-nav {
         display: none;
     }
 

@@ -33,6 +33,11 @@ class EmpresaRequisicionTipo extends Model
         'orden' => 'integer',
     ];
 
+    public function admiteCapturaManual(): bool
+    {
+        return $this->item_type === 'manual' && $this->permite_manual && !$this->requiere_catalogo;
+    }
+
     public function almacen()
     {
         return $this->belongsTo(Almacen::class, 'almacen_id');

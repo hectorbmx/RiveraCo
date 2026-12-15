@@ -503,6 +503,7 @@ Route::middleware('auth','verified')->group(function () {
         Route::get('logs', [AttendanceWebController::class, 'index'])->name('attendance.logs.index');
         Route::middleware('role:admin|super-admin')->group(function () {
             Route::post('logs/sync', [AttendanceWebController::class, 'syncRecent'])->name('attendance.logs.sync');
+            Route::get('logs/sync/status', [AttendanceWebController::class, 'syncStatus'])->name('attendance.logs.sync-status');
             Route::get('sirico-employees/search', [AttendanceWebController::class, 'searchSiricoEmployees'])->name('attendance.sirico-employees.search');
             Route::patch('employees/{employee}/link', [AttendanceWebController::class, 'linkEmployee'])->name('attendance.employees.link');
         });

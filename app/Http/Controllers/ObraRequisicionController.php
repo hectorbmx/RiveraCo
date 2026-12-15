@@ -187,6 +187,31 @@ class ObraRequisicionController extends Controller
             : $this->itemsCatalogo($tipoSeleccionado, $obra, $opciones))->keyBy('id');
         $detallesSeleccionados = collect();
 
+        if ($tipoSeleccionado->admiteCapturaManual()) {
+            if ($lineasEntrada->isNotEmpty()) {
+                throw ValidationException::withMessages(['partidas' => 'Captura los materiales sin seleccionar un catálogo.']);
+            }
+            $manual = $request->validate([
+                'manuales' => ['required', 'array', 'min:1', 'max:100'],
+                'manuales.*' => ['array:descripcion,unidad,cantidad'],
+                'manuales.*.descripcion' => ['required', 'string', 'max:255'],
+                'manuales.*.unidad' => ['required', 'string', 'max:30'],
+                'manuales.*.cantidad' => ['required', 'numeric', 'decimal:0,3', 'between:0.001,999999.999'],
+            ], [
+                'manuales.required' => 'Agrega al menos un material fuera de catálogo.',
+                'manuales.*.descripcion.required' => 'Describe cada material solicitado.',
+                'manuales.*.unidad.required' => 'Indica la unidad de cada material.',
+                'manuales.*.cantidad.required' => 'Indica la cantidad de cada material.',
+            ]);
+            $detallesSeleccionados = collect($manual['manuales'])->map(fn ($linea) => [
+                'item_type' => 'manual', 'id' => null, 'label' => $linea['descripcion'],
+                'descripcion_snapshot' => $linea['descripcion'], 'unidad' => $linea['unidad'],
+                'cantidad_solicitada' => $linea['cantidad'],
+            ]);
+        } elseif ($request->has('manuales') || $tipoSeleccionado->item_type === 'manual') {
+            throw ValidationException::withMessages(['manuales' => 'Este tipo de requisición no permite captura manual.']);
+        }
+
         if ($tipoSeleccionado->requiere_catalogo) {
             $detallesSeleccionados = $lineasEntrada
                 ->filter(fn (array $linea) => $catalogoItems->has($linea['item_id']))
@@ -222,6 +247,11 @@ class ObraRequisicionController extends Controller
                 ->where('activo', true)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $capturaManual = ($detallesSeleccionados->first()['item_type'] ?? null) === 'manual';
+            if ($tipo->admiteCapturaManual() !== $capturaManual) {
+                throw ValidationException::withMessages(['tipo_requisicion_id' => 'El tipo de requisición cambió. Vuelve a seleccionarlo.']);
+            }
 
             if ($desdeInsumos) {
                 Obra::query()->whereKey($obra->id)->lockForUpdate()->firstOrFail();

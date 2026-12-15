@@ -69,6 +69,7 @@ class ObraCivilRequisicionTest extends TestCase
             $table->string('item_type');
             $table->string('numero_catalogo');
             $table->boolean('requiere_catalogo');
+            $table->boolean('permite_manual')->default(false);
             $table->boolean('activo');
         });
         (require database_path('migrations/2026_10_09_000005_create_obra_requisicion_folios_table.php'))->up();
@@ -403,6 +404,89 @@ class ObraCivilRequisicionTest extends TestCase
         $this->assertFalse($requisicion->esDeInsumosCiviles());
         $this->assertSame('producto', $requisicion->detalles()->sole()->item_type);
         $this->assertNull($requisicion->detalles()->sole()->obra_civil_insumo_id);
+    }
+
+    public function test_autorizar_exige_permiso_y_un_revisor_distinto_del_solicitante(): void
+    {
+        Queue::fake();
+        $obra = Obra::findOrFail(41);
+        $solicitante = User::findOrFail(1);
+        $revisor = User::findOrFail(2);
+        $this->actingAs($solicitante);
+        app(ObraRequisicionController::class)->store($this->request($this->insumo('PZA')), $obra);
+        $req = ObraRequisicion::sole();
+        $detalle = $req->detalles()->sole();
+        $url = route('obras.requisiciones.autorizar', [$obra, $req]);
+        $datos = ['cantidades' => [$detalle->id => 2]];
+        $this->actingAs($revisor)->postJson($url, $datos)->assertForbidden();
+        $permiso = Permission::create(['name' => 'requisiciones.autorizar.access', 'guard_name' => 'web']);
+        $rol = Role::create(['name' => 'Revisor de prueba', 'guard_name' => 'web']);
+        $rol->givePermissionTo($permiso);
+        $this->actingAs($solicitante->assignRole($rol))->postJson($url, $datos)
+            ->assertUnprocessable()->assertJsonValidationErrors('autorizacion');
+        $this->assertEquals(0, (float) $detalle->fresh()->cantidad_autorizada);
+        $this->actingAs($revisor->assignRole($rol))->postJson($url, $datos)
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertEquals(2, $detalle->fresh()->cantidad_autorizada);
+    }
+
+    public function test_pilas_permite_pedir_materiales_fuera_de_catalogo_sin_crear_productos(): void
+    {
+        Queue::fake();
+        $this->actingAs($this->buyer());
+        DB::table('empresa_requisicion_tipos')->insert([
+            'id' => 2, 'almacen_id' => 1, 'origen_catalogo' => 'manual', 'item_type' => 'manual',
+            'numero_catalogo' => '05', 'requiere_catalogo' => false, 'permite_manual' => true, 'activo' => true,
+        ]);
+        $obra = Obra::findOrFail(41);
+        $controller = app(ObraRequisicionController::class);
+        $solicitar = fn (array $datos) => $controller->store(Request::create('/', 'POST', $datos), $obra);
+        $manual = ['tipo_requisicion_id' => 2, 'manuales' => [
+            ['descripcion' => 'Adaptador especial', 'unidad' => 'PZA', 'cantidad' => 2],
+            ['descripcion' => 'Manguera a medida', 'unidad' => 'M', 'cantidad' => '3.125'],
+        ]];
+        try {
+            $solicitar($manual);
+            $this->fail('Civil solo acepta insumos de su obra.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('tipo_requisicion_id', $e->errors());
+        }
+        DB::table('obras')->where('id', 41)->update(['tipo_obra' => 'PILAS']);
+        $obra->refresh();
+        $this->assertFalse($obra->admiteExplosionInsumos());
+        foreach ([['tipo_requisicion_id' => 2], ['tipo_requisicion_id' => 1] + $manual] as $invalida) {
+            try {
+                $solicitar($invalida);
+                $this->fail('No debe crearse un folio vacío o con origen incorrecto.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('manuales', $e->errors());
+            }
+        }
+        $this->assertDatabaseCount('obra_requisiciones', 0);
+        $productos = DB::table('productos')->count();
+        $solicitar($manual);
+        $this->insumo('PZA');
+        $this->assertTrue($obra->admiteExplosionInsumos());
+        $solicitar($manual);
+        $this->assertDatabaseCount('obra_requisiciones', 2);
+        foreach (ObraRequisicion::all() as $requisicion) {
+            $lineas = $requisicion->detalles()->orderBy('id')->get();
+            $this->assertCount(2, $lineas);
+            $this->assertSame('manual', $lineas[0]->item_type);
+            $this->assertNull($lineas[0]->item_id);
+            $this->assertNull($lineas[0]->obra_civil_insumo_id);
+            $this->assertSame('Adaptador especial', $lineas[0]->descripcion);
+            $this->assertSame('M', $lineas[1]->unidad);
+            $this->assertEquals(3.125, $lineas[1]->cantidad_solicitada);
+            $revisor = $this->buyer();
+            $revisor->id = 2;
+            app(AutorizarRequisicionService::class)->autorizar(41, $requisicion->id, $revisor, [
+                $lineas[0]->id => 2, $lineas[1]->id => '3.125',
+            ]);
+            $this->assertEquals(2, $lineas[0]->fresh()->cantidad_autorizada);
+            $this->assertNull($requisicion->fresh()->solicitudCompra);
+        }
+        $this->assertDatabaseCount('productos', $productos);
     }
 
     public function test_a_civil_requisition_accepts_materials_without_a_catalog_product_and_rejects_other_works(): void

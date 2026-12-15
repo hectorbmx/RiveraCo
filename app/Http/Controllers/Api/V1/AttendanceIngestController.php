@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceDevice;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
+use App\Services\Attendance\ConnectStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,14 @@ class AttendanceIngestController extends Controller
             abort_unless(($sync['id'] ?? null) === $syncId, 409);
 
             if ($sync['status'] === 'pending') {
+                if ($data['status'] === 'completed') {
+                    $sync['last_success'] = [
+                        'at' => now()->timestamp,
+                        'inserted' => $sync['inserted'] ?? null,
+                        'records' => (int) $data['records'],
+                        'to' => $sync['to'],
+                    ];
+                }
                 $device->connect_sync = array_merge($sync, [
                     'status' => $data['status'],
                     'records' => $data['records'] ?? null,
@@ -81,6 +90,13 @@ class AttendanceIngestController extends Controller
                     'updated_at' => $now,
                 ])->all();
             AttendanceLog::query()->insert($rows);
+            // Count actual inserts, including multiple batches but excluding retries.
+            $sync = $device->connect_sync;
+            if ($rows && ($sync['status'] ?? null) === 'pending' && isset($sync['inserted'])) {
+                $sync['inserted'] += count($rows);
+                $device->connect_sync = $sync;
+                $device->save();
+            }
 
             foreach ($data['users'] ?? [] as $entry) {
                 $name = $entry['name'] ?? null;
@@ -111,6 +127,8 @@ class AttendanceIngestController extends Controller
             ->when($lock, fn ($query) => $query->lockForUpdate())->first();
         abort_unless($device?->usesConnect()
             && hash_equals($device->connect_token_hash, hash('sha256', $token)), 401);
+
+        ConnectStatus::recordContact($device);
 
         return $device;
     }

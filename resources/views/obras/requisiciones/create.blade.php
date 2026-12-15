@@ -85,8 +85,10 @@
                         required>
                     <option value="">Selecciona una partida</option>
                     @foreach($tiposRequisicion as $tipo)
-                        <option value="{{ $tipo->id }}" @selected(old('tipo_requisicion_id', $desdeInsumos && $tiposRequisicion->count() === 1 ? $tipo->id : null) == $tipo->id)>
+                        <option value="{{ $tipo->id }}" data-manual="{{ (int) $tipo->admiteCapturaManual() }}"
+                                @selected(old('tipo_requisicion_id', $desdeInsumos && $tiposRequisicion->count() === 1 ? $tipo->id : null) == $tipo->id)>
                             {{ $tipo->numero_catalogo }} - {{ $desdeInsumos ? 'Explosión de insumos' : $tipo->nombre }}
+                            {{ $tipo->admiteCapturaManual() ? ' (fuera de catálogo)' : '' }}
                         </option>
                     @endforeach
                 </select>
@@ -105,6 +107,39 @@
             </div>
         </div>
 
+        @if ($tiposRequisicion->contains(fn ($tipo) => $tipo->admiteCapturaManual()))
+            @php
+                $manuales = collect(is_array(old('manuales')) ? old('manuales') : [])
+                    ->filter(fn ($item) => is_array($item))->take(100)->values();
+            @endphp
+            <fieldset id="manual-panel" hidden disabled
+                      x-data="{ filas: @js($manuales->isEmpty() ? [(object) []] : $manuales) }"
+                      class="mb-6 space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <legend class="font-semibold text-slate-800">Materiales fuera de catálogo</legend>
+                <p class="text-sm text-slate-600">Se enviarán a revisión sin crear productos ni afectar existencias.</p>
+                <template x-for="(fila, i) in filas" :key="i">
+                    <div class="flex flex-wrap items-end gap-3">
+                        <label class="flex-1 text-sm">Descripción
+                            <input required maxlength="255" :name="'manuales['+i+'][descripcion]'" x-model="fila.descripcion"
+                                   class="block w-full rounded-lg border-slate-300 text-sm">
+                        </label>
+                        <label class="text-sm">Unidad
+                            <input required maxlength="30" :name="'manuales['+i+'][unidad]'" x-model="fila.unidad"
+                                   class="block w-28 rounded-lg border-slate-300 text-sm">
+                        </label>
+                        <label class="text-sm">Cantidad
+                            <input required type="number" min="0.001" max="999999.999" step="0.001"
+                                   :name="'manuales['+i+'][cantidad]'" x-model="fila.cantidad"
+                                   class="block w-36 rounded-lg border-slate-300 text-sm">
+                        </label>
+                        <button type="button" x-show="filas.length > 1" @click="filas.splice(i, 1)"
+                                class="p-2 text-sm text-red-700">Quitar</button>
+                    </div>
+                </template>
+                <button type="button" x-show="filas.length < 100" @click="filas.push({})"
+                        class="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Agregar material</button>
+            </fieldset>
+        @endif
         <div id="catalogo-panel" class="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div class="flex flex-col gap-3 border-b border-slate-200 pb-3 xl:flex-row xl:items-center xl:justify-between">
                 <div>
@@ -718,6 +753,14 @@
             const query = String(options.q ?? '').trim();
             activeRequest += 1;
             const requestId = activeRequest;
+            const manual = tipoSelect.selectedOptions[0]?.dataset.manual === '1';
+            const panelManual = document.getElementById('manual-panel');
+            if (panelManual) {
+                panelManual.hidden = !manual;
+                panelManual.disabled = !manual;
+            }
+            document.getElementById('catalogo-panel').hidden = manual;
+            if (manual) return;
 
             if (!tipoId) {
                 currentTipo = null;

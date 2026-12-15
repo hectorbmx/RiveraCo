@@ -7,6 +7,7 @@ use App\Models\AttendanceDevice;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceUser;
 use App\Models\Empleado;
+use App\Services\Attendance\ConnectStatus;
 use App\Services\Attendance\DahuaSdkClient;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -18,8 +19,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class AttendanceWebController extends Controller
 {
@@ -44,6 +43,15 @@ class AttendanceWebController extends Controller
         ));
     }
 
+    public function syncStatus(Request $request): JsonResponse
+    {
+        $data = $request->validate(['device_id' => ['nullable', 'integer']]);
+        $devices = AttendanceDevice::query()->where('is_active', true)->where('driver', 'dahua_sdk')
+            ->when($data['device_id'] ?? null, fn ($query, $id) => $query->whereKey($id))->get();
+
+        return response()->json(ConnectStatus::forDevices($devices))->header('Cache-Control', 'no-store');
+    }
+
     public function syncRecent(Request $request, DahuaSdkClient $sdk): RedirectResponse
     {
         $data = $request->validate([
@@ -58,28 +66,7 @@ class AttendanceWebController extends Controller
             ->where('is_active', true)->find($data['sync_device_id']);
 
         if ($device?->usesConnect()) {
-            $queued = DB::transaction(function () use ($device) {
-                $current = AttendanceDevice::query()->lockForUpdate()->findOrFail($device->id);
-                if (! $current->is_active || ! $current->usesConnect()) {
-                    return null;
-                }
-
-                $now = now()->timestamp;
-                $sync = $current->connect_sync;
-                if (($sync['status'] ?? null) === 'pending' && $sync['to'] > $now - 900) {
-                    return false;
-                }
-
-                $current->connect_sync = [
-                    'id' => (string) Str::uuid(),
-                    'status' => 'pending',
-                    'from' => $now - 86400,
-                    'to' => $now,
-                ];
-                $current->save();
-
-                return true;
-            });
+            $queued = $device->requestConnectSync();
 
             return match ($queued) {
                 true => $back->with('success', 'Solicitud enviada. SIRICO Connect la recogerá cuando esté en línea.'),

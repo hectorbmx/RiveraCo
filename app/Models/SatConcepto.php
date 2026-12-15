@@ -8,6 +8,11 @@ class SatConcepto extends Model
 {
     protected $table = 'sat_conceptos';
 
+    public static function unidadParaCfdi(array $concepto): string
+    {
+        return trim($concepto['unidad'] ?? '') ?: 'Pieza';
+    }
+
     protected $fillable = [
 
         'codigo',

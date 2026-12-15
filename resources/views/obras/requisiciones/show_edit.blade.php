@@ -179,7 +179,7 @@
             </div>
         </div>
 
-        @if($editable)
+        @if($editable && $requisicion->tipo?->requiere_catalogo)
             <div id="agregar-empleados-panel" class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <label for="buscar-empleado-requisicion" class="block text-sm font-semibold text-slate-700">{{ $agregarLabel }}</label>
                 <input id="buscar-empleado-requisicion"

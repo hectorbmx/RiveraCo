@@ -75,6 +75,181 @@ class AttendanceDahuaSyncTest extends TestCase
         ]), $this->device);
     }
 
+    public function test_scheduled_connect_requests_preserve_pending_work_and_resume_after_confirmation(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'AUTO-01']);
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $headers = ['X-Device-Token' => session()->get('attendance_connect_token.token')];
+        $command = 'attendance:request-connect-sync';
+
+        $this->artisan($command)->assertSuccessful();
+        $sync = $this->device->refresh()->connect_sync;
+        $this->assertSame('pending', $sync['status']);
+        $this->assertSame(now()->subDays(30)->timestamp, $sync['from']);
+        $this->assertSame(now()->timestamp, $sync['requested_at']);
+        $this->assertSame(86400, $sync['to'] - $sync['from']);
+        $this->assertFalse($this->device->requestConnectSync());
+        $this->travel(20)->minutes();
+        $this->artisan($command)->assertSuccessful();
+        $this->assertSame($sync, $this->device->refresh()->connect_sync);
+
+        $url = '/api/v1/attendance/devices/AUTO-01/sync';
+        $this->getJson($url, $headers)->assertOk()->assertJsonPath('sync.id', $sync['id']);
+        $this->postJson($url.'/'.$sync['id'], ['status' => 'completed', 'records' => 0], $headers)->assertOk();
+        $this->travel(5)->minutes();
+        $this->artisan($command)->assertSuccessful();
+        $next = $this->device->refresh()->connect_sync;
+        $this->assertNotSame($sync['id'], $next['id']);
+        $this->assertSame('pending', $next['status']);
+        $this->assertSame($sync['to'] - 300, $next['from']);
+        $this->assertSame(86400, $next['to'] - $next['from']);
+        $this->assertDatabaseCount('attendance_logs', 0);
+    }
+
+    public function test_connect_recovers_a_gap_even_after_a_recent_legacy_sync_and_retries_partial_uploads(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 15)->setTime(10, 0));
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'HISTORY']);
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $headers = ['X-Device-Token' => session()->get('attendance_connect_token.token')];
+        $url = '/api/v1/attendance/devices/HISTORY';
+        $this->device->connect_sync = [
+            'id' => 'legacy', 'status' => 'completed', 'records' => 1,
+            'from' => now()->subDay()->timestamp, 'to' => now()->timestamp,
+        ];
+        $this->device->save();
+        $recent = ['device_uid' => 30, 'enroll_id' => 2, 'checked_at' => '2026-12-15 09:55:21'];
+        $missing = ['device_uid' => 20, 'enroll_id' => 2, 'checked_at' => '2026-12-07 08:00:00'];
+        $this->postJson($url.'/ingest', ['logs' => [$recent]], $headers)->assertOk();
+
+        $previousEnd = null;
+        $retried = false;
+        for ($i = 0; $i < 35; $i++) {
+            if ($i > 0) {
+                $this->travel(5)->minutes();
+            }
+            $this->assertTrue($this->device->requestConnectSync(automatic: true));
+            $sync = $this->getJson($url.'/sync', $headers)->assertOk()->json('sync');
+            $this->assertSame($previousEnd === null ? now()->subDays(30)->timestamp : $previousEnd - 300, $sync['from']);
+            $this->assertLessThanOrEqual(86400, $sync['to'] - $sync['from']);
+            $this->assertLessThanOrEqual(now()->timestamp, $sync['to']);
+            $logs = array_values(array_filter([$recent, $missing], function ($row) use ($sync) {
+                $time = \Carbon\CarbonImmutable::parse($row['checked_at'])->timestamp;
+                return $time >= $sync['from'] && $time <= $sync['to'];
+            }));
+            if ($logs) {
+                $this->postJson($url.'/ingest', ['logs' => $logs], $headers)->assertOk()
+                    ->assertJsonPath('inserted_logs', $retried ? 0 : 1);
+                if (! $retried) {
+                    $this->postJson($url.'/sync/'.$sync['id'], ['status' => 'failed'], $headers)->assertOk();
+                    $retried = true;
+                    continue;
+                }
+            }
+            $this->postJson($url.'/sync/'.$sync['id'], ['status' => 'completed', 'records' => count($logs)], $headers)->assertOk();
+            $previousEnd = $sync['to'];
+            if ($previousEnd === now()->timestamp) {
+                break;
+            }
+        }
+        $this->assertTrue($retried);
+        $this->assertSame(now()->timestamp, $previousEnd);
+        $this->assertDatabaseCount('attendance_logs', 2);
+        $this->travel(5)->minutes();
+        $this->assertTrue($this->device->requestConnectSync());
+        $next = $this->device->refresh()->connect_sync;
+        $this->assertSame($previousEnd - 300, $next['from']);
+        $this->assertSame(now()->timestamp, $next['to']);
+    }
+
+    public function test_connect_recovers_an_older_gap_and_manual_retry_preserves_the_window(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'OLDER']);
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $last = now()->subDays(60);
+        AttendanceLog::create([
+            'attendance_device_id' => $this->device->id, 'device_uid' => 1,
+            'enroll_id' => 2, 'checked_at' => $last,
+        ]);
+        $this->assertTrue($this->device->requestConnectSync());
+        $sync = $this->device->refresh()->connect_sync;
+        $this->assertSame($last->timestamp - 300, $sync['from']);
+        $this->assertFalse($this->device->requestConnectSync());
+        $this->travel(16)->minutes();
+        $this->assertTrue($this->device->requestConnectSync());
+        $retry = $this->device->refresh()->connect_sync;
+        $this->assertNotSame($sync['id'], $retry['id']);
+        $this->assertSame($sync['from'], $retry['from']);
+        $this->assertSame($sync['to'], $retry['to']);
+    }
+
+    public function test_scheduled_requests_skip_inactive_unlinked_and_non_sdk_devices(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'AUTO-02']);
+        $this->artisan('attendance:request-connect-sync')->assertSuccessful();
+        $this->assertNull($this->device->refresh()->connect_sync);
+
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $this->device->update(['is_active' => false]);
+        $this->artisan('attendance:request-connect-sync')->assertSuccessful();
+        $this->assertNull($this->device->refresh()->connect_sync);
+
+        $this->device->update(['is_active' => true, 'driver' => 'zk']);
+        $this->artisan('attendance:request-connect-sync')->assertSuccessful();
+        $this->assertNull($this->device->refresh()->connect_sync);
+    }
+
+    public function test_connect_status_tracks_contact_and_new_marks_across_pending_and_failed_requests(): void
+    {
+        $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'STATUS']);
+        app(EmpresaChecadorController::class)->issueConnectToken($this->device);
+        $token = session()->get('attendance_connect_token.token');
+        $headers = ['X-Device-Token' => $token];
+        $url = '/api/v1/attendance/devices/STATUS';
+        $controller = app(AttendanceWebController::class);
+        $status = fn () => $controller->syncStatus(\Illuminate\Http\Request::create('/', 'GET'))->getData(true)[0];
+
+        $this->device->requestConnectSync();
+        $this->getJson($url.'/sync')->assertUnauthorized();
+        $this->assertNull($status()['contact']);
+        $this->assertFalse($status()['online']);
+        $this->assertNull($status()['next']);
+        $sync = $this->getJson($url.'/sync', $headers)->assertOk()->json('sync');
+        $this->assertTrue($status()['online']);
+        $this->assertNull($status()['success']);
+
+        $mark = ['device_uid' => 1, 'enroll_id' => 3, 'checked_at' => '2026-11-01 08:00:00'];
+        $this->postJson($url.'/ingest', ['logs' => [$mark]], $headers)->assertOk();
+        $this->postJson($url.'/ingest', ['logs' => [$mark]], $headers)->assertOk();
+        $this->postJson($url.'/sync/'.$sync['id'], ['status' => 'completed', 'records' => 2], $headers)->assertOk();
+        $done = $status();
+        $this->assertSame(1, $done['inserted']);
+        $this->assertSame(2, $done['confirmed']);
+        $this->assertSame('01/11/2026 08:00:00', $done['latest']);
+        $this->assertSame('30/11/2026 12:00:00', $done['success']);
+        $this->assertSame('12:05', $done['next']);
+        $this->assertArrayNotHasKey('connect_token_hash', $done);
+        $this->assertSame([], $controller->syncStatus(\Illuminate\Http\Request::create('/', 'GET', [
+            'device_id' => $this->device->id + 1,
+        ]))->getData(true));
+
+        $this->travel(6)->minutes();
+        $this->device->requestConnectSync();
+        $this->assertFalse($status()['online']);
+        $this->assertSame($done['success'], $status()['success']);
+        $id = $this->device->refresh()->connect_sync['id'];
+        $this->postJson($url.'/sync/'.$id, ['status' => 'failed'], $headers)->assertOk();
+        $this->assertTrue($status()['online']);
+        $this->assertSame('failed', $status()['status']);
+        $this->assertSame($done['inserted'], $status()['inserted']);
+        $this->assertSame($done['success'], $status()['success']);
+
+        $this->view('attendance.logs._connect_status', [
+            'syncDevices' => collect([$this->device->refresh()]), 'deviceId' => $this->device->id,
+        ])->assertSee('Última checada guardada')->assertSee('Actualizar estado')
+            ->assertDontSee($token)->assertDontSee(hash('sha256', $token));
+    }
+
     public function test_connect_reads_only_its_own_web_requests_and_retries_without_duplicate_logs(): void
     {
         $this->device->update(['driver' => 'dahua_sdk', 'serial' => 'DAHUA-GIRALDA']);

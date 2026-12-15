@@ -8,9 +8,8 @@ const layout = name => readFileSync(new URL(
 ), 'utf8');
 const script = layout('theme').match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function load(localStorage, events = {}) {
+function load(localStorage, events = {}, classes = new Set()) {
     const window = { addEventListener(name, handler) { events[name] = handler; } };
-    const classes = new Set();
     const classList = {
         contains: name => classes.has(name),
         toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
@@ -19,6 +18,24 @@ function load(localStorage, events = {}) {
     runInNewContext(script, { window, document, localStorage });
     return window.riveraTheme;
 }
+
+test('print uses light styles and restores the latest selection without saving', () => {
+    const events = {};
+    const classes = new Set();
+    let writes = 0;
+    const theme = load({ getItem: () => 'dark', setItem: () => writes++ }, events, classes);
+    assert.ok(classes.has('dark'));
+    events.beforeprint();
+    assert.equal(classes.has('dark'), false);
+    assert.equal(theme.current, 'dark');
+    events.afterprint();
+    assert.ok(classes.has('dark'));
+    events.beforeprint();
+    events.storage({ key: 'rivera.theme', newValue: 'light' });
+    events.afterprint();
+    assert.equal(classes.has('dark'), false);
+    assert.equal(writes, 0);
+});
 
 test('embedded documents follow preference changes without writing them back', () => {
     const events = {};

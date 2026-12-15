@@ -50,7 +50,7 @@ trait BuildsCompraRecepcionDirectaDatabase
             $t->timestamp('autorizado_at')->nullable(); $t->timestamps();
         });
         Schema::create('obra_requisicion_detalles', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('obra_requisicion_id'); $t->string('item_type'); $t->unsignedBigInteger('item_id');
+            $t->id(); $t->unsignedBigInteger('obra_requisicion_id'); $t->string('item_type'); $t->unsignedBigInteger('item_id')->nullable();
             $t->string('unidad'); $t->string('estado')->default('pendiente');
             $t->decimal('cantidad_autorizada', 15, 3)->nullable(); $t->decimal('cantidad_surtida', 15, 3)->default(0); $t->timestamps();
         });
