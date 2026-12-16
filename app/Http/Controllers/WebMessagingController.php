@@ -69,6 +69,18 @@ class WebMessagingController extends Controller
         return response()->json(['ok' => true, 'messages' => $this->messages->history($request->user(), $conversation, $data['before'] ?? null)]);
     }
 
+    public function conversationPresence(Request $request, int $conversation)
+    {
+        $this->ready();
+        $otherId = $this->messages->otherParticipantId($request->user(), $conversation);
+        if (!Schema::hasTable('messaging_presence')) return response()->json(['online' => null, 'last_seen_at' => null]);
+        $last = DB::table('messaging_presence')->where('user_id', $otherId)->value('last_seen_at');
+        if (!$last) return response()->json(['online' => false, 'last_seen_at' => null]);
+        $seen = \Illuminate\Support\Carbon::parse($last, config('app.timezone'));
+        return response()->json(['online' => $seen->greaterThanOrEqualTo(now()->subMinutes(2)),
+            'last_seen_at' => $seen->toIso8601String()]);
+    }
+
     public function send(Request $request, int $conversation)
     {
         $this->ready();

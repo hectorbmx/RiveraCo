@@ -342,6 +342,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/usuarios', 'users')->name('users');
         Route::post('/conversaciones', 'open')->name('open');
         Route::get('/conversaciones/{conversation}', 'history')->whereNumber('conversation')->name('history');
+        Route::get('/conversaciones/{conversation}/presencia', 'conversationPresence')->whereNumber('conversation')->name('conversationPresence');
         Route::post('/conversaciones/{conversation}/mensajes', 'send')->whereNumber('conversation')->name('send');
         Route::post('/conversaciones/{conversation}/lectura', 'read')->whereNumber('conversation')->name('read');
     });

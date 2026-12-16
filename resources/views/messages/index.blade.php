@@ -29,12 +29,23 @@
         <section class="rounded-xl border border-slate-200 bg-white p-4 md:col-span-2">
             <p x-show="!selected" class="py-8 text-center text-sm text-slate-500">Selecciona una conversación para empezar.</p>
             <div x-cloak x-show="selected">
-                <h2 class="border-b border-slate-200 pb-3 font-semibold" x-text="selected?.other_user_name"></h2>
+                <div class="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-3">
+                    <h2 class="font-semibold" x-text="selected?.other_user_name"></h2>
+                    <span x-cloak x-show="presence.online === true" class="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-800">
+                        <span aria-hidden="true" class="h-2 w-2 rounded-full bg-green-500"></span>En línea
+                    </span>
+                    <span x-cloak x-show="presence.online !== true" class="text-xs text-slate-500" x-text="presenceLabel()"></span>
+                </div>
                 <div x-ref="messageList" @scroll.debounce.150ms="confirmVisible()" tabindex="0" aria-label="Historial de mensajes" class="mt-3 h-80 space-y-3 overflow-y-auto" aria-live="polite">
                     <button x-show="hasOlder" type="button" @click="loadOlder()" class="text-sm text-blue-600">Cargar mensajes anteriores</button>
-                    <template x-for="message in messages" :key="message.id">
-                        <div :data-message-id="message.id" :class="Number(message.sender_id) === userId ? 'ml-auto bg-blue-100 text-slate-900' : 'bg-slate-100 text-slate-900'" class="rivera-message-bubble max-w-[85%] whitespace-pre-wrap break-words rounded-xl p-3 text-sm">
-                            <span x-text="message.body"></span><time class="mt-1 block text-xs text-slate-600" x-text="message.created_at"></time>
+                    <template x-for="(message, index) in messages" :key="message.id">
+                        <div>
+                            <div x-show="index === 0 || dayKey(messages[index - 1].created_at) !== dayKey(message.created_at)" class="my-3 text-center">
+                                <span class="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600" x-text="dayLabel(message.created_at)"></span>
+                            </div>
+                            <div :data-message-id="message.id" :class="Number(message.sender_id) === userId ? 'ml-auto bg-blue-100 text-slate-900' : 'bg-slate-100 text-slate-900'" class="rivera-message-bubble w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-sm">
+                                <span x-text="message.body"></span><time class="mt-1 block text-right text-xs text-slate-600" :datetime="message.created_at" x-text="timeLabel(message.created_at)"></time>
+                            </div>
                         </div>
                     </template>
                 </div>
@@ -53,7 +64,29 @@
 function messageInbox() {
     return {
         userId: @js(auth()->id()), query: '', users: [], userPage: 1, nextUsers: false, searched: false, usersLoading: false,
-        conversations: [], moreConversations: false, selected: null, messages: [], body: '', error: '', sending: false, pending: null, hasOlder: false, readCursor: 0, readBusy: false,
+        dayKey(value) { return String(value || '').slice(0, 10); },
+        dayLabel(value) {
+            const date = this.dayKey(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            return date ? date[3] + '/' + date[2] + '/' + date[1] : 'Fecha desconocida';
+        },
+        timeLabel(value) {
+            const time = String(value || '').match(/[ T](\d{2}:\d{2})/);
+            return time ? time[1] : '';
+        },
+        conversations: [], moreConversations: false, selected: null, messages: [], body: '', error: '', sending: false, pending: null, hasOlder: false, readCursor: 0, readBusy: false, presence: {online: null, last_seen_at: null},
+        presenceLabel() {
+            if (this.presence.online === null) return 'Estado no disponible';
+            if (!this.presence.last_seen_at) return 'Sin actividad registrada';
+            const date = new Date(this.presence.last_seen_at);
+            if (Number.isNaN(date.getTime())) return 'Sin actividad registrada';
+            return 'Última actividad web: ' + new Intl.DateTimeFormat('es-MX', {timeZone: @js(config('app.timezone')), day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false}).format(date);
+        },
+        async loadPresence() {
+            const id = this.selected?.id; if (!id) return;
+            try { const data = await this.call(this.url(id, '/presencia'));
+                if (Number(this.selected?.id) === Number(id)) this.presence = data;
+            } catch (_) { if (Number(this.selected?.id) === Number(id)) this.presence = {online: null, last_seen_at: null}; }
+        },
         async call(url, options = {}) {
             const response = await fetch(url, { ...options, headers: {'Accept': 'application/json', 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content} });
@@ -68,7 +101,7 @@ function messageInbox() {
                 this.conversations = [...combined.values()].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || Number(b.id) - Number(a.id));
                 if (this.conversations.length === data.conversations.length) this.moreConversations = data.conversations.length === 50;
                 if (!this.selected) { const id = Number(new URLSearchParams(location.search).get('conversacion')); const item = this.conversations.find(x => Number(x.id) === id); if (item) await this.select(item); }
-                else await this.load(false);
+                else { await this.load(false); await this.loadPresence(); }
             } catch (e) { this.error = e.message; }
         },
         async loadMoreConversations() {
@@ -102,7 +135,7 @@ function messageInbox() {
                 await this.select({id: data.id, other_user_name: user.name}); await this.refresh();
             } catch (e) { this.error = e.message; }
         },
-        async select(item) { this.selected = item; this.messages = []; this.hasOlder = false; this.pending = null; this.readCursor = Number(item.last_read_message_id || 0); await this.load(false, true); },
+        async select(item) { this.selected = item; this.messages = []; this.hasOlder = false; this.pending = null; this.readCursor = Number(item.last_read_message_id || 0); this.presence = {online: null, last_seen_at: null}; await Promise.all([this.load(false, true), this.loadPresence()]); },
         async load(older, initial = false) {
             const id = this.selected?.id; if (!id) return;
             const list = this.$refs.messageList;
@@ -128,7 +161,8 @@ function messageInbox() {
             if (document.hidden || !this.selected || this.readBusy) return;
             const list = this.$refs.messageList;
             if (!list || list.scrollHeight - list.scrollTop - list.clientHeight > 4) return;
-            const last = list.querySelector('[data-message-id]:last-child');
+            const bubbles = list.querySelectorAll('[data-message-id]');
+            const last = bubbles[bubbles.length - 1];
             const rect = last?.getBoundingClientRect();
             const container = list.getBoundingClientRect();
             if (!rect || rect.bottom > Math.min(container.bottom, window.innerHeight) || rect.bottom <= Math.max(container.top, 0)) return;

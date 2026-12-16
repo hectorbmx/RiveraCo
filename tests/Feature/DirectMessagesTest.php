@@ -156,6 +156,21 @@ class DirectMessagesTest extends TestCase
         $this->getJson(route('messages.users'))->assertOk()->assertJsonMissing(['id' => 2, 'name' => 'B']);
     }
 
+    public function test_presencia_del_chat_solo_para_participantes(): void
+    {
+        $a = User::findOrFail(1); $b = User::findOrFail(2); $c = User::findOrFail(3);
+        $id = app(DirectMessages::class)->open($a, $b);
+        $url = route('messages.conversationPresence', $id);
+        $this->actingAs($a)->getJson($url)->assertOk()->assertJsonPath('online', false)->assertJsonPath('last_seen_at', null);
+        $this->actingAs($b)->postJson(route('messages.presence'))->assertOk();
+        $this->actingAs($a)->getJson($url)->assertOk()->assertJsonPath('online', true)->assertJsonPath('last_seen_at', now()->toIso8601String());
+        DB::table('messaging_presence')->where('user_id', 2)->update(['last_seen_at' => now()->subMinutes(5)]);
+        $this->getJson($url)->assertOk()->assertJsonPath('online', false)->assertJsonPath('last_seen_at', now()->subMinutes(5)->toIso8601String());
+        $this->actingAs($c)->getJson($url)->assertForbidden();
+        Schema::drop('messaging_presence');
+        $this->actingAs($a)->getJson($url)->assertOk()->assertJsonPath('online', null);
+    }
+
     public function test_directorio_incluye_permiso_heredado_del_rol(): void
     {
         $b = User::findOrFail(2);

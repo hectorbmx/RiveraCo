@@ -100,6 +100,15 @@ class DirectMessages
             ->orderByDesc('id')->limit(max(1, min(100, $limit)))->get();
     }
 
+    public function otherParticipantId(User $actor, int $conversationId): int
+    {
+        $this->participant($actor, $conversationId);
+        $id = DB::table('message_participants')->where('conversation_id', $conversationId)
+            ->where('user_id', '<>', $actor->id)->value('user_id');
+        if (!$id) throw new AuthorizationException('La conversación no está disponible.');
+        return (int) $id;
+    }
+
     public function conversations(User $actor, int $limit = 50, ?int $before = null)
     {
         $this->allowed($actor);
