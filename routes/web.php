@@ -338,6 +338,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('mensajes')->name('messages.')->middleware('permission:mensajeria.access')->controller(\App\Http\Controllers\WebMessagingController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/resumen', 'summary')->name('summary');
+        Route::post('/presencia', 'presence')->name('presence');
         Route::get('/usuarios', 'users')->name('users');
         Route::post('/conversaciones', 'open')->name('open');
         Route::get('/conversaciones/{conversation}', 'history')->whereNumber('conversation')->name('history');

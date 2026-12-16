@@ -6,15 +6,17 @@
     <p x-cloak x-show="error" x-text="error" role="alert" class="rounded-lg bg-red-100 p-3 text-sm text-red-800"></p>
     <div class="grid gap-4 md:grid-cols-3">
         <section class="rounded-xl border border-slate-200 bg-white p-4">
-            <h2 class="font-semibold">Nueva conversación</h2>
-            <form @submit.prevent="search(1)" class="mt-2 flex gap-2">
-                <label for="message-search" class="sr-only">Buscar usuario</label>
-                <input id="message-search" x-model="query" maxlength="100" class="w-full min-w-0 rounded-lg border-slate-300 text-sm" placeholder="Buscar usuario">
-                <button class="rounded-lg bg-blue-700 px-3 text-sm text-white">Buscar</button>
-            </form>
+            <h2 class="font-semibold">Usuarios</h2>
+            <p class="mt-1 text-xs text-slate-500">En línea indica actividad reciente en la aplicación web.</p>
             <div class="mt-2 max-h-40 overflow-auto">
-                <template x-for="user in users" :key="user.id"><button type="button" @click="openUser(user)" class="block w-full rounded p-2 text-left text-sm hover:bg-slate-100" x-text="user.name"></button></template>
-                <p x-show="searched && !users.length" class="p-2 text-sm text-slate-500">Sin resultados.</p>
+                <p x-show="usersLoading" role="status" class="p-2 text-sm text-slate-500">Cargando usuarios…</p>
+                <template x-for="user in users" :key="user.id">
+                    <button type="button" @click="openUser(user)" class="flex w-full items-center gap-2 rounded p-2 text-left text-sm hover:bg-slate-100">
+                        <span aria-hidden="true" :class="user.online === true ? 'bg-green-500' : 'bg-slate-400'" class="h-2.5 w-2.5 shrink-0 rounded-full"></span>
+                        <span x-text="user.name"></span><span class="ml-auto text-xs text-slate-500" x-text="user.online === null ? 'Sin estado' : user.online ? 'En línea' : 'Sin actividad reciente'"></span>
+                    </button>
+                </template>
+                <p x-show="searched && !users.length && !usersLoading" class="p-2 text-sm text-slate-500">No hay otros usuarios con acceso a mensajería.</p>
                 <button x-show="nextUsers" type="button" @click="search(userPage + 1)" class="p-2 text-sm text-blue-600">Más usuarios</button>
             </div>
             <h2 class="mt-5 font-semibold">Conversaciones</h2>
@@ -50,7 +52,7 @@
 <script>
 function messageInbox() {
     return {
-        userId: @js(auth()->id()), query: '', users: [], userPage: 1, nextUsers: false, searched: false,
+        userId: @js(auth()->id()), query: '', users: [], userPage: 1, nextUsers: false, searched: false, usersLoading: false,
         conversations: [], moreConversations: false, selected: null, messages: [], body: '', error: '', sending: false, pending: null, hasOlder: false, readCursor: 0, readBusy: false,
         async call(url, options = {}) {
             const response = await fetch(url, { ...options, headers: {'Accept': 'application/json', 'Content-Type': 'application/json',
@@ -78,8 +80,21 @@ function messageInbox() {
             } catch (e) { this.error = e.message; }
         },
         async search(page) {
-            try { const data = await this.call(@js(route('messages.users')) + '?q=' + encodeURIComponent(this.query) + '&page=' + page);
+            this.usersLoading = true;
+            try { const data = await this.call(@js(route('messages.users')) + '?page=' + page);
                 this.users = page === 1 ? data.users.data : [...this.users, ...data.users.data]; this.userPage = page; this.nextUsers = !!data.users.next_page_url; this.searched = true;
+            } catch (e) { this.error = e.message; } finally { this.usersLoading = false; }
+        },
+        async refreshUsers() {
+            if (this.usersLoading) return;
+            try {
+                const pages = this.userPage; let list = []; let next = false;
+                for (let page = 1; page <= pages; page++) {
+                    const data = await this.call(@js(route('messages.users')) + '?page=' + page);
+                    list.push(...data.users.data); next = !!data.users.next_page_url;
+                    if (!next) { this.userPage = page; break; }
+                }
+                this.users = list; this.nextUsers = next; this.searched = true;
             } catch (e) { this.error = e.message; }
         },
         async openUser(user) {
@@ -138,8 +153,8 @@ function messageInbox() {
                 this.body = ''; this.pending = null; this.error = ''; await this.refresh();
             } catch (e) { this.error = e.message; } finally { this.sending = false; }
         },
-        start() { this.refresh(); const timer = setInterval(() => { if (!document.hidden) this.refresh(); }, 30000);
-            document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
+        start() { this.refresh(); this.search(1); const timer = setInterval(() => { if (!document.hidden) { this.refresh(); this.refreshUsers(); } }, 30000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.refresh(); this.refreshUsers(); } });
             window.addEventListener('scroll', () => this.confirmVisible(), {passive: true, capture: true});
             window.addEventListener('pagehide', () => clearInterval(timer), {once: true}); }
     };

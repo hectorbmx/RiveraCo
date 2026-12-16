@@ -32,6 +32,7 @@ class DirectMessagesTest extends TestCase
             $table->softDeletes(); $table->timestamps();
         });
         (require database_path('migrations/2026_12_15_120000_create_internal_messaging_tables.php'))->up();
+        (require database_path('migrations/2026_12_16_120000_create_messaging_presence_table.php'))->up();
         DB::table('users')->insert([['id' => 1, 'name' => 'A'], ['id' => 2, 'name' => 'B'], ['id' => 3, 'name' => 'C']]);
         $permission = \Spatie\Permission\Models\Permission::findOrCreate('mensajeria.access', 'web');
         foreach ([1, 2, 3] as $id) User::findOrFail($id)->givePermissionTo($permission);
@@ -137,6 +138,33 @@ class DirectMessagesTest extends TestCase
         $this->postJson(route('messages.read', $id), ['message_id' => $message])->assertOk()->assertJsonPath('count', 0);
         $b->revokePermissionTo('mensajeria.access');
         $this->actingAs($b->fresh())->getJson(route('messages.summary'))->assertForbidden();
+    }
+
+    public function test_directorio_muestra_permisos_y_presencia_reciente(): void
+    {
+        $a = User::findOrFail(1); $b = User::findOrFail(2); $c = User::findOrFail(3);
+        $c->revokePermissionTo('mensajeria.access');
+        $this->actingAs($b)->postJson(route('messages.presence'))->assertOk();
+        $this->actingAs($a)->getJson(route('messages.users'))->assertOk()
+            ->assertJsonFragment(['id' => 2, 'name' => 'B', 'online' => true])
+            ->assertJsonMissing(['id' => 3, 'name' => 'C']);
+        DB::table('messaging_presence')->where('user_id', 2)->update(['last_seen_at' => now()->subMinutes(3)]);
+        $this->getJson(route('messages.users'))->assertOk()
+            ->assertJsonFragment(['id' => 2, 'name' => 'B', 'online' => false]);
+        $permission = \Spatie\Permission\Models\Permission::findByName('mensajeria.access', 'web');
+        DB::table('user_permission_overrides')->insert(['user_id' => 2, 'permission_id' => $permission->id, 'effect' => 'deny']);
+        $this->getJson(route('messages.users'))->assertOk()->assertJsonMissing(['id' => 2, 'name' => 'B']);
+    }
+
+    public function test_directorio_incluye_permiso_heredado_del_rol(): void
+    {
+        $b = User::findOrFail(2);
+        $b->revokePermissionTo('mensajeria.access');
+        $role = \Spatie\Permission\Models\Role::findOrCreate('Mensajería', 'web');
+        $role->givePermissionTo('mensajeria.access');
+        $b->assignRole($role);
+        $this->actingAs(User::findOrFail(1))->getJson(route('messages.users'))->assertOk()
+            ->assertJsonFragment(['id' => 2, 'name' => 'B', 'online' => false]);
     }
 
     public function test_limite_de_envio_y_reintento_identico(): void

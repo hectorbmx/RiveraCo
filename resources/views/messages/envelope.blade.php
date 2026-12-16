@@ -23,6 +23,8 @@ function messageEnvelope() {
         open: false, count: 0, items: [], error: false, timer: null,
         async refresh() {
             try {
+                await fetch(@js(route('messages.presence')), {method: 'POST', headers: {'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content}});
                 const response = await fetch(@js(route('messages.summary')), {headers: {'Accept': 'application/json'}});
                 if (!response.ok) throw new Error();
                 const data = await response.json();
