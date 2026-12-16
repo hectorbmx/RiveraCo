@@ -56,6 +56,7 @@ class ComisionEtapaWebGuardadoTest extends TestCase
         (require database_path('migrations/2025_12_04_194732_create_comision_detalles_table.php'))->up();
         (require database_path('migrations/2025_12_19_191636_add_ademe_bauer_and_campana_to_comision_detalles_table.php'))->up();
         (require database_path('migrations/2026_06_01_000004_create_comision_etapas_tables.php'))->up();
+        (require database_path('migrations/2026_12_16_000001_add_fechas_to_comision_etapas.php'))->up();
         Schema::create('roles', function (Blueprint $t) { $t->id(); $t->string('name'); $t->string('guard_name'); $t->timestamps(); });
         Schema::create('model_has_roles', function (Blueprint $t) { $t->integer('role_id'); $t->integer('model_id'); $t->string('model_type'); });
         DB::table('roles')->insert([
@@ -99,6 +100,20 @@ class ComisionEtapaWebGuardadoTest extends TestCase
     }
 
     private function acero(): ComisionEtapa { return $this->comision->etapas()->where('etapa', 'acero')->firstOrFail(); }
+
+    public function test_historica_impide_acero_durante_perforacion_y_permite_cruzar_de_dia_con_fechas(): void
+    {
+        $perforacion = $this->comision->etapas()->where('etapa', 'perforacion')->firstOrFail();
+        $perforacion->update(['hora_inicio' => '08:00', 'hora_fin' => '10:00']);
+        $this->guardar(['hora_inicio' => '09:00', 'hora_fin' => '10:00'])->assertSessionHasErrors('fecha_inicio');
+        $this->assertSame('en_proceso', $this->acero()->fresh()->estado);
+        $this->assertNull($perforacion->fresh()->fecha_fin);
+
+        $perforacion->update(['fecha_inicio' => '2026-11-04', 'fecha_fin' => '2026-11-04', 'hora_inicio' => '22:00', 'hora_fin' => '23:00']);
+        $this->guardar(['fecha_inicio' => '2026-11-05', 'hora_inicio' => '00:00', 'fecha_fin' => '2026-11-05', 'hora_fin' => '01:00'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('completada', $this->acero()->fresh()->estado);
+    }
 
     private function guardar(array $data = [], string $etapa = 'acero')
     {
@@ -281,6 +296,125 @@ class ComisionEtapaWebGuardadoTest extends TestCase
         $resumen = $this->app->make(ComisionEtapasService::class)->mapComision($nueva->fresh(['etapas', 'pila']));
         $this->assertSame(0, $resumen['avance']['porcentaje']);
         $this->assertSame('continuar', $resumen['siguiente_etapa']['accion']);
+    }
+
+    public function test_nuevo_esquema_crea_tremi_sin_modificar_comisiones_anteriores(): void
+    {
+        $this->prepararAlta();
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => true]);
+        $nueva = $this->app->make(ComisionEtapasService::class)->createRecord($this->usuario, $this->obra, [
+            'fecha' => '2026-11-04', 'pila_id' => 1,
+            'perforacion' => ['estado' => 'en_proceso', 'fecha_inicio' => '2026-11-04', 'hora_inicio' => '08:00'],
+        ]);
+        $this->assertSame(['perforacion', 'bentonita', 'ademe', 'acero', 'tuberia_tremi', 'colado'], $nueva->etapas()->orderBy('orden')->pluck('etapa')->all());
+        $this->assertFalse($nueva->etapas()->where('etapa', 'tuberia_tremi')->firstOrFail()->requiere_foto);
+        $this->assertSame(5, $this->comision->etapas()->count());
+        $this->assertSame('2026-11-04', $nueva->etapas()->where('etapa', 'perforacion')->firstOrFail()->fecha_inicio);
+    }
+
+    public function test_web_captura_tremi_con_cruce_de_dia_y_correcciones_con_permiso_de_acero(): void
+    {
+        $input = $this->prepararAlta();
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => true]);
+        $input['perforacion'] += ['fecha_inicio' => '2026-11-04', 'fecha_fin' => '2026-11-04', 'hora_fin' => '22:00'];
+        $web = $this->app->make(ComisionesWebService::class);
+        $nueva = $web->createForUser($this->usuario, $this->obra, $input);
+        $web->completarEtapaForUser($this->usuario, $this->obra, $nueva, 'acero', [
+            'fecha_inicio' => '2026-11-04', 'hora_inicio' => '22:00', 'fecha_fin' => '2026-11-04', 'hora_fin' => '23:30', 'kg_acero' => 50,
+        ]);
+        $nueva->load(['etapas.personal', 'etapas.fotos']);
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        $html = view('obras.comisiones.partials.formulario-etapa', [
+            'obra' => $this->obra, 'comision' => $nueva, 'etapa' => $nueva->etapas->firstWhere('etapa', 'tuberia_tremi'),
+            'etapaSeleccionada' => $web->seleccionarEtapaForUser($this->usuario, $this->obra, $nueva, 'tuberia_tremi'),
+            'etapaLabels' => ['tuberia_tremi' => 'Tubería tremi'],
+            'personalDisponibleEtapa' => $this->app->make(ComisionEtapasService::class)->personalDisponible($this->obra),
+        ])->render();
+        $this->assertStringContainsString('name="fecha_inicio"', $html);
+        $this->assertStringContainsString('name="fecha_fin"', $html);
+        $this->assertStringNotContainsString('id="etapa-produccion"', $html);
+        try {
+            $web->completarEtapaForUser($this->usuario, $this->obra, $nueva->fresh(), 'tuberia_tremi', [
+                'fecha_inicio' => '2026-11-04', 'hora_inicio' => '23:00', 'fecha_fin' => '2026-11-05', 'hora_fin' => '00:30',
+            ]);
+            $this->fail('Se aceptó un inicio anterior a la etapa previa.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('fecha_inicio', $e->errors());
+        }
+        $web->completarEtapaForUser($this->usuario, $this->obra, $nueva->fresh(), 'tuberia_tremi', [
+            'fecha_inicio' => '2026-11-04', 'hora_inicio' => '23:30', 'fecha_fin' => '2026-11-05', 'hora_fin' => '00:30',
+        ]);
+        $tremi = $nueva->etapas()->where('etapa', 'tuberia_tremi')->firstOrFail();
+        $this->assertSame('completada', $tremi->estado);
+        $this->assertSame('2026-11-05', $tremi->fecha_fin);
+        $this->assertFalse($tremi->requiere_foto);
+        $this->usuario->shouldReceive('can')->with('editar_acero.access')->andReturn(true);
+        $correccion = $this->app->make(ComisionEtapaCorreccionService::class);
+        $correccion->editar($this->usuario, $this->obra, $nueva->fresh(), 'tuberia_tremi', [
+            'fecha_inicio' => '2026-11-04', 'hora_inicio' => '23:45', 'fecha_fin' => '2026-11-05', 'hora_fin' => '00:40',
+        ]);
+        $this->assertSame('00:40', substr($tremi->fresh()->hora_fin, 0, 5));
+        $this->assertEquals(50, $nueva->detalles()->sum('kg_acero'));
+    }
+
+    public function test_cliente_movil_antiguo_conserva_historicos_pero_no_modifica_nuevo_esquema(): void
+    {
+        $this->prepararAlta();
+        Schema::create('usuarios_app', function (Blueprint $t) {
+            $t->id(); $t->integer('user_id'); $t->integer('empleado_id'); $t->boolean('is_active'); $t->softDeletes(); $t->timestamps();
+        });
+        DB::table('usuarios_app')->insert(['user_id' => $this->usuario->id, 'empleado_id' => 5, 'is_active' => true]);
+        $contexto = Mockery::mock(\App\Services\Mobile\AppMobileContextService::class);
+        $contexto->shouldReceive('contextoResidente')->andReturn(['obra' => ['id' => $this->obra->id]]);
+        $servicio = new \App\Services\Comisiones\ResidenteComisionesService($contexto, $this->app->make(ComisionEtapasService::class));
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => true]);
+        try {
+            $servicio->createForUser($this->usuario, ['fecha' => '2026-11-04', 'pila_id' => 1]);
+            $this->fail('La versión antigua no debe crear comisiones nuevas.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString('Actualiza la aplicación', $e->getMessage());
+        }
+        $nueva = $servicio->createForUser($this->usuario, [
+            'fecha' => '2026-11-04', 'pila_id' => 1,
+            'perforacion' => ['fecha_inicio' => '2026-11-04', 'hora_inicio' => '08:00'],
+        ], null, true);
+        $comisionNueva = Comision::findOrFail($nueva['id']);
+        try {
+            $servicio->updateEtapaForUser($this->usuario, $comisionNueva, 'perforacion', ['hora_fin' => '09:00']);
+            $this->fail('La versión antigua no debe modificar comisiones nuevas.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertStringContainsString('Actualiza la aplicación', $e->getMessage());
+        }
+        $resultado = $servicio->updateEtapaForUser($this->usuario, $comisionNueva, 'perforacion', [
+            'estado' => 'completada', 'fecha_fin' => '2026-11-04', 'hora_fin' => '09:00',
+        ], null, true);
+        $this->assertSame('acero', $resultado['siguiente_etapa']['etapa']);
+        $historica = $servicio->updateEtapaForUser($this->usuario, $this->comision, 'acero', [
+            'estado' => 'completada', 'hora_inicio' => '10:00', 'hora_fin' => '11:00',
+        ]);
+        $this->assertSame('colado', $historica['siguiente_etapa']['etapa']);
+    }
+
+    public function test_api_residente_exige_capacidad_y_acepta_fechas_explicitas(): void
+    {
+        $this->prepararAlta();
+        Schema::create('usuarios_app', function (Blueprint $t) {
+            $t->id(); $t->integer('user_id'); $t->integer('empleado_id'); $t->boolean('is_active'); $t->softDeletes(); $t->timestamps();
+        });
+        DB::table('usuarios_app')->insert(['user_id' => $this->usuario->id, 'empleado_id' => 5, 'is_active' => true]);
+        $contexto = Mockery::mock(\App\Services\Mobile\AppMobileContextService::class);
+        $contexto->shouldReceive('contextoResidente')->andReturn(['obra' => ['id' => $this->obra->id]]);
+        $this->app->instance(\App\Services\Mobile\AppMobileContextService::class, $contexto);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureMobileAppAccess::class);
+        $this->actingAs($this->usuario, 'sanctum');
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => true]);
+        $payload = ['fecha' => '2026-11-04', 'pila_id' => 1, 'perforacion' => [
+            'fecha_inicio' => '2026-11-04', 'hora_inicio' => '23:30', 'fecha_fin' => '2026-11-05', 'hora_fin' => '00:30',
+        ]];
+        $this->postJson('/api/v1/residente/comisiones', $payload)->assertUnprocessable()->assertJsonValidationErrors('app');
+        $respuesta = $this->withHeaders(['X-Comisiones-Cronologia' => '1'])->postJson('/api/v1/residente/comisiones', $payload)
+            ->assertCreated()->assertJsonPath('data.comision.siguiente_etapa.etapa', 'acero');
+        $this->assertSame('2026-11-05', $respuesta->json('data.comision.etapas.0.fecha_fin'));
     }
 
     public function test_alta_con_fin_completa_solo_perforacion_y_habilita_acero(): void
@@ -586,7 +720,7 @@ class ComisionEtapaWebGuardadoTest extends TestCase
     public function test_ultima_etapa_cierra_comision(): void
     {
         $this->guardar()->assertSessionHasNoErrors();
-        $this->guardar(['vol_concreto' => 8.25], 'colado')->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->guardar(['vol_concreto' => 8.25, 'hora_inicio' => '14:00', 'hora_fin' => '15:00'], 'colado')->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertSame('cerrada', $this->comision->fresh()->estado);
         $this->assertNotNull($this->comision->fresh()->cerrada_at);
         $this->assertEquals(8.25, $this->comision->detalles()->sum('vol_concreto'));
@@ -611,7 +745,7 @@ class ComisionEtapaWebGuardadoTest extends TestCase
                     ->assertSessionHasNoErrors()->assertRedirect($destino)
                     ->assertSessionHas('success', $nombre . ' activada correctamente. Ya puedes registrar esta etapa.');
             }
-            $this->guardar([$campo => $valor], $key)->assertSessionHasNoErrors()->assertRedirect($destino);
+            $this->guardar([$campo => $valor, 'hora_inicio' => '13:00', 'hora_fin' => '13:00'], $key)->assertSessionHasNoErrors()->assertRedirect($destino);
             $this->assertStringContainsString($nombre . ' completada correctamente.', session('success'));
             $html = view('obras.comisiones.partials.resultado-guardado')->render();
             $this->assertStringContainsString('Guardado correcto', $html);
@@ -1078,6 +1212,9 @@ class ComisionEtapaWebGuardadoTest extends TestCase
         $this->permitir('editar_' . $key . '.access');
         $this->comision->etapas()->whereIn('etapa', ['perforacion', 'acero', 'colado'])
             ->update(['estado' => 'completada', 'hora_inicio' => '08:00', 'hora_fin' => '09:00']);
+        $ordenActual = $this->comision->etapas()->where('etapa', $key)->value('orden');
+        $this->comision->etapas()->where('orden', '>', $ordenActual)->where('estado', 'completada')
+            ->update(['hora_inicio' => '12:00', 'hora_fin' => '13:00']);
         $this->comision->forceFill(['estado' => 'cerrada', 'cerrada_at' => now()])->save();
         $this->comision->detalles()->update(['vol_concreto' => 8]);
         return $this->comision->etapas()->where('etapa', $key)->firstOrFail();

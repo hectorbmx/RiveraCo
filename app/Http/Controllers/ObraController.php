@@ -1736,6 +1736,7 @@ if ($tab === 'general') {
 
 return view('obras.edit', [
     'obra'                        => $obra,
+    'pendientesTabs'              => app(\App\Services\Obras\PendientesObraService::class)->paraUsuario($obra->id, $request->user()),
     'reposicionesGastos'          => $reposicionesGastos,
     'reposicionesStats'           => $reposicionesStats,
     'reposicionesMontos'          => $reposicionesMontos,

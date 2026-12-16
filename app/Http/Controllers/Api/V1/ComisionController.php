@@ -20,6 +20,11 @@ class ComisionController extends Controller
 {
     public function store(Request $request, Obra $obra)
     {
+        if (config('comisiones_etapas.tuberia_tremi_habilitada')) {
+            return response()->json([
+                'message' => 'Actualiza la aplicación móvil para registrar trabajos con tubería tremi y fechas por etapa.',
+            ], 409);
+        }
         // ==========================================================
         // 0) Normalizar payload APP (móvil) -> shape web
         // ==========================================================

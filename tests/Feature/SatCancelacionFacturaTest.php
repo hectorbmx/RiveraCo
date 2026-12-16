@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\SatFactura;
 use App\Services\Facturacion\CancelacionFacturaService;
+use App\Services\Facturacion\FacturapiCancelacionClient;
+use App\Http\Controllers\Sat\SatFacturacionController;
 use DomainException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
@@ -145,5 +147,48 @@ class SatCancelacionFacturaTest extends TestCase
             'facturapi_invoice_id' => 'cfdi-prueba',
             'facturapi_response' => ['cancellation_status' => 'pending', '_local' => ['dato' => 'conservado']],
         ]);
+    }
+
+    public static function formatosAcuse(): array
+    {
+        return [
+            ['cancelacion_solicitada', 'pending', 'pdf', '%PDF-1.7', 'acuse-solicitud-cancelacion-'],
+            ['cancelacion_solicitada', 'verifying', 'xml', '<Acuse/>', 'acuse-solicitud-cancelacion-'],
+            ['cancelada', 'accepted', 'pdf', '%PDF-1.7', 'acuse-cancelacion-'],
+        ];
+    }
+
+    #[DataProvider('formatosAcuse')]
+    public function test_descarga_acuse_segun_estado_sin_modificar_factura(string $estado, string $solicitud, string $formato, string $contenido, string $prefijo): void
+    {
+        $factura = $this->factura($estado);
+        $factura->update(['facturapi_response' => ['cancellation_status' => $solicitud]]);
+        $url = self::URL.'/cancellation_receipt/'.$formato;
+        Http::fake([$url => Http::response($contenido)]);
+        $respuesta = app(SatFacturacionController::class)->acuseCancelacion($factura, $formato, app(FacturapiCancelacionClient::class));
+        $this->assertSame(200, $respuesta->getStatusCode());
+        $this->assertSame($contenido, $respuesta->getContent());
+        $this->assertStringContainsString($prefijo.$factura->id.'.'.$formato, $respuesta->headers->get('Content-Disposition'));
+        $this->assertSame($estado, $factura->fresh()->estado);
+        Http::assertSent(fn (Request $request) => $request->method() === 'GET' && $request->url() === $url);
+    }
+
+    public function test_informa_acuse_no_disponible_y_no_modifica_factura(): void
+    {
+        $factura = $this->factura('cancelacion_solicitada');
+        Http::fake([self::URL.'/cancellation_receipt/pdf' => Http::response(['code' => 'invoice_cancellation_receipt_unavailable'], 409)]);
+        $respuesta = app(SatFacturacionController::class)->acuseCancelacion($factura, 'pdf', app(FacturapiCancelacionClient::class));
+        $this->assertStringContainsString('aún no tiene disponible el acuse de la solicitud', $respuesta->getSession()->get('error'));
+        $this->assertSame('cancelacion_solicitada', $factura->fresh()->estado);
+    }
+
+    public function test_no_descarga_acuse_anterior_de_solicitud_no_confirmada(): void
+    {
+        $factura = $this->factura('cancelacion_solicitada');
+        $factura->update(['facturapi_response' => ['cancellation_status' => 'rejected']]);
+        Http::fake();
+        $respuesta = app(SatFacturacionController::class)->acuseCancelacion($factura, 'pdf', app(FacturapiCancelacionClient::class));
+        $this->assertSame(302, $respuesta->getStatusCode());
+        Http::assertNothingSent();
     }
 }

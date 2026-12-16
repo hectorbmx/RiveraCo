@@ -25,7 +25,7 @@ class ComisionEtapaCorreccionController extends Controller
             'etapa' => $comision->etapas->firstWhere('etapa', $etapa),
             'personalDisponibleEtapa' => $motor->personalDisponible($obra), 'esEdicion' => true,
             'gestionEtapas' => $service->permisos($request->user(), $obra),
-            'etapaLabels' => ['perforacion' => 'Perforación', 'acero' => 'Colocación de acero', 'colado' => 'Colado'],
+            'etapaLabels' => ['perforacion' => 'Perforación', 'acero' => 'Colocación de acero', 'tuberia_tremi' => 'Tubería tremi', 'colado' => 'Colado'],
         ]);
     }
 

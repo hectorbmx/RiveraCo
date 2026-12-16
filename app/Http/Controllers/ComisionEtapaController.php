@@ -86,6 +86,7 @@ class ComisionEtapaController extends Controller
             'bentonita' => 'Bentonita',
             'ademe' => 'Ademe',
             'acero' => 'Colocación de acero',
+            'tuberia_tremi' => 'Tubería tremi',
             'colado' => 'Colado',
             default => 'Etapa',
         };

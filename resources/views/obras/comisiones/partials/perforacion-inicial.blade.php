@@ -29,6 +29,17 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            @if(config('comisiones_etapas.tuberia_tremi_habilitada'))
+                <div>
+                    <label for="alta-fecha-inicio" class="block text-sm font-medium text-slate-700 mb-1">Fecha de inicio <span aria-hidden="true">*</span></label>
+                    <input id="alta-fecha-inicio" type="date" name="perforacion[fecha_inicio]" required value="{{ old('perforacion.fecha_inicio', now()->toDateString()) }}" class="w-full rounded-xl border-slate-300">
+                </div>
+                <div>
+                    <label for="alta-fecha-fin" class="block text-sm font-medium text-slate-700 mb-1">Fecha de fin</label>
+                    <input id="alta-fecha-fin" type="date" name="perforacion[fecha_fin]" value="{{ old('perforacion.fecha_fin', now()->toDateString()) }}" class="w-full rounded-xl border-slate-300">
+                    <p class="mt-1 text-xs text-slate-500">Indícala si capturas la hora de fin, incluso si es otro día.</p>
+                </div>
+            @endif
             <div>
                 <label for="alta-inicio" class="block text-sm font-medium text-slate-700 mb-1">Inicio de perforación <span aria-hidden="true">*</span></label>
                 <input id="alta-inicio" x-ref="altaInicio" type="time" name="perforacion[hora_inicio]" required value="{{ old('perforacion.hora_inicio', '') }}"

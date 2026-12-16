@@ -22,6 +22,8 @@ class ComisionEtapaRules
             ],
             "{$prefix}hora_inicio" => ['nullable', 'date_format:H:i'],
             "{$prefix}hora_fin" => ['nullable', 'date_format:H:i'],
+            "{$prefix}fecha_inicio" => ['nullable', 'date_format:Y-m-d'],
+            "{$prefix}fecha_fin" => ['nullable', 'date_format:Y-m-d'],
             "{$prefix}observaciones" => ['nullable', 'string'],
             "{$prefix}requiere_foto" => ['nullable', 'boolean'],
             "{$prefix}diametro" => ['nullable', 'numeric', 'min:0'],

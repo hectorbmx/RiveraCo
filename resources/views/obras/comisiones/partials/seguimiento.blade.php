@@ -9,6 +9,7 @@
             'bentonita' => 'Bentonita',
             'ademe' => 'Ademe',
             'acero' => 'Colocación de acero',
+            'tuberia_tremi' => 'Tubería tremi',
             'colado' => 'Colado',
         ];
     @endphp

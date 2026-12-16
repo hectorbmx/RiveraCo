@@ -9,6 +9,7 @@ use App\Models\UsuarioApp;
 use App\Services\Mobile\AppMobileContextService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 
 /** Entrada movil: conserva el contrato y la autorizacion de la app. */
 class ResidenteComisionesService
@@ -29,16 +30,32 @@ class ResidenteComisionesService
         return $this->etapas->show($this->obraActiva($user, $obraId), $comision);
     }
 
-    public function createForUser(User $user, array $data, ?int $obraId = null): array
+    public function createForUser(User $user, array $data, ?int $obraId = null, bool $admiteCronologia = false): array
     {
         $obra = $this->obraActiva($user, $obraId);
+
+        if (config('comisiones_etapas.tuberia_tremi_habilitada') && ! $admiteCronologia) {
+            $this->exigirActualizacion();
+        }
 
         return $this->etapas->create($user, $obra, $data, $this->empleadoIdApp($user));
     }
 
-    public function updateEtapaForUser(User $user, Comision $comision, string $etapaKey, array $data, ?int $obraId = null): array
+    public function updateEtapaForUser(User $user, Comision $comision, string $etapaKey, array $data, ?int $obraId = null, bool $admiteCronologia = false): array
     {
-        return $this->etapas->updateEtapa($user, $this->obraActiva($user, $obraId), $comision, $etapaKey, $data);
+        $obra = $this->obraActiva($user, $obraId);
+        if ((int) $comision->obra_id !== (int) $obra->id) {
+            throw new AuthorizationException('La comisión no pertenece a tu obra activa.');
+        }
+        if (! $admiteCronologia && $comision->etapas()->where('etapa', 'tuberia_tremi')->exists()) {
+            $this->exigirActualizacion();
+        }
+        return $this->etapas->updateEtapa($user, $obra, $comision, $etapaKey, $data);
+    }
+
+    private function exigirActualizacion(): never
+    {
+        throw ValidationException::withMessages(['app' => 'Actualiza la aplicación móvil para registrar trabajos con tubería tremi y fechas por etapa.']);
     }
 
     public function storeFotoForUser(User $user, Comision $comision, string $etapaKey, UploadedFile $foto, ?string $comentario = null, ?int $obraId = null): array

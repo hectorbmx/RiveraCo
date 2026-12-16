@@ -21,6 +21,7 @@ class ComisionEtapaCorreccionService
     private const PRODUCCION = [
         'perforacion' => ['campo' => 'metros_comision', 'columna' => 'metros_sujetos_comision', 'max' => '99999999.99'],
         'acero' => ['campo' => 'kg_acero', 'columna' => 'kg_acero', 'max' => '9999999999.99'],
+        'tuberia_tremi' => null,
         'colado' => ['campo' => 'vol_concreto', 'columna' => 'vol_concreto', 'max' => '9999999999.99'],
     ];
 
@@ -31,7 +32,8 @@ class ComisionEtapaCorreccionService
         $resultado = [];
         foreach (array_keys(self::PRODUCCION) as $key) {
             foreach (['editar' => 'editar', 'borrar' => 'borrar', 'fotos' => 'borrar_fotos'] as $opcion => $accion) {
-                $resultado[$key][$opcion] = $this->web->puedeOperacion($user, $obra, $accion . '_' . $key . '.access');
+                $permisoEtapa = $key === 'tuberia_tremi' ? 'acero' : $key;
+                $resultado[$key][$opcion] = $this->web->puedeOperacion($user, $obra, $accion . '_' . $permisoEtapa . '.access');
             }
         }
         return $resultado;
@@ -42,7 +44,7 @@ class ComisionEtapaCorreccionService
         if (! array_key_exists($key, self::PRODUCCION)) {
             throw new AuthorizationException('Esta etapa no tiene permiso de corrección configurado.');
         }
-        $this->web->autorizarOperacion($user, $obra, $accion . '_' . $key . '.access');
+        $this->web->autorizarOperacion($user, $obra, $accion . '_' . ($key === 'tuberia_tremi' ? 'acero' : $key) . '.access');
     }
 
     private function etapa(Obra $obra, Comision $comision, string $key): ComisionEtapa
@@ -68,6 +70,8 @@ class ComisionEtapaCorreccionService
             'etapa' => $key, 'accion' => 'editar', 'estado' => $etapa->estado,
             'hora_inicio' => $etapa->hora_inicio ? substr((string) $etapa->hora_inicio, 0, 5) : null,
             'hora_fin' => $etapa->hora_fin ? substr((string) $etapa->hora_fin, 0, 5) : null,
+            'fecha_inicio' => $etapa->fecha_inicio,
+            'fecha_fin' => $etapa->fecha_fin,
             'observaciones' => $etapa->observaciones,
             'produccion' => $this->motor->produccionParaEtapa($comision, $key),
         ];
@@ -80,13 +84,14 @@ class ComisionEtapaCorreccionService
             $actual = Comision::whereKey($comision->id)->lockForUpdate()->firstOrFail();
             $etapa = $this->etapa($obra, $actual, $key);
             $config = self::PRODUCCION[$key];
-            $campo = $config['campo'];
-            $columna = $config['columna'];
-            $data = Validator::make($input, [
+            $campo = $config['campo'] ?? null;
+            $columna = $config['columna'] ?? null;
+            $reglas = [
                 'hora_inicio' => ['required', 'date_format:H:i'],
                 'hora_fin' => [$etapa->estado === 'completada' ? 'required' : 'nullable', 'date_format:H:i'],
+                'fecha_inicio' => ['nullable', 'date_format:Y-m-d'],
+                'fecha_fin' => ['nullable', 'date_format:Y-m-d'],
                 'observaciones' => ['nullable', 'string'],
-                $campo => ['required', 'numeric', $key === 'colado' ? 'gt:0' : 'min:0', 'decimal:0,2', 'max:' . $config['max']],
                 'personal_ids' => ['nullable', 'array'], 'personal_ids.*' => ['integer', 'distinct'],
                 'diametro' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
                 'profundidad' => ['nullable', 'numeric', 'min:0', 'max:999999.99', 'decimal:0,2'],
@@ -96,7 +101,12 @@ class ComisionEtapaCorreccionService
                 'fotos.*' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
                 'fotos_borrar' => ['nullable', 'array'],
                 'fotos_borrar.*' => ['required', 'integer', 'distinct'],
-            ])->validate();
+            ];
+            if ($campo) {
+                $reglas[$campo] = ['required', 'numeric', $key === 'colado' ? 'gt:0' : 'min:0', 'decimal:0,2', 'max:' . $config['max']];
+            }
+            $data = Validator::make($input, $reglas)->validate();
+            $this->motor->validarCronologia($actual, $etapa, $data);
             $idsFotos = collect($data['fotos_borrar'] ?? [])->map(fn ($id) => (int) $id);
             if ($idsFotos->isNotEmpty()) {
                 $this->autorizar($user, $obra, $key, 'borrar_fotos');
@@ -115,8 +125,8 @@ class ComisionEtapaCorreccionService
                 throw ValidationException::withMessages(['personal_ids' => 'Selecciona únicamente personal activo de esta obra.']);
             }
             $detalles = $actual->detalles()->orderBy('id')->get();
-            $resto = (float) $detalles->skip(1)->sum($columna);
-            if ((float) $data[$campo] < $resto) {
+            $resto = $columna ? (float) $detalles->skip(1)->sum($columna) : 0;
+            if ($campo && (float) $data[$campo] < $resto) {
                 throw ValidationException::withMessages([$campo => 'El total no puede ser menor a lo registrado en otros renglones: ' . $resto . '.']);
             }
             $detalle = $detalles->first() ?? $actual->detalles()->make(['cantidad' => 1, 'ml_ademe_bauer' => 0, 'campana_pzas' => 0]);
@@ -125,11 +135,16 @@ class ComisionEtapaCorreccionService
                 if (array_key_exists('campana_pzas', $extra)) $extra['campana_pzas'] ??= 0;
                 $detalle->fill($extra);
             }
-            $detalle->fill([$columna => round((float) $data[$campo] - $resto, 2)])->save();
+            if ($campo) {
+                $detalle->fill([$columna => round((float) $data[$campo] - $resto, 2)])->save();
+            }
             $etapa->fill([
                 'hora_inicio' => $data['hora_inicio'], 'hora_fin' => $data['hora_fin'] ?? null,
                 'observaciones' => $data['observaciones'] ?? null, 'updated_by' => $user->id,
             ])->save();
+            if (array_key_exists('fecha_inicio', $data) || array_key_exists('fecha_fin', $data)) {
+                $etapa->fill(array_intersect_key($data, array_flip(['fecha_inicio', 'fecha_fin'])))->save();
+            }
             foreach ($ids as $id) {
                 $asignacion = $disponibles->get($id);
                 $etapa->personal()->firstOrCreate(['obra_empleado_id' => $id], [
@@ -159,10 +174,10 @@ class ComisionEtapaCorreccionService
             if ($actual->etapas()->where('orden', '>', $etapa->orden)->whereIn('estado', ['en_proceso', 'completada'])->exists()) {
                 throw ValidationException::withMessages(['etapa' => 'No puedes borrar esta captura porque ya hay una etapa posterior iniciada o completada.']);
             }
-            $columnas = $key === 'perforacion'
+            $columnas = $key === 'tuberia_tremi' ? [] : ($key === 'perforacion'
                 ? ['metros_sujetos_comision' => 0, 'campana_pzas' => 0, 'adicional' => null]
-                : [self::PRODUCCION[$key]['columna'] => 0];
-            $actual->detalles()->update($columnas);
+                : [self::PRODUCCION[$key]['columna'] => 0]);
+            if ($columnas) $actual->detalles()->update($columnas);
             foreach ($etapa->fotos()->get() as $foto) {
                 $this->retirarArchivo($foto, $retirados);
             }
@@ -172,6 +187,9 @@ class ComisionEtapaCorreccionService
                 'estado' => 'pendiente', 'hora_inicio' => null, 'hora_fin' => null,
                 'observaciones' => null, 'completada_at' => null, 'updated_by' => $user->id,
             ])->save();
+            if ($etapa->fecha_inicio !== null || $etapa->fecha_fin !== null) {
+                $etapa->fill(['fecha_inicio' => null, 'fecha_fin' => null])->save();
+            }
             $actual->forceFill(['estado' => 'pendiente', 'cerrada_at' => null, 'updated_by' => $user->id])->save();
         });
     }

@@ -88,6 +88,8 @@ class ComisionesWebService
             'perforacion' => ['required', 'array'],
             'perforacion.hora_inicio' => ['required', 'date_format:H:i'],
             'perforacion.hora_fin' => $comunes['perforacion.hora_fin'],
+            'perforacion.fecha_inicio' => $comunes['perforacion.fecha_inicio'],
+            'perforacion.fecha_fin' => $comunes['perforacion.fecha_fin'],
             'perforacion.observaciones' => $comunes['perforacion.observaciones'],
             'perforacion.diametro' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             'perforacion.profundidad' => ['nullable', 'numeric', 'min:0', 'decimal:0,2', 'max:999999.99'],
@@ -116,10 +118,13 @@ class ComisionesWebService
         }
         // No aceptar estado, importes ni cantidades de etapas posteriores desde el cliente.
         $perforacion = array_intersect_key($data['perforacion'], array_flip([
-            'hora_inicio', 'hora_fin', 'observaciones', 'diametro', 'profundidad',
+            'hora_inicio', 'hora_fin', 'fecha_inicio', 'fecha_fin', 'observaciones', 'diametro', 'profundidad',
             'metros_comision', 'campana_pzas', 'adicional',
         ]));
         $perforacion['cantidad'] = 1;
+        if (empty($perforacion['hora_fin'])) {
+            unset($perforacion['fecha_fin']);
+        }
         $perforacion['estado'] = empty($perforacion['hora_fin']) ? 'en_proceso' : 'completada';
         $perforacion['personal'] = $ids->map(fn ($id) => [
             'obra_empleado_id' => $id, 'comisiona' => true, 'importe_comision' => 0,
@@ -215,20 +220,25 @@ class ComisionesWebService
     public function completarEtapaForUser(User $user, Obra $obra, Comision $comision, string $etapa, array $input): Comision
     {
         $seleccionada = $this->seleccionarEtapaForUser($user, $obra, $comision, $etapa);
-        $campo = $seleccionada['produccion']['campo'];
+        $campo = $seleccionada['produccion']['campo'] ?? null;
         $comunes = ComisionEtapaRules::rules();
-        $data = Validator::make($input, [
+        $reglas = [
             'hora_inicio' => ['required', 'date_format:H:i'],
             'hora_fin' => ['required', 'date_format:H:i'],
+            'fecha_inicio' => $comunes['fecha_inicio'],
+            'fecha_fin' => $comunes['fecha_fin'],
             'observaciones' => $comunes['observaciones'],
-            $campo => ['required', ...$comunes[$campo], 'decimal:0,2',
-                $campo === 'vol_concreto' ? 'gt:0' : 'min:0',
-                $campo === 'metros_comision' ? 'max:99999999.99' : 'max:9999999999.99'],
             'personal_ids' => ['nullable', 'array'],
             'personal_ids.*' => ['required', 'integer', 'distinct'],
             'fotos' => ['nullable', 'array'],
             'fotos.*' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
-        ])->validate();
+        ];
+        if ($campo) {
+            $reglas[$campo] = ['required', ...$comunes[$campo], 'decimal:0,2',
+                $campo === 'vol_concreto' ? 'gt:0' : 'min:0',
+                $campo === 'metros_comision' ? 'max:99999999.99' : 'max:9999999999.99'];
+        }
+        $data = Validator::make($input, $reglas)->validate();
         $fotos = $data['fotos'] ?? [];
         unset($data['fotos']);
 

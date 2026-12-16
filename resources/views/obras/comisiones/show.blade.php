@@ -118,6 +118,7 @@
                     'bentonita' => 'Bentonita',
                     'ademe' => 'Ademe',
                     'acero' => 'Colocacion de acero',
+                    'tuberia_tremi' => 'Tubería tremi',
                     'colado' => 'Colado',
                 ];
 
@@ -142,9 +143,10 @@
                         $estado = $etapa->estado ?? 'pendiente';
                         $horaInicio = $etapa->hora_inicio ? substr((string) $etapa->hora_inicio, 0, 5) : null;
                         $horaFin = $etapa->hora_fin ? substr((string) $etapa->hora_fin, 0, 5) : null;
+                        $colapsable = in_array($etapa->etapa, ['bentonita', 'ademe'], true) && $estado === 'no_aplica';
                     @endphp
 
-                    <div id="etapa-{{ $etapa->etapa }}" class="border border-slate-200 rounded-xl p-4">
+                    <div id="etapa-{{ $etapa->etapa }}" class="border border-slate-200 rounded-xl p-4" @if($colapsable) x-data="{ abierta: false }" @endif>
                         <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                             <div>
                                 <div class="flex flex-wrap items-center gap-2">
@@ -156,11 +158,12 @@
                                     </span>
                                 </div>
 
-                                <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600">
+                                <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600" @if($colapsable) x-cloak x-show="abierta" @endif>
                                     <span>
                                         Horario:
                                         <strong class="text-slate-800">
-                                            {{ $horaInicio && $horaFin ? $horaInicio . ' - ' . $horaFin : '--:-- - --:--' }}
+                                            {{ ($etapa->fecha_inicio ? \Carbon\Carbon::parse($etapa->fecha_inicio)->format('d/m/Y') . ' ' : '') . ($horaInicio ?? '--:--') }}
+                                            - {{ ($etapa->fecha_fin ? \Carbon\Carbon::parse($etapa->fecha_fin)->format('d/m/Y') . ' ' : '') . ($horaFin ?? '--:--') }}
                                         </strong>
                                     </span>
                                     <span>
@@ -174,15 +177,34 @@
                                 </div>
 
                                 @if($etapa->observaciones)
-                                    <p class="mt-3 text-sm text-slate-700 whitespace-pre-line">
+                                    <p class="mt-3 text-sm text-slate-700 whitespace-pre-line" @if($colapsable) x-cloak x-show="abierta" @endif>
                                         {{ $etapa->observaciones }}
                                     </p>
                                 @endif
                             </div>
-                            @include('obras.comisiones.partials.acciones-etapa', [
-                                'accionEtapa' => $accionesEtapas->get($etapa->etapa),
-                            ])
+                            @if($colapsable)
+                                <button type="button" @click="abierta = !abierta" :aria-expanded="abierta.toString()"
+                                        aria-controls="detalle-etapa-{{ $etapa->etapa }}"
+                                        aria-label="Mostrar u ocultar {{ $etapaLabels[$etapa->etapa] }}"
+                                        class="inline-flex items-center justify-center rounded-lg border border-slate-300 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+                                    <svg aria-hidden="true" class="h-5 w-5 transition-transform" :class="{ 'rotate-180': abierta }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+                                    </svg>
+                                </button>
+                            @else
+                                @include('obras.comisiones.partials.acciones-etapa', [
+                                    'accionEtapa' => $accionesEtapas->get($etapa->etapa),
+                                ])
+                            @endif
                         </div>
+                        <div id="detalle-etapa-{{ $etapa->etapa }}" @if($colapsable) x-cloak x-show="abierta" @endif>
+                        @if($colapsable)
+                            <div class="mt-3">
+                                @include('obras.comisiones.partials.acciones-etapa', [
+                                    'accionEtapa' => $accionesEtapas->get($etapa->etapa),
+                                ])
+                            </div>
+                        @endif
                         @include('obras.comisiones.partials.gestion-etapa')
 
                         @if(($etapaSeleccionada['etapa'] ?? null) === $etapa->etapa)
@@ -263,6 +285,7 @@
                                     </div>
                                 @endif
                             </div>
+                        </div>
                         </div>
                     </div>
                 @endforeach

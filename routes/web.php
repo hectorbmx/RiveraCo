@@ -1179,16 +1179,16 @@ Route::middleware('auth','verified')->group(function () {
                 ->name('comisiones.etapas.guardar');
             // Editar comision
             Route::get('comisiones/{comision}/etapas/{etapa}/editar', [\App\Http\Controllers\ComisionEtapaCorreccionController::class, 'editar'])
-                ->whereIn('etapa', ['perforacion', 'acero', 'colado'])
+                ->whereIn('etapa', ['perforacion', 'acero', 'tuberia_tremi', 'colado'])
                 ->middleware('permission:editar_perforacion.access|editar_acero.access|editar_colado.access')->name('comisiones.etapas.editar');
             Route::put('comisiones/{comision}/etapas/{etapa}', [\App\Http\Controllers\ComisionEtapaCorreccionController::class, 'actualizar'])
-                ->whereIn('etapa', ['perforacion', 'acero', 'colado'])
+                ->whereIn('etapa', ['perforacion', 'acero', 'tuberia_tremi', 'colado'])
                 ->middleware('permission:editar_perforacion.access|editar_acero.access|editar_colado.access')->name('comisiones.etapas.actualizar');
             Route::delete('comisiones/{comision}/etapas/{etapa}', [\App\Http\Controllers\ComisionEtapaCorreccionController::class, 'borrar'])
-                ->whereIn('etapa', ['perforacion', 'acero', 'colado'])
+                ->whereIn('etapa', ['perforacion', 'acero', 'tuberia_tremi', 'colado'])
                 ->middleware('permission:borrar_perforacion.access|borrar_acero.access|borrar_colado.access')->name('comisiones.etapas.borrar');
             Route::delete('comisiones/{comision}/etapas/{etapa}/fotos/{foto}', [\App\Http\Controllers\ComisionEtapaCorreccionController::class, 'borrarFoto'])
-                ->whereIn('etapa', ['perforacion', 'acero', 'colado'])
+                ->whereIn('etapa', ['perforacion', 'acero', 'tuberia_tremi', 'colado'])
                 ->middleware('permission:borrar_fotos_perforacion.access|borrar_fotos_acero.access|borrar_fotos_colado.access')->name('comisiones.etapas.fotos.borrar');
             Route::get('comisiones/{comision}/edit', [ComisionController::class, 'edit'])
                 ->name('comisiones.edit');

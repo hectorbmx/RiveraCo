@@ -34,7 +34,8 @@ class ComisionEtapasService
         ComisionEtapa::ETAPA_BENTONITA => 2,
         ComisionEtapa::ETAPA_ADEME => 3,
         ComisionEtapa::ETAPA_ACERO => 4,
-        ComisionEtapa::ETAPA_COLADO => 5,
+        ComisionEtapa::ETAPA_TUBERIA_TREMI => 5,
+        ComisionEtapa::ETAPA_COLADO => 6,
     ];
 
     private const ETAPAS_OPCIONALES = [
@@ -185,6 +186,12 @@ class ComisionEtapasService
 
             $opcionales = $data['opcionales'] ?? [];
             foreach (self::ETAPAS as $etapa => $orden) {
+                if ($etapa === ComisionEtapa::ETAPA_TUBERIA_TREMI && ! config('comisiones_etapas.tuberia_tremi_habilitada')) {
+                    continue;
+                }
+                if ($etapa === ComisionEtapa::ETAPA_COLADO && ! config('comisiones_etapas.tuberia_tremi_habilitada')) {
+                    $orden = 5;
+                }
                 $esOpcional = $this->esEtapaOpcional($etapa);
                 $aplica = ! $esOpcional || (bool) ($opcionales[$etapa] ?? false);
 
@@ -194,7 +201,7 @@ class ComisionEtapasService
                     'etapa' => $etapa,
                     'estado' => $aplica ? ComisionEtapa::ESTADO_PENDIENTE : ComisionEtapa::ESTADO_NO_APLICA,
                     'orden' => $orden,
-                    'requiere_foto' => $aplica,
+                    'requiere_foto' => $aplica && $etapa !== ComisionEtapa::ETAPA_TUBERIA_TREMI,
                     'created_by' => $user->id,
                     'updated_by' => $user->id,
                 ]);
@@ -205,6 +212,7 @@ class ComisionEtapasService
                     ->where('etapa', ComisionEtapa::ETAPA_PERFORACION)
                     ->firstOrFail();
 
+                $this->validarCronologia($comision, $etapa, $data['perforacion']);
                 $this->guardarEtapa($user, $obra, $comision, $etapa, $data['perforacion']);
                 if (! empty($data['obra_maquina_id'])) {
                     $comision->detalles()->orderBy('id')->firstOrFail()
@@ -233,14 +241,14 @@ class ComisionEtapasService
             ]);
         }
 
-        $etapa = $comision->etapas()
-            ->where('etapa', $etapaKey)
-            ->firstOrFail();
-
-        DB::transaction(function () use ($user, $obra, $comision, $etapa, $data) {
-            $this->validarCambioEtapa($comision, $etapa, $data);
-            $this->guardarEtapa($user, $obra, $comision, $etapa, $data);
-            $this->actualizarEstadoComision($comision);
+        $etapa = DB::transaction(function () use ($user, $obra, $comision, $etapaKey, $data) {
+            $actual = Comision::whereKey($comision->id)->lockForUpdate()->firstOrFail();
+            $this->validarComisionDeObra($obra, $actual);
+            $etapa = $actual->etapas()->where('etapa', $etapaKey)->firstOrFail();
+            $this->validarCambioEtapa($actual, $etapa, $data);
+            $this->guardarEtapa($user, $obra, $actual, $etapa, $data);
+            $this->actualizarEstadoComision($actual);
+            return $etapa;
         });
 
         $etapaRefrescada = $etapa->fresh();
@@ -345,9 +353,9 @@ class ComisionEtapasService
                 }
 
                 // La pantalla captura totales; conservar los demás renglones de producción.
-                $config = self::PRODUCCION_POR_ETAPA[$key];
+                $config = self::PRODUCCION_POR_ETAPA[$key] ?? null;
                 $detalles = $actual->detalles()->orderBy('id')->get();
-                if ($detalles->count() > 1) {
+                if ($config && $detalles->count() > 1) {
                     $resto = (float) $detalles->skip(1)->sum($config['detalle']);
                     if ((float) $data[$config['campo']] < $resto) {
                         throw ValidationException::withMessages([
@@ -436,6 +444,11 @@ class ComisionEtapasService
             'completada_at' => $estado === ComisionEtapa::ESTADO_COMPLETADA ? now() : null,
             'updated_by' => $user->id,
         ]);
+        foreach (['fecha_inicio', 'fecha_fin'] as $campo) {
+            if (array_key_exists($campo, $data)) {
+                $etapa->{$campo} = $data[$campo];
+            }
+        }
         $etapa->save();
 
         if (array_key_exists('personal', $data)) {
@@ -653,6 +666,8 @@ class ComisionEtapasService
             'accion' => $this->accionEtapa($etapa),
             'hora_inicio' => $this->hora($etapa->hora_inicio),
             'hora_fin' => $this->hora($etapa->hora_fin),
+            'fecha_inicio' => $etapa->fecha_inicio,
+            'fecha_fin' => $etapa->fecha_fin,
             'observaciones' => $etapa->observaciones,
             'requiere_foto' => (bool) $etapa->requiere_foto,
             'fotos_count' => (int) ($etapa->fotos_count ?? $etapa->fotos->count()),
@@ -759,12 +774,23 @@ class ComisionEtapasService
             ]);
         }
 
+        if ($estado !== ComisionEtapa::ESTADO_NO_APLICA) {
+            $this->validarCronologia($comision, $etapa, $data);
+        }
+
         if ($comision->estado === 'cerrada') {
             $comision->forceFill([
                 'estado' => 'pendiente',
                 'cerrada_at' => null,
             ])->save();
         }
+    }
+
+    public function validarCronologia(Comision $comision, ComisionEtapa $etapa, array $data): void
+    {
+        $etapas = $comision->etapas()->orderBy('orden')->get();
+        $esNuevoEsquema = $etapas->contains('etapa', ComisionEtapa::ETAPA_TUBERIA_TREMI);
+        app(ComisionCronologiaService::class)->validar($etapa, $data, $etapas, $esNuevoEsquema);
     }
 
     private function esEtapaOpcional(string $etapa): bool

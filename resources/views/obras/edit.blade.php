@@ -82,10 +82,16 @@
             @foreach($tabs as $key => $label)
                 @php
                     $isActive = $tab === $key;
+                    $badgeKey = ['requisiciones' => 'requisiciones', 'ordenes-compra' => 'ordenes', 'facturacion' => 'borradores'][$key] ?? null;
+                    $badgeCount = $badgeKey ? ($pendientesTabs[$badgeKey] ?? 0) : 0;
                 @endphp
                 <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => $key]) }}"
                    class="rounded-xl px-4 py-2 text-sm border {{ $isActive ? 'border-[#FFC107] bg-[#0B265A] text-white font-semibold shadow-sm' : 'border-transparent bg-slate-50 text-slate-500 hover:bg-slate-100 hover:text-slate-800' }}">
                     {{ $label }}
+                    @if($badgeCount > 0)
+                        <span class="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-slate-900"
+                              aria-label="{{ $badgeCount }} {{ $key === 'ordenes-compra' ? 'órdenes por revisar' : 'pendientes por autorizar' }}">{{ $badgeCount }}</span>
+                    @endif
                 </a>
             @endforeach
         </nav>

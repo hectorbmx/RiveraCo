@@ -13,6 +13,7 @@ class ComisionEtapa extends Model
     public const ETAPA_BENTONITA = 'bentonita';
     public const ETAPA_ADEME = 'ademe';
     public const ETAPA_ACERO = 'acero';
+    public const ETAPA_TUBERIA_TREMI = 'tuberia_tremi';
     public const ETAPA_COLADO = 'colado';
 
     public const ESTADO_PENDIENTE = 'pendiente';
@@ -29,6 +30,8 @@ class ComisionEtapa extends Model
         'etapa',
         'estado',
         'orden',
+        'fecha_inicio',
+        'fecha_fin',
         'hora_inicio',
         'hora_fin',
         'observaciones',

@@ -37,7 +37,7 @@ class ResidenteComisionController extends Controller
         return response()->json([
             'ok' => true,
             'data' => [
-                'comision' => $this->service->createForUser($request->user(), $data, $this->obraId($request)),
+                'comision' => $this->service->createForUser($request->user(), $data, $this->obraId($request), $this->admiteCronologia($request)),
             ],
         ], 201);
     }
@@ -51,7 +51,7 @@ class ResidenteComisionController extends Controller
         return response()->json([
             'ok' => true,
             'data' => [
-                'comision' => $this->service->updateEtapaForUser($request->user(), $comision, $etapa, $data, $this->obraId($request)),
+                'comision' => $this->service->updateEtapaForUser($request->user(), $comision, $etapa, $data, $this->obraId($request), $this->admiteCronologia($request)),
             ],
         ]);
     }
@@ -101,5 +101,10 @@ class ResidenteComisionController extends Controller
         $obraId = $request->input('obra_id', $request->query('obra_id'));
 
         return $obraId ? (int) $obraId : null;
+    }
+
+    private function admiteCronologia(Request $request): bool
+    {
+        return $request->header('X-Comisiones-Cronologia') === '1';
     }
 }

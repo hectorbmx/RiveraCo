@@ -47,5 +47,11 @@ class PendientesObraTest extends TestCase
         $this->assertSame(['requisiciones' => 0, 'ordenes' => 0, 'borradores' => 0], $result[2]);
         $this->assertSame(['requisiciones' => 0, 'ordenes' => 0, 'borradores' => 0], $result[3]);
         $this->assertTrue(app(PendientesObraService::class)->porObras([])->isEmpty());
+        $user = \Mockery::mock(\App\Models\User::class)->makePartial();
+        $user->shouldReceive('can')->with('requisiciones.autorizar.access')->andReturn(true);
+        $user->shouldReceive('canAny')->with(['ordenes_compra.authorize.access', 'ordenes_compra.autorizar'])->andReturn(false);
+        $user->shouldReceive('can')->with('obra_factura_borradores.authorize.access')->andReturn(false);
+        $this->assertSame(['requisiciones' => 1, 'ordenes' => 0, 'borradores' => 0],
+            app(PendientesObraService::class)->paraUsuario(1, $user));
     }
 }

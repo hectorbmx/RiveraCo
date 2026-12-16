@@ -1,5 +1,5 @@
-@if(in_array($etapa->etapa, ['perforacion', 'acero', 'colado'], true))
-@can('borrar_fotos_' . $etapa->etapa . '.access')
+@if(in_array($etapa->etapa, ['perforacion', 'acero', 'tuberia_tremi', 'colado'], true))
+@can('borrar_fotos_' . ($etapa->etapa === 'tuberia_tremi' ? 'acero' : $etapa->etapa) . '.access')
     @if($gestionEtapas[$etapa->etapa]['fotos'] ?? false)
         <form method="POST" action="{{ route('obras.comisiones.etapas.fotos.borrar', [$obra, $comision, $etapa->etapa, $foto]) }}"
               x-data="comisionEtapaFormulario" @pageshow.window="guardando = false" data-loading-message="Borrando fotografía…"

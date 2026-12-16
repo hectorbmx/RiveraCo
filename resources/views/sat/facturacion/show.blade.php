@@ -19,6 +19,7 @@
     $mostrarNC = $totalNotasCredito > 0;
     $mostrarSaldo = $esPPD && $factura->estado !== 'cancelada';
     $estadoSolicitud = data_get($factura->facturapi_response, 'cancellation_status');
+    $tipoAcuseCancelacion = $factura->tipoAcuseCancelacion();
     $reintentarCancelacion = $factura->estado === 'timbrada' && in_array($estadoSolicitud, ['rejected', 'expired'], true);
     $accionCancelacion = $reintentarCancelacion ? 'Volver a solicitar cancelación' : 'Cancelar CFDI';
 
@@ -167,7 +168,7 @@
             @endif
 
             {{-- MÁS ACCIONES (⋯) --}}
-            @if($factura->estado === 'cancelada')
+            @if($tipoAcuseCancelacion)
                 <div class="relative">
                     <button type="button"
                             @click="masMenu = !masMenu"
@@ -182,12 +183,15 @@
 
                         <a href="{{ route('sat.facturacion.acuse', [$factura, 'pdf']) }}"
                            class="flex w-full items-center rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
-                            Acuse de cancelación PDF
+                            {{ $tipoAcuseCancelacion === 'solicitud' ? 'Acuse de solicitud PDF' : 'Acuse de cancelación PDF' }}
                         </a>
                         <a href="{{ route('sat.facturacion.acuse', [$factura, 'xml']) }}"
                            class="flex w-full items-center rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
-                            Acuse de cancelación XML
+                            {{ $tipoAcuseCancelacion === 'solicitud' ? 'Acuse de solicitud XML' : 'Acuse de cancelación XML' }}
                         </a>
+                        @if($tipoAcuseCancelacion === 'solicitud')
+                            <p class="px-3 py-2 text-xs text-slate-500">El acuse de solicitud no confirma que la factura ya esté cancelada.</p>
+                        @endif
                     </div>
                 </div>
             @endif

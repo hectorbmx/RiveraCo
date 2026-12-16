@@ -79,6 +79,8 @@ class ObraOperacionNotification extends Notification
             ComisionEtapa::ETAPA_BENTONITA => 'Bentonita',
             ComisionEtapa::ETAPA_ADEME => 'Ademe',
             ComisionEtapa::ETAPA_ACERO => 'Colocacion de acero',
+            ComisionEtapa::ETAPA_TUBERIA_TREMI => 'Tubería tremi',
+            ComisionEtapa::ETAPA_TUBERIA_TREMI => 'Tubería tremi',
             ComisionEtapa::ETAPA_COLADO => 'Colado',
             default => ucfirst((string) $etapa),
         };

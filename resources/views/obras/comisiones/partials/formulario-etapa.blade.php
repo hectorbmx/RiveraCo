@@ -3,6 +3,8 @@
     $produccion = $etapaSeleccionada['produccion'] ?? null;
     $nombreEtapa = $etapaLabels[$etapaSeleccionada['etapa']] ?? ucfirst($etapaSeleccionada['etapa']);
     $esColado = ($produccion['campo'] ?? null) === 'vol_concreto';
+    $usaFechas = $comision->etapas->contains('etapa', 'tuberia_tremi');
+    $fechaSugerida = now()->toDateString();
     $personalPrevio = $etapa->personal->pluck('obra_empleado_id');
     $personalHistorico = $etapa->personal->whereNotIn('obra_empleado_id', $personalDisponibleEtapa->pluck('id'));
     $recuperarPersonal = old('etapa_formulario') === $etapaSeleccionada['etapa'];
@@ -34,7 +36,15 @@
                 <p class="mt-2">Si agregaste fotos nuevas, vuelve a seleccionarlas antes de guardar.</p>
             </div>
         @endif
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                    <label for="etapa-fecha-inicio" class="block text-sm font-medium text-slate-700 mb-1">Fecha de inicio @if($usaFechas)<span aria-hidden="true">*</span>@endif</label>
+                    <input id="etapa-fecha-inicio" name="fecha_inicio" type="date" @required($usaFechas) value="{{ old('fecha_inicio', $etapaSeleccionada['fecha_inicio'] ?? ($esEdicion ? '' : $fechaSugerida)) }}" class="w-full rounded-xl border-slate-300">
+                </div>
+                <div>
+                    <label for="etapa-fecha-fin" class="block text-sm font-medium text-slate-700 mb-1">Fecha de fin @if($usaFechas && (! $esEdicion || $etapa->estado === 'completada'))<span aria-hidden="true">*</span>@endif</label>
+                    <input id="etapa-fecha-fin" name="fecha_fin" type="date" @required($usaFechas && (! $esEdicion || $etapa->estado === 'completada')) @readonly($esEdicion && $etapa->estado === 'en_proceso') value="{{ old('fecha_fin', $etapaSeleccionada['fecha_fin'] ?? ($esEdicion ? '' : $fechaSugerida)) }}" class="w-full rounded-xl border-slate-300">
+                </div>
             <div>
                 <label for="etapa-hora-inicio" class="block text-sm font-medium text-slate-700 mb-1">Hora de inicio <span aria-hidden="true">*</span></label>
                 <input id="etapa-hora-inicio" name="hora_inicio" type="time" required
@@ -132,7 +142,7 @@
                                 <img src="{{ $urlFoto }}" alt="Foto registrada de {{ $nombreEtapa }}" class="h-24 w-24 rounded-lg border border-slate-200 object-cover">
                             </a>
                             @if($esEdicion)
-                                @can('borrar_fotos_' . $etapa->etapa . '.access')
+                                @can('borrar_fotos_' . ($etapa->etapa === 'tuberia_tremi' ? 'acero' : $etapa->etapa) . '.access')
                                     @if($gestionEtapas[$etapa->etapa]['fotos'] ?? false)
                                         <label class="mt-2 flex items-center gap-2 text-xs font-medium text-red-700">
                                             <input type="checkbox" name="fotos_borrar[]" value="{{ $fotoRegistrada->id }}" x-model="quitar"

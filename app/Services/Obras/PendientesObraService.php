@@ -2,11 +2,24 @@
 
 namespace App\Services\Obras;
 
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PendientesObraService
 {
+    public function paraUsuario(int $obraId, User $user): array
+    {
+        $permissions = [
+            'requisiciones' => $user->can('requisiciones.autorizar.access'),
+            'ordenes' => $user->canAny(['ordenes_compra.authorize.access', 'ordenes_compra.autorizar']),
+            'borradores' => $user->can('obra_factura_borradores.authorize.access'),
+        ];
+        if (!in_array(true, $permissions, true)) return array_fill_keys(array_keys($permissions), 0);
+        $counts = $this->porObras([$obraId])->get($obraId);
+        return collect($permissions)->map(fn ($allowed, $type) => $allowed ? $counts[$type] : 0)->all();
+    }
+
     public function porObras(iterable $obraIds): Collection
     {
         $ids = collect($obraIds)->map(fn ($id) => (int) $id)->unique()->values();
