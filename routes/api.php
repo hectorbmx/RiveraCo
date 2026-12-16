@@ -71,6 +71,15 @@ Route::prefix('v1')->group(function () {
         Route::get('app/contexto-opciones', [AppContextController::class, 'opciones']);
         Route::get('app/notificaciones', [\App\Http\Controllers\Api\V1\AppNotificationController::class, 'index']);
         Route::post('app/notificaciones/{id}/leer', [\App\Http\Controllers\Api\V1\AppNotificationController::class, 'leer']);
+        Route::prefix('mensajeria')->controller(\App\Http\Controllers\Api\V1\MessagingController::class)->group(function () {
+            Route::get('usuarios', 'users');
+            Route::get('conversaciones', 'conversations');
+            Route::post('conversaciones', 'open');
+            Route::get('conversaciones/{conversation}/mensajes', 'messages')->whereNumber('conversation');
+            Route::post('conversaciones/{conversation}/mensajes', 'send')->whereNumber('conversation');
+            Route::post('conversaciones/{conversation}/lectura', 'read')->whereNumber('conversation');
+            Route::get('no-leidos', 'unread');
+        });
 
         Route::prefix('mecanico')->middleware(\App\Http\Middleware\EnsureMobileAppAccess::class.':mecanico')->group(function () {
             Route::get('servicios/catalogos', [\App\Http\Controllers\Api\V1\Mecanico\CatalogoController::class, 'index']);

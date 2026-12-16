@@ -1,4 +1,11 @@
 @media screen {
+    html.dark .rivera-message-bubble {
+        background-color: #334155;
+        color: #f1f5f9;
+    }
+    html.dark .rivera-message-bubble time {
+        color: #cbd5e1;
+    }
     html.dark .rivera-obra-general > div.rounded-2xl {
         background-color: var(--rivera-panel);
         border-color: var(--rivera-border);

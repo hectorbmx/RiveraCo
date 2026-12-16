@@ -335,6 +335,15 @@ Route::prefix('inventario')->group(function () {
         ->name('inventario.stock.index.temp');
 });
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::prefix('mensajes')->name('messages.')->middleware('permission:mensajeria.access')->controller(\App\Http\Controllers\WebMessagingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/resumen', 'summary')->name('summary');
+        Route::get('/usuarios', 'users')->name('users');
+        Route::post('/conversaciones', 'open')->name('open');
+        Route::get('/conversaciones/{conversation}', 'history')->whereNumber('conversation')->name('history');
+        Route::post('/conversaciones/{conversation}/mensajes', 'send')->whereNumber('conversation')->name('send');
+        Route::post('/conversaciones/{conversation}/lectura', 'read')->whereNumber('conversation')->name('read');
+    });
     // Notificaciones
     Route::prefix('notificaciones')->name('notifications.')->group(function () {
         Route::get('/', [\App\Http\Controllers\NotificationController::class, 'index'])->name('index');

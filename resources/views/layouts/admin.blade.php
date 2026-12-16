@@ -456,6 +456,9 @@
 
                 <div class="rivera-actions flex shrink-0 items-center gap-4">
                     @include('layouts.theme-toggle')
+                    @can('mensajeria.access')
+                        @include('messages.envelope')
+                    @endcan
                     
                     {{-- NOTIFICACIONES --}}
                     <div class="relative" x-data="{ openNotifications: false }" @click.outside="openNotifications = false">
