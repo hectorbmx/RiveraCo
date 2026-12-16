@@ -50,8 +50,8 @@
                 @if(! $residenteAsignado)<p class="mt-1 text-xs text-red-700">Asigna un residente activo a la obra antes de iniciar el trabajo.</p>@endif
             </div>
             <div>
-                <label for="alta-numero-formato" class="block text-sm font-medium text-slate-700 mb-1">Número de formato</label>
-                <input id="alta-numero-formato" type="text" name="numero_formato" maxlength="50" value="{{ old('numero_formato') }}" class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Opcional">
+                <label for="alta-numero-formato" class="block text-sm font-medium text-slate-700 mb-1">Número de pila trabajada</label>
+                <input id="alta-numero-formato" type="text" name="numero_formato" maxlength="50" value="{{ old('numero_formato') }}" class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" placeholder="Ej. P-12">
             </div>
             <div>
                 <label for="alta-cliente" class="block text-sm font-medium text-slate-700 mb-1">Cliente en el formato</label>

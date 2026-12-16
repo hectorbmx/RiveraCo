@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="utf-8">
-    <title>Formato de comisiones - {{ $comision->numero_formato ?? 'S/F' }}</title>
+    <title>Comisión - Pila {{ $comision->numero_formato ?? 'sin número' }}</title>
 
     <style>
         * {
@@ -139,18 +139,18 @@
             <td style="width: 15%;">
                 {{ $comision->fecha?->format('d-m-Y') ?? '––' }}
             </td>
-            <th style="width: 10%;">No. FORMATO</th>
+            <th style="width: 10%;">No. PILA TRABAJADA</th>
             <td style="width: 15%;">
                 {{ $comision->numero_formato ?? '––' }}
             </td>
         </tr>
         <tr>
             <th>OBRA</th>
-            <td>{{ $obra->nombre_obra ?? $obra->clave_obra ?? '––' }}</td>
+            <td>{{ $obra->nombre ?? $obra->nombre_obra ?? $obra->clave_obra ?? '––' }}</td>
             <th>PERFORADORA</th>
             <td colspan="3">
                 {{-- si quieres mostrar al perforador después, aquí va --}}
-                {{ $obra->maquinasAsignadas->first()?->maquina->nombre_maquina ?? '––' }}
+                {{ $maquinaFormato?->nombre_maquina ?? $maquinaFormato?->nombre ?? $maquinaFormato?->codigo ?? '––' }}
             </td>
         </tr>
         <tr>
@@ -165,57 +165,57 @@
     </table>
 
     {{-- SECCIÓN: HORARIO / PERSONAL --}}
-    <div class="section-title">HORARIO / PERSONAL EN LA OBRA</div>
+    <div class="section-title">PERSONAL INVOLUCRADO</div>
 
     <table class="block-table">
         <thead>
             <tr>
-                <th style="width: 16%;">PUESTO</th>
-                <th style="width: 10%;">DE</th>
-                <th style="width: 10%;">A</th>
-                <th style="width: 12%;">COMIDA (hrs)</th>
-                <th style="width: 14%;">HORAS LABORADAS</th>
-                <th style="width: 14%;">TIEMPO EXTRA</th>
+                <th style="width: 35%;">PUESTO</th>
                 <th>NOMBRE EMPLEADO</th>
             </tr>
         </thead>
         <tbody>
             @forelse($personalFormato as $pers)
-                @php
-                    $comidaHoras = $pers->comida_horas ?? 0;
-                @endphp
                 <tr>
                     <td class="text-center">
                         {{-- puedes poner aquí el rol si quieres --}}
                         {{ $pers->puesto ?? 'TRABAJADOR' }}
                     </td>
-                    <td class="text-center">{{ $pers->hora_inicio ?? '––' }}</td>
-                    <td class="text-center">{{ $pers->hora_fin ?? '––' }}</td>
-                    <td class="text-center">
-                        {{ $comidaHoras ? number_format($comidaHoras, 2) : '0.00' }}
-                    </td>
-                    <td class="text-center">
-                        {{ number_format($pers->horas_laboradas ?? 0, 2) }}
-                    </td>
-                    <td class="text-center">
-                        {{ number_format($pers->tiempo_extra ?? 0, 2) }}
-                    </td>
                     <td>
                         {{ $pers->empleado ?? 'N/D' }}
-                        @if(false)
-                            {{ $emp->Nombre }} {{ $emp->Apellidos }}
-                        @elseif(false)
-                            –
-                        @endif
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="text-center">
+                    <td colspan="2" class="text-center">
                         SIN REGISTROS DE PERSONAL
                     </td>
                 </tr>
             @endforelse
+        </tbody>
+    </table>
+
+    <div class="section-title">ETAPAS DEL TRABAJO</div>
+    @php
+        $nombresEtapa = ['perforacion' => 'Perforación', 'bentonita' => 'Bentonita', 'ademe' => 'Ademe', 'acero' => 'Colocación de acero', 'tuberia_tremi' => 'Tubería tremi', 'colado' => 'Colado'];
+        $estadosEtapa = ['pendiente' => 'Pendiente', 'en_proceso' => 'En proceso', 'completada' => 'Completada', 'no_aplica' => 'No aplica'];
+        $etapasFormato = $comision->etapas->filter(fn ($etapa) => $etapa->estado !== 'no_aplica');
+    @endphp
+    <table class="block-table">
+        <thead><tr><th>ETAPA</th><th>ESTADO</th><th>FECHA INICIO</th><th>HORA INICIO</th><th>FECHA FIN</th><th>HORA FIN</th></tr></thead>
+        <tbody>
+        @forelse($etapasFormato as $etapa)
+            <tr>
+                <td>{{ $nombresEtapa[$etapa->etapa] ?? $etapa->etapa }}</td>
+                <td class="text-center">{{ $estadosEtapa[$etapa->estado] ?? $etapa->estado }}</td>
+                <td class="text-center">{{ $etapa->fecha_inicio ? \Carbon\Carbon::parse($etapa->fecha_inicio)->format('d/m/Y') : '––' }}</td>
+                <td class="text-center">{{ $etapa->hora_inicio ? substr((string) $etapa->hora_inicio, 0, 5) : '––' }}</td>
+                <td class="text-center">{{ $etapa->fecha_fin ? \Carbon\Carbon::parse($etapa->fecha_fin)->format('d/m/Y') : '––' }}</td>
+                <td class="text-center">{{ $etapa->hora_fin ? substr((string) $etapa->hora_fin, 0, 5) : '––' }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="text-center">SIN ETAPAS REGISTRADAS</td></tr>
+        @endforelse
         </tbody>
     </table>
 
@@ -272,10 +272,10 @@
 
                 {{-- Horarios de perforación --}}
                 <td class="text-center">
-                    {{ $perf?->hora_inicio ?? '––' }}
+                    {{ $perf?->hora_inicio ?? $comision->etapas->firstWhere('etapa', 'perforacion')?->hora_inicio ?? '––' }}
                 </td>
                 <td class="text-center">
-                    {{ $perf?->hora_termino ?? '––' }}
+                    {{ $perf?->hora_termino ?? $comision->etapas->firstWhere('etapa', 'perforacion')?->hora_fin ?? '––' }}
                 </td>
 
                 {{-- Detalle de perforación --}}
@@ -313,27 +313,23 @@
     </tfoot>
 </table>
 
-{{-- OBSERVACIONES --}}
-<table class="block-table no-border" style="margin-top:4px;">
-    <tr>
-        <td style="border:1px solid #000; padding:3px 4px;">
-            <strong>OBSERVACIONES:</strong><br>
-            {{ $comision->observaciones ?? '' }}
-        </td>
-    </tr>
-</table>
-
     {{-- OBSERVACIONES --}}
     <table class="block-table no-border" style="margin-top:4px;">
         <tr>
             <td style="border:1px solid #000; padding:3px 4px;">
                 <strong>OBSERVACIONES:</strong><br>
-                {{ $comision->observaciones ?? '' }}
+                {{ $comision->observaciones ?: '––' }}
+                @foreach($etapasFormato as $etapa)
+                    @if(filled($etapa->observaciones))
+                        <div><strong>{{ $nombresEtapa[$etapa->etapa] ?? $etapa->etapa }}:</strong> {{ $etapa->observaciones }}</div>
+                    @endif
+                @endforeach
             </td>
         </tr>
     </table>
 
     {{-- SECCIÓN: REPORTE DE PERFORACIÓN --}}
+    @if($perforacionesFormato->isNotEmpty())
     <div class="section-title">REPORTE DE PERFORACIÓN</div>
 
     <table class="block-table">
@@ -360,6 +356,7 @@
             @endforelse
         </tbody>
     </table>
+    @endif
 
     {{-- FIRMAS --}}
     <table class="signatures">

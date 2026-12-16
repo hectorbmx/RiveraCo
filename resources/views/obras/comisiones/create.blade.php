@@ -130,10 +130,10 @@
 
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                {{-- Número de formato --}}
+                {{-- Número de pila trabajada --}}
                 <div>
                     <label class="block text-xs font-semibold text-slate-600 mb-1">
-                        Número de formato
+                        Número de pila trabajada
                     </label>
                     <input type="text"
                            name="numero_formato"

@@ -22,6 +22,13 @@ use App\Services\Comisiones\ComisionesWebService;
 
 class ComisionController extends Controller
 {
+    public function reporteSemanal(Request $request, Obra $obra, \App\Services\Comisiones\ReporteSemanalComisionesService $reporte, ComisionesWebService $permisos)
+    {
+        $permisos->autorizarOperacion($request->user(), $obra, 'obras.edit');
+        $datos = $request->validate(['semana' => ['required', 'date_format:Y-m-d']]);
+        $resumen = $reporte->generar($obra, \Carbon\CarbonImmutable::parse($datos['semana']));
+        return view('obras.comisiones.reporte-semanal', ['obra' => $obra] + $resumen);
+    }
     /**
      * Mostrar listado de comisiones de una obra (TAB Comisiones).
      */
@@ -1129,6 +1136,7 @@ public function show(Request $request, Obra $obra, Comision $comision, ComisionE
             $rol = $asig?->rol;
 
             return (object) [
+                'identidad' => $asig?->empleado_id ? 'empleado:'.$asig->empleado_id : ($pers->asignacion_empleado_id ? 'asignacion:'.$pers->asignacion_empleado_id : 'personal:'.$pers->id),
                 'puesto' => $rol?->nombre ?? $emp?->Puesto ?? $emp?->puesto_base ?? 'TRABAJADOR',
                 'hora_inicio' => $pers->hora_inicio,
                 'hora_fin' => $pers->hora_fin,
@@ -1139,14 +1147,17 @@ public function show(Request $request, Obra $obra, Comision $comision, ComisionE
             ];
         });
 
-        if ($personalFormato->isEmpty() && $comision->etapas->isNotEmpty()) {
-            $personalFormato = $comision->etapas
+        if ($comision->etapas->isNotEmpty()) {
+            $personalEtapas = $comision->etapas
                 ->flatMap(function ($etapa) {
                     return $etapa->personal->map(function ($persona) use ($etapa) {
                         $emp = $persona->empleado ?? $persona->asignacionEmpleado?->empleado;
                         $rol = $persona->rol ?? $persona->asignacionEmpleado?->rol;
 
                         return (object) [
+                            'identidad' => ($persona->empleado_id ?? $persona->asignacionEmpleado?->empleado_id)
+                                ? 'empleado:'.($persona->empleado_id ?? $persona->asignacionEmpleado?->empleado_id)
+                                : ($persona->obra_empleado_id ? 'asignacion:'.$persona->obra_empleado_id : 'etapa-personal:'.$persona->id),
                             'puesto' => $rol?->nombre ?? $emp?->Puesto ?? $emp?->puesto_base ?? 'TRABAJADOR',
                             'hora_inicio' => $etapa->hora_inicio,
                             'hora_fin' => $etapa->hora_fin,
@@ -1157,41 +1168,22 @@ public function show(Request $request, Obra $obra, Comision $comision, ComisionE
                         ];
                     });
                 })
-                ->unique(fn ($row) => ($row->empleado ?? '') . '|' . ($row->puesto ?? '') . '|' . ($row->hora_inicio ?? '') . '|' . ($row->hora_fin ?? ''))
                 ->values();
+            $personalFormato = $personalEtapas->concat($personalFormato);
         }
+        $personalFormato = $personalFormato->unique('identidad')->values();
+
+        $maquinaFormato = $comision->detalles->first(fn ($detalle) => $detalle->asignacionMaquina?->maquina)?->asignacionMaquina?->maquina
+            ?? $comision->personales->first(fn ($persona) => $persona->asignacionMaquina?->maquina)?->asignacionMaquina?->maquina;
 
         $detallesFormato = $comision->detalles->values();
         $perforacionesFormato = $comision->perforaciones->sortBy('id')->values();
-
-        if ($detallesFormato->isEmpty() && $comision->etapas->isNotEmpty()) {
-            $etapaPerforacion = $comision->etapas->firstWhere('etapa', 'perforacion');
-            $pilaDetalle = $etapaPerforacion?->pila ?? $pilaFormato;
-
-            if ($etapaPerforacion) {
-                $detallesFormato = collect([(object) [
-                    'diametro' => $pilaDetalle?->diametro_proyecto,
-                    'cantidad' => 1,
-                    'profundidad' => $pilaDetalle?->profundidad_proyecto,
-                    'metros_sujetos_comision' => $pilaDetalle?->profundidad_proyecto,
-                    'kg_acero' => 0,
-                    'vol_bentonita' => 0,
-                    'vol_concreto' => 0,
-                    'adicional' => null,
-                ]]);
-
-                $perforacionesFormato = collect([(object) [
-                    'hora_inicio' => $etapaPerforacion->hora_inicio,
-                    'hora_termino' => $etapaPerforacion->hora_fin,
-                    'informacion_pila' => $etapaPerforacion->observaciones ?: ($pilaDetalle?->tipo ?? $pilaDetalle?->numero_pila),
-                ]]);
-            }
-        }
 
         return view('obras.comisiones.print', [
             'obra' => $obra,
             'comision' => $comision,
             'pilaFormato' => $pilaFormato,
+            'maquinaFormato' => $maquinaFormato,
             'personalFormato' => $personalFormato,
             'detallesFormato' => $detallesFormato,
             'perforacionesFormato' => $perforacionesFormato,

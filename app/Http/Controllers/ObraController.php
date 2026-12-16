@@ -1440,18 +1440,14 @@ if ($tab === 'vehiculos') {
     $comisionesAgrupadas = collect();
     $fechasDisponibles =collect();
     $selectedFecha = null;
+    $inicioSemanaComisiones = null;
+    $finSemanaComisiones = null;
 
     if ($tab === 'comisiones') {
 
-    // 1) Fecha seleccionada en el filtro (puede venir vacia)
-    $selectedFecha = $request->query('fecha');
-
-    // 2) Todas las fechas distintas de comisiones de esta obra (para el <select>)
-    $fechasDisponibles = Comision::where('obra_id', $obra->id)
-        ->select('fecha')
-        ->distinct()
-        ->orderByDesc('fecha')
-        ->pluck('fecha');
+    $filtrosComisiones = $request->validate(['semana_comisiones' => ['nullable', 'date_format:Y-m-d']]);
+    $inicioSemanaComisiones = Carbon::parse($filtrosComisiones['semana_comisiones'] ?? today()->toDateString())->startOfWeek(Carbon::MONDAY);
+    $finSemanaComisiones = $inicioSemanaComisiones->copy()->addDays(6);
 
     // 3) Query base de comisiones de la obra
     $query = Comision::where('obra_id', $obra->id)
@@ -1461,15 +1457,14 @@ if ($tab === 'vehiculos') {
             'detalles.asignacionMaquina.maquina',
             'personales',
         ])
+        ->withCount('etapas')
         // suma de cantidad de TODAS las filas de detalle de esta comision
         ->withSum('detalles as total_pilas', 'cantidad')
         ->orderByDesc('fecha')
         ->orderByDesc('id');
 
-    // 4) Si hay filtro de fecha, lo aplicamos
-    if ($selectedFecha) {
-        $query->whereDate('fecha', $selectedFecha);
-    }
+    $query->whereDate('fecha', '>=', $inicioSemanaComisiones->toDateString())
+        ->whereDate('fecha', '<=', $finSemanaComisiones->toDateString());
 
     // 5) Obtenemos el historico (sin paginar porque estás dentro de la misma vista)
     $comisiones = $query->get();
@@ -1499,6 +1494,7 @@ if ($tab === 'vehiculos') {
             'tipos_pila' => $tiposPila,
             'metros_perforados' => $detalles->sum('metros_sujetos_comision'),
             'importe_comisiones' => $items->sum(fn ($comision) => ($comision->personales ?? collect())->sum('importe_comision')),
+            'importe_disponible' => $items->every(fn ($comision) => $comision->etapas_count === 0),
             'comisiones' => $items,
         ];
     })
@@ -1780,6 +1776,8 @@ return view('obras.edit', [
     'comisionesAgrupadas'         => $comisionesAgrupadas,
     'fechasDisponibles'           => $fechasDisponibles,
     'selectedFecha'               => $selectedFecha,
+    'inicioSemanaComisiones'      => $inicioSemanaComisiones,
+    'finSemanaComisiones'         => $finSemanaComisiones,
 
     'statuses'                    => $statuses,
     'currentStatus'               => $currentStatus,

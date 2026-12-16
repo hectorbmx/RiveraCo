@@ -3179,33 +3179,31 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-start xl:justify-end gap-2">
-                {{-- Filtro por fecha --}}
-                <form method="GET" action="{{ route('obras.edit', $obra) }}" class="flex items-center gap-2">
-                    <input type="hidden" name="tab" value="comisiones">
-
-                    <input type="date"
-                           name="fecha"
-                           value="{{ $selectedFecha ? \Carbon\Carbon::parse($selectedFecha)->toDateString() : '' }}"
-                           onchange="this.form.submit()"
-                           class="rounded-xl border-slate-300 text-sm px-3 py-2 focus:border-teal-500 focus:ring-teal-100">
-
-                    @if($selectedFecha)
-                        <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones']) }}"
-                           class="text-xs font-semibold text-slate-500 hover:text-slate-800">
-                            Todas
-                        </a>
-                    @endif
-                </form>
-
                 <a href="{{ route('obras.comisiones.create', $obra) }}"
                    class="inline-flex items-center px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-medium hover:bg-teal-700">
                     Nueva comisión
                 </a>
             </div>
         </div>
+        <div class="mb-4 flex flex-wrap items-center gap-2" aria-label="Navegación semanal de comisiones">
+            <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones', 'semana_comisiones' => $inicioSemanaComisiones->copy()->subWeek()->toDateString()]) }}"
+               class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100" aria-label="Semana anterior">←</a>
+            <span class="font-semibold text-sm text-slate-700">{{ $inicioSemanaComisiones->format('d/m/Y') }} – {{ $finSemanaComisiones->format('d/m/Y') }}</span>
+            <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones', 'semana_comisiones' => $inicioSemanaComisiones->copy()->addWeek()->toDateString()]) }}"
+               class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100" aria-label="Semana siguiente">→</a>
+            <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones']) }}" class="text-sm font-semibold text-blue-700 hover:underline">Semana actual</a>
+            @can('obras.edit')
+                <a href="{{ route('obras.comisiones.reporte-semanal', ['obra' => $obra->id, 'semana' => $inicioSemanaComisiones->toDateString()]) }}" target="_blank" rel="noopener" class="rounded-xl bg-[#0B265A] px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900">Imprimir reporte semanal</a>
+            @endcan
+            <form method="GET" action="{{ route('obras.edit', $obra) }}" class="flex items-center gap-2">
+                <input type="hidden" name="tab" value="comisiones">
+                <label for="semana-comisiones" class="sr-only">Elegir fecha de la semana</label>
+                <input id="semana-comisiones" type="date" name="semana_comisiones" value="{{ $inicioSemanaComisiones->toDateString() }}" onchange="this.form.submit()" class="rounded-xl border-slate-300 text-sm px-3 py-2">
+            </form>
+        </div>
         @if($comisiones->isEmpty())
             <p class="text-sm text-slate-500">
-                Aún no hay comisiones registradas para esta obra.
+                No hay comisiones registradas en esta semana.
             </p>
         @else
                <table class="w-full text-sm">
@@ -3248,7 +3246,11 @@
                 </td>
 
                 <td class="py-2 px-3 text-right font-semibold text-emerald-700">
-                    ${{ number_format((float) $grupo->importe_comisiones, 2) }}
+                    @if($grupo->importe_disponible)
+                        ${{ number_format((float) $grupo->importe_comisiones, 2) }}
+                    @else
+                        <span title="Consulta los importes por etapa en el reporte semanal">—</span>
+                    @endif
                 </td>
 
                 <td class="py-2 px-3">

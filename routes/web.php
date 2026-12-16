@@ -1158,6 +1158,8 @@ Route::middleware('auth','verified')->group(function () {
             // Lista de comisiones de una obra (TAB Comisiones)
             Route::get('comisiones', [ComisionController::class, 'index'])
                 ->name('comisiones.index');
+            Route::get('comisiones/reporte-semanal', [ComisionController::class, 'reporteSemanal'])
+                ->middleware('permission:obras.edit')->name('comisiones.reporte-semanal');
             // Formulario para crear nueva comision
             Route::get('comisiones/create', [ComisionController::class, 'create'])
                 ->name('comisiones.create');

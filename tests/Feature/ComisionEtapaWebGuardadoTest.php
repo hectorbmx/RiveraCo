@@ -31,6 +31,7 @@ class ComisionEtapaWebGuardadoTest extends TestCase
             $this->markTestSkipped('Ejecutar PHP con -d extension=pdo_sqlite.');
         }
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:', 'database.connections.sqlite.url' => null]);
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => false]);
         DB::purge('sqlite');
         Storage::fake('public');
         Schema::create('users', function (Blueprint $t) {
@@ -100,6 +101,57 @@ class ComisionEtapaWebGuardadoTest extends TestCase
     }
 
     private function acero(): ComisionEtapa { return $this->comision->etapas()->where('etapa', 'acero')->firstOrFail(); }
+
+    public function test_reporte_semanal_solo_suma_comisiones_cerradas_y_usa_tarifas_por_etapa(): void
+    {
+        $this->prepararAlta();
+        Schema::create('comision_tarifario_detalles', function (Blueprint $t) {
+            $t->id(); $t->integer('tarifario_id'); $t->integer('rol_id'); $t->string('variable_origen'); $t->decimal('tarifa', 12, 4); $t->boolean('activo');
+        });
+        DB::table('comision_tarifario_detalles')->insert([
+            ['tarifario_id' => 2, 'rol_id' => 1, 'variable_origen' => 'metros_sujetos_comision', 'tarifa' => 4, 'activo' => true],
+            ['tarifario_id' => 2, 'rol_id' => 1, 'variable_origen' => 'kg_acero', 'tarifa' => 0.5, 'activo' => true],
+        ]);
+        $this->comision->update(['estado' => 'cerrada', 'fecha' => '2026-11-04', 'tarifario_id' => 2]);
+        $perforacion = $this->comision->etapas()->where('etapa', 'perforacion')->firstOrFail();
+        $perforacion->personal()->create(['obra_empleado_id' => 1, 'empleado_id' => 1, 'rol_id' => 1, 'comisiona' => true]);
+        $this->acero()->update(['estado' => 'completada']);
+        $this->acero()->personal()->where('obra_empleado_id', 1)->update(['comisiona' => true]);
+        $pendiente = Comision::create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'fecha' => '2026-11-05', 'estado' => 'pendiente']);
+        $pendiente->detalles()->create(['cantidad' => 1, 'metros_sujetos_comision' => 999]);
+        Comision::create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'fecha' => '2026-11-01', 'estado' => 'cerrada']);
+        Comision::create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'fecha' => '2026-11-09', 'estado' => 'cerrada']);
+        $reporte = app(\App\Services\Comisiones\ReporteSemanalComisionesService::class)->generar($this->obra, \Carbon\CarbonImmutable::parse('2026-11-05'));
+        $this->assertSame('2026-11-02', $reporte['inicio']->toDateString());
+        $this->assertSame('2026-11-08', $reporte['fin']->toDateString());
+        $this->assertSame(1, $reporte['totalComisiones']);
+        $filas = collect($reporte['filas'])->keyBy('concepto');
+        $this->assertEquals(20, $filas['ML']['dias'][2]);
+        $this->assertEquals(4, $filas['ML']['tarifa']);
+        $this->assertEquals(100, $filas['Kg acero']['dias'][2]);
+        $this->assertEquals(0.5, $filas['Kg acero']['tarifa']);
+        $html = view('obras.comisiones.reporte-semanal', ['obra' => $this->obra] + $reporte)->render();
+        $this->assertStringContainsString('02/11/2026', $html);
+        $this->assertStringContainsString('Total empleado', $html);
+        $this->assertStringContainsString('$130.00', $html);
+    }
+
+    public function test_reporte_muestra_personal_unico_etapas_y_observaciones_reales(): void
+    {
+        $this->prepararAlta();
+        $this->comision->forceFill(['observaciones' => 'Observación general'])->save();
+        $perforacion = $this->comision->etapas()->where('etapa', 'perforacion')->firstOrFail();
+        $perforacion->update(['hora_inicio' => '08:00', 'hora_fin' => '10:00', 'observaciones' => 'Observación de perforación']);
+        $perforacion->personal()->create(['obra_empleado_id' => 1, 'empleado_id' => 1, 'rol_id' => 1]);
+        $this->comision->etapas()->create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'etapa' => 'tuberia_tremi', 'estado' => 'pendiente', 'orden' => 5, 'requiere_foto' => false]);
+        $html = app(\App\Http\Controllers\ComisionController::class)->print($this->obra, $this->comision)->render();
+        $this->assertSame(1, substr_count($html, 'Persona 1'));
+        $this->assertSame(1, substr_count($html, 'Observación general'));
+        $this->assertStringContainsString('Observación de perforación', $html);
+        $this->assertStringContainsString('Tubería tremi', $html);
+        $this->assertStringNotContainsString('COMIDA (hrs)', $html);
+        $this->assertStringContainsString('08:00', $html);
+    }
 
     public function test_historica_impide_acero_durante_perforacion_y_permite_cruzar_de_dia_con_fechas(): void
     {

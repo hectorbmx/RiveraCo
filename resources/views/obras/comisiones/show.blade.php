@@ -51,7 +51,7 @@
             </div>
 
             <div>
-                <div class="text-[11px] uppercase text-slate-500">No. formato</div>
+                <div class="text-[11px] uppercase text-slate-500">No. de pila trabajada</div>
                 <div class="font-medium text-slate-800">
                     {{ $comision->numero_formato ?? '—' }}
                 </div>
