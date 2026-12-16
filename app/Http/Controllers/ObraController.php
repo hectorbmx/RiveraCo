@@ -148,15 +148,35 @@ class ObraController extends Controller
         $reporte = app(\App\Services\Obras\ReporteObrasService::class);
         $kpisObras = $reporte->resumen($obrasParaResumen);
 
+        $visibles = Obra::query()->tap(fn ($query) => $this->aplicarVisibilidadObras($query))->pluck('id');
+        $resumenPendientes = app(\App\Services\Obras\PendientesObraService::class)->porObras($visibles);
+        $totalesPendientes = ['requisiciones' => $resumenPendientes->sum('requisiciones'),
+            'ordenes' => $resumenPendientes->sum('ordenes'), 'borradores' => $resumenPendientes->sum('borradores')];
+
         $obras = $consultaObras->paginate(20)
             ->withQueryString();
 
+        $pendientesObras = app(\App\Services\Obras\PendientesObraService::class)->porObras($obras->getCollection()->pluck('id'));
         $costos = app(\App\Services\Obras\CostosObraService::class)->porObra($obras->getCollection()->pluck('id'));
         $indicadoresObras = $obras->getCollection()->mapWithKeys(fn (Obra $obra) => [
             $obra->id => $reporte->indicadores($obra, $costos->get($obra->id)),
         ]);
 
-        return view('obras.index', compact('obras', 'search', 'status', 'areaId', 'kpisObras', 'areas', 'indicadoresObras'));
+        return view('obras.index', compact('obras', 'search', 'status', 'areaId', 'kpisObras', 'areas', 'indicadoresObras', 'pendientesObras', 'totalesPendientes'));
+    }
+
+    public function pendientes(Request $request)
+    {
+        $obras = Obra::query()->tap(fn ($query) => $this->aplicarVisibilidadObras($query))
+            ->orderBy('nombre')->get(['id', 'nombre', 'clave_obra']);
+        $counts = app(\App\Services\Obras\PendientesObraService::class)->porObras($obras->pluck('id'));
+        $rows = $obras->filter(fn ($obra) => array_sum($counts[$obra->id]) > 0)->values();
+        $page = max(1, (int) $request->query('page', 1));
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            $rows->forPage($page, 20)->values(), $rows->count(), 20, $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+        return view('obras.pendientes', ['obras' => $paginator, 'counts' => $counts]);
     }
 
     public function create()

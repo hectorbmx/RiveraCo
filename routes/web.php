@@ -825,6 +825,7 @@ Route::middleware('auth','verified')->group(function () {
     Route::delete('clientes/{cliente}/contactos/{contacto}', [\App\Http\Controllers\ClienteContactoController::class, 'destroy'])->name('clientes.contactos.destroy');
     Route::resource('clientes', ClienteController::class)->except(['show']);
     Route::get('obras/folio-siguiente', [ObraController::class, 'folioSiguiente'])->name('obras.folio-siguiente');
+    Route::get('obras/pendientes', [ObraController::class, 'pendientes'])->name('obras.pendientes');
     Route::resource('obras', ObraController::class)->except(['show']);
     Route::prefix('obra_civil')->name('obra_civil.')->group(function () {
         Route::get('/', [ObraCivilController::class, 'index'])->name('index');

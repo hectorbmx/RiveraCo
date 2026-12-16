@@ -90,6 +90,11 @@
                 <div class="mt-0.5 break-words text-base font-bold {{ $color }}">{{ $valor }}</div>
             </div>
         @endforeach
+        <a href="{{ route('obras.pendientes') }}" class="min-w-0 rounded-lg bg-amber-50 px-3 py-2 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600">
+            <span class="block text-xs font-medium text-amber-800">Pendientes · todas mis obras</span>
+            <span class="mt-0.5 block text-base font-bold text-amber-800">{{ array_sum($totalesPendientes) }}</span>
+            <span class="block text-xs text-amber-800">{{ $totalesPendientes['requisiciones'] }} requisiciones · {{ $totalesPendientes['ordenes'] }} órdenes · {{ $totalesPendientes['borradores'] }} borradores</span>
+        </a>
     </div>
 </details>
 
@@ -115,7 +120,8 @@
         <th class="py-3 px-3 text-right">Valor obra</th>
         <th class="py-3 px-3 text-right">Facturado</th>
         <th class="py-3 px-3 text-right">Cobrado</th>
-        <th class="py-3 px-3 text-right">Nómina acumulada</th>
+        {{-- <th class="py-3 px-3 text-right">Nómina acumulada</th> --}}
+        <th class="py-3 px-3 text-center">Atención</th>
         <th class="py-3 px-3 text-right" title="Incluye la nómina acumulada">Gastado</th>
         <th class="py-3 px-3 text-right">Por facturar</th>
         <th class="py-3 px-3 text-center">Perforaciones</th>
@@ -235,8 +241,58 @@
                             {{ $money($cobrado) }}
                         </td>
 
-                        <td class="py-3 px-2 text-right">
+                        {{-- <td class="py-3 px-2 text-right">
                             @include('obras.partials.nomina-acumulada', ['costos' => $indicadoresObras[$obra->id]])
+                        </td> --}}
+                        <td class="py-3 px-2 text-center">
+                            @php
+                                $pendientes = $pendientesObras[$obra->id];
+                                $totalPendientes = array_sum($pendientes);
+                                $detallePendientes = collect([
+                                    $pendientes['requisiciones'] ? $pendientes['requisiciones'].' requisiciones por autorizar' : null,
+                                    $pendientes['ordenes'] ? $pendientes['ordenes'].' órdenes por revisar' : null,
+                                    $pendientes['borradores'] ? $pendientes['borradores'].' borradores de factura por autorizar' : null,
+                                ])->filter()->join(', ');
+                            @endphp
+                            @if($totalPendientes)
+                                <span x-data="{
+                                    open: false, top: 0, left: 0,
+                                    show() {
+                                        this.open = true;
+                                        this.$nextTick(() => this.position());
+                                    },
+                                    position() {
+                                        if (!this.open || !this.$refs.trigger || !this.$refs.tooltip) return;
+                                        const trigger = this.$refs.trigger.getBoundingClientRect();
+                                        const row = this.$refs.trigger.closest('tr').getBoundingClientRect();
+                                        const tip = this.$refs.tooltip.getBoundingClientRect();
+                                        this.left = Math.max(8, Math.min(trigger.left, window.innerWidth - tip.width - 8));
+                                        this.top = row.bottom + tip.height + 8 <= window.innerHeight
+                                            ? row.bottom + 4 : Math.max(8, row.top - tip.height - 4);
+                                    }
+                                }" class="inline-block" @keydown.escape.window="open = false" @click.outside="open = false"
+                                    @scroll.window.capture="position()" @resize.window="position()">
+                                    <button x-ref="trigger" type="button" @click="show()" @mouseenter="show()" @mouseleave="open = false"
+                                            @focus="show()" @blur="open = false" :aria-expanded="open.toString()"
+                                            aria-label="{{ $totalPendientes }} pendientes. {{ $detallePendientes }}"
+                                            aria-describedby="pendientes-obra-{{ $obra->id }}"
+                                            class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600">
+                                        <span aria-hidden="true" class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>{{ $totalPendientes }}
+                                    </button>
+                                    <template x-teleport="body">
+                                    <span id="pendientes-obra-{{ $obra->id }}" x-ref="tooltip" role="tooltip" x-cloak x-show="open"
+                                          :style="'top:' + top + 'px;left:' + left + 'px'"
+                                          class="pointer-events-none fixed z-50 max-w-xs rounded-lg bg-slate-900 px-4 py-3 text-left text-sm text-white shadow-xl">
+                                        <span class="block font-semibold">Pendientes de la obra</span>
+                                        @if($pendientes['requisiciones']) <span class="block">{{ $pendientes['requisiciones'] }} requisiciones por autorizar</span> @endif
+                                        @if($pendientes['ordenes']) <span class="block">{{ $pendientes['ordenes'] }} órdenes por revisar</span> @endif
+                                        @if($pendientes['borradores']) <span class="block">{{ $pendientes['borradores'] }} borradores de factura por autorizar</span> @endif
+                                    </span>
+                                    </template>
+                                </span>
+                            @else
+                                <span aria-label="Sin acciones pendientes" title="Sin acciones pendientes" class="text-slate-400">—</span>
+                            @endif
                         </td>
                         <td class="py-3 px-2 text-right font-medium text-orange-600">
                             {{ $money($gastado) }}
