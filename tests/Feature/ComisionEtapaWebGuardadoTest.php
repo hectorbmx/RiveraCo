@@ -49,6 +49,10 @@ class ComisionEtapaWebGuardadoTest extends TestCase
             $t->id(); $t->integer('obra_id'); $t->integer('empleado_id'); $t->integer('rol_id')->nullable();
             $t->boolean('activo')->default(true); $t->date('fecha_baja')->nullable(); $t->timestamps();
         });
+        Schema::create('obras_asistencias', function (Blueprint $t) {
+            $t->id(); $t->integer('obra_id'); $t->integer('empleado_id'); $t->string('tipo');
+            $t->date('checked_date'); $t->dateTime('checked_at'); $t->json('meta')->nullable(); $t->softDeletes(); $t->timestamps();
+        });
         Schema::create('comisiones', function (Blueprint $t) {
             $t->id(); $t->integer('obra_id'); $t->integer('pila_id'); $t->date('fecha'); $t->string('estado')->default('pendiente');
             $t->timestamp('cerrada_at')->nullable(); $t->timestamp('cancelada_at')->nullable();
@@ -102,6 +106,33 @@ class ComisionEtapaWebGuardadoTest extends TestCase
 
     private function acero(): ComisionEtapa { return $this->comision->etapas()->where('etapa', 'acero')->firstOrFail(); }
 
+    public function test_horarios_de_perforacion_inicial_y_colado_se_agrupan_en_una_fila(): void
+    {
+        config(['comisiones_etapas.tuberia_tremi_habilitada' => true]);
+        $html = view('obras.comisiones.partials.perforacion-inicial')->render();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($dom);
+        $inputs = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " perforacion-inicial-horarios ")]/div/input');
+        $this->assertSame(['perforacion[fecha_inicio]', 'perforacion[fecha_fin]', 'perforacion[hora_inicio]', 'perforacion[hora_fin]'], array_map(fn ($input) => $input->getAttribute('name'), iterator_to_array($inputs)));
+        $this->assertStringContainsString('grid-template-columns: repeat(4, minmax(0, 1fr))', $html);
+
+        $etapa = $this->comision->etapas()->where('etapa', 'colado')->with(['personal', 'fotos'])->firstOrFail();
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        $html = view('obras.comisiones.partials.formulario-etapa', [
+            'obra' => $this->obra, 'comision' => $this->comision, 'etapa' => $etapa,
+            'etapaSeleccionada' => ['etapa' => 'colado', 'accion' => 'registrar', 'produccion' => ['campo' => 'vol_concreto', 'label' => 'Concreto', 'unidad' => 'm3', 'valor' => 0, 'input' => ['step' => '0.01', 'min' => 0]]],
+            'etapaLabels' => ['colado' => 'Colado'], 'personalDisponibleEtapa' => collect(),
+        ])->render();
+        $dom = new \DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($dom);
+        $inputs = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " comision-etapa-campos ")]/div/input');
+        $this->assertSame(['fecha_inicio', 'fecha_fin', 'hora_inicio', 'hora_fin'], array_map(fn ($input) => $input->getAttribute('name'), iterator_to_array($inputs)));
+        $this->assertSame(0, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " comision-etapa-campos ")]//input[@name="vol_concreto"]')->length);
+        $this->assertStringContainsString('#registro-etapa.comision-colado .comision-etapa-campos', $html);
+    }
+
     public function test_reporte_semanal_solo_suma_comisiones_cerradas_y_usa_tarifas_por_etapa(): void
     {
         $this->prepararAlta();
@@ -111,12 +142,18 @@ class ComisionEtapaWebGuardadoTest extends TestCase
         DB::table('comision_tarifario_detalles')->insert([
             ['tarifario_id' => 2, 'rol_id' => 1, 'variable_origen' => 'metros_sujetos_comision', 'tarifa' => 4, 'activo' => true],
             ['tarifario_id' => 2, 'rol_id' => 1, 'variable_origen' => 'kg_acero', 'tarifa' => 0.5, 'activo' => true],
+            ['tarifario_id' => 2, 'rol_id' => 1, 'variable_origen' => 'tiempo_extra', 'tarifa' => 90, 'activo' => true],
         ]);
         $this->comision->update(['estado' => 'cerrada', 'fecha' => '2026-11-04', 'tarifario_id' => 2]);
         $perforacion = $this->comision->etapas()->where('etapa', 'perforacion')->firstOrFail();
         $perforacion->personal()->create(['obra_empleado_id' => 1, 'empleado_id' => 1, 'rol_id' => 1, 'comisiona' => true]);
         $this->acero()->update(['estado' => 'completada']);
         $this->acero()->personal()->where('obra_empleado_id', 1)->update(['comisiona' => true]);
+        DB::table('obras_asistencias')->insert([
+            ['obra_id' => $this->obra->id, 'empleado_id' => 1, 'tipo' => 'entrada', 'checked_date' => '2026-11-04', 'checked_at' => '2026-11-04 08:00:00'],
+            ['obra_id' => $this->obra->id, 'empleado_id' => 1, 'tipo' => 'salida', 'checked_date' => '2026-11-04', 'checked_at' => '2026-11-04 18:00:00'],
+            ['obra_id' => $this->obra->id, 'empleado_id' => 1, 'tipo' => 'entrada', 'checked_date' => '2026-11-05', 'checked_at' => '2026-11-05 08:00:00'],
+        ]);
         $pendiente = Comision::create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'fecha' => '2026-11-05', 'estado' => 'pendiente']);
         $pendiente->detalles()->create(['cantidad' => 1, 'metros_sujetos_comision' => 999]);
         Comision::create(['obra_id' => $this->obra->id, 'pila_id' => 1, 'fecha' => '2026-11-01', 'estado' => 'cerrada']);
@@ -130,10 +167,51 @@ class ComisionEtapaWebGuardadoTest extends TestCase
         $this->assertEquals(4, $filas['ML']['tarifa']);
         $this->assertEquals(100, $filas['Kg acero']['dias'][2]);
         $this->assertEquals(0.5, $filas['Kg acero']['tarifa']);
+        $this->assertCount(1, $reporte['extras']);
+        $this->assertEquals(2, $reporte['extras'][0]['dias'][2]);
+        $this->assertEquals(90, $reporte['extras'][0]['tarifa']);
+        $this->assertTrue($reporte['extras'][0]['incompleta']);
+        $this->assertSame('2026-11-09', $reporte['pagoInicio']->toDateString());
         $html = view('obras.comisiones.reporte-semanal', ['obra' => $this->obra] + $reporte)->render();
         $this->assertStringContainsString('02/11/2026', $html);
-        $this->assertStringContainsString('Total empleado', $html);
+        $this->assertStringContainsString('Resumen por empleado', $html);
         $this->assertStringContainsString('$130.00', $html);
+        $this->assertStringContainsString('$310.00', $html);
+        $this->assertStringContainsString('Parcial $310.00', $html);
+        $this->assertStringContainsString('Tiempo extra', $html);
+        $segundoEquipo = $reporte['filas'][0];
+        $segundoEquipo['equipo_id'] = 'otro-equipo';
+        $segundoEquipo['equipo'] = 'Otro equipo';
+        $reporte['filas'][] = $segundoEquipo;
+        $htmlDosEquipos = view('obras.comisiones.reporte-semanal', ['obra' => $this->obra] + $reporte)->render();
+        $this->assertSame(1, substr_count($htmlDosEquipos, '>Tiempo extra</td>'));
+        DB::table('obras_asistencias')->where('checked_date', '2026-11-04')->update(['meta' => json_encode(['comio' => false])]);
+        $sinComida = app(\App\Services\Comisiones\ReporteSemanalComisionesService::class)->generar($this->obra, \Carbon\CarbonImmutable::parse('2026-11-05'));
+        $this->assertEquals(3, $sinComida['extras'][0]['dias'][2]);
+        DB::table('obras_asistencias')->where('checked_date', '2026-11-04')->where('tipo', 'salida')->update(['checked_at' => '2026-11-04 14:00:00']);
+        $jornadaCorta = app(\App\Services\Comisiones\ReporteSemanalComisionesService::class)->generar($this->obra, \Carbon\CarbonImmutable::parse('2026-11-05'));
+        $this->assertEquals(1, $jornadaCorta['extras'][0]['dias'][2]);
+    }
+
+    public function test_correccion_de_comida_conserva_horarios_fotos_y_metadata(): void
+    {
+        Schema::table('obras_asistencias', function (Blueprint $t) { $t->string('photo_path')->nullable(); });
+        $fecha = now('America/Mexico_City')->toDateString();
+        DB::table('obras_asistencias')->insert([
+            'obra_id' => $this->obra->id, 'empleado_id' => 1, 'tipo' => 'entrada',
+            'checked_date' => $fecha, 'checked_at' => "$fecha 08:00:00",
+            'photo_path' => 'evidencia.jpg', 'meta' => json_encode(['origen' => 'app']),
+        ]);
+        $request = \Illuminate\Http\Request::create('/', 'POST', [
+            'empleado_id' => 1, 'fecha' => $fecha, 'solo_comida' => 1, 'comio' => 0, 'motivo' => 'No salió a comer',
+        ]);
+        $request->setUserResolver(fn () => $this->usuario);
+        app(\App\Http\Controllers\ObraController::class)->guardarAsistenciaManual($request, $this->obra);
+        $registro = DB::table('obras_asistencias')->first();
+        $this->assertSame('evidencia.jpg', $registro->photo_path);
+        $this->assertSame("$fecha 08:00:00", $registro->checked_at);
+        $this->assertSame('app', json_decode($registro->meta, true)['origen']);
+        $this->assertFalse(json_decode($registro->meta, true)['comio']);
     }
 
     public function test_reporte_muestra_personal_unico_etapas_y_observaciones_reales(): void

@@ -3188,7 +3188,7 @@
         <div class="mb-4 flex flex-wrap items-center gap-2" aria-label="Navegación semanal de comisiones">
             <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones', 'semana_comisiones' => $inicioSemanaComisiones->copy()->subWeek()->toDateString()]) }}"
                class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100" aria-label="Semana anterior">←</a>
-            <span class="font-semibold text-sm text-slate-700">{{ $inicioSemanaComisiones->format('d/m/Y') }} – {{ $finSemanaComisiones->format('d/m/Y') }}</span>
+            <span class="font-semibold text-sm text-slate-700">Trabajo: {{ $inicioSemanaComisiones->format('d/m/Y') }} – {{ $finSemanaComisiones->format('d/m/Y') }} · Pago: {{ $inicioSemanaComisiones->copy()->addWeek()->format('d/m/Y') }} – {{ $finSemanaComisiones->copy()->addWeek()->format('d/m/Y') }}</span>
             <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones', 'semana_comisiones' => $inicioSemanaComisiones->copy()->addWeek()->toDateString()]) }}"
                class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-100" aria-label="Semana siguiente">→</a>
             <a href="{{ route('obras.edit', ['obra' => $obra->id, 'tab' => 'comisiones']) }}" class="text-sm font-semibold text-blue-700 hover:underline">Semana actual</a>

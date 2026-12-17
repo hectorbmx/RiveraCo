@@ -1,3 +1,8 @@
+<style>
+    .perforacion-inicial-horarios { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    @media (min-width: 640px) { .perforacion-inicial-horarios { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 900px) { .perforacion-inicial-horarios { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>
 <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Perforación inicial">
     <div class="bg-[#0B265A] px-5 py-4 text-white">
         <h2 class="text-base font-semibold">Perforación inicial</h2>
@@ -28,7 +33,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="perforacion-inicial-horarios">
             @if(config('comisiones_etapas.tuberia_tremi_habilitada'))
                 <div>
                     <label for="alta-fecha-inicio" class="block text-sm font-medium text-slate-700 mb-1">Fecha de inicio <span aria-hidden="true">*</span></label>
@@ -51,11 +56,11 @@
                        class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500" aria-describedby="alta-fin-ayuda">
                 <p id="alta-fin-ayuda" class="mt-1 text-xs text-slate-500">Opcional mientras la perforación está en proceso.</p>
             </div>
+        </div>
             <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <p class="text-xs font-semibold uppercase text-slate-500">Estado previsto al guardar</p>
                 <p class="mt-1 text-sm font-semibold text-[#0B265A]" x-text="estadoPerforacion" role="status">Según los horarios capturados</p>
             </div>
-        </div>
 
         <div>
             <label for="alta-observaciones-perforacion" class="block text-sm font-medium text-slate-700 mb-1">Observaciones de perforación</label>

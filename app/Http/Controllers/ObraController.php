@@ -1973,6 +1973,8 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
             'fecha' => ['required', 'date'],
             'entrada_hora' => ['nullable', 'date_format:H:i'],
             'salida_hora' => ['nullable', 'date_format:H:i'],
+            'comio' => ['sometimes', 'boolean'],
+            'solo_comida' => ['sometimes', 'boolean'],
             'motivo' => ['required', 'string', 'max:255'],
         ]);
 
@@ -2016,7 +2018,14 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
         $entradaHora = $data['entrada_hora'] ?? null;
         $salidaHora = $data['salida_hora'] ?? null;
 
-        if (! $entradaHora && ! $salidaHora) {
+        $soloComida = $request->boolean('solo_comida');
+        if ($soloComida && (! array_key_exists('comio', $data) || ! ObraAsistencia::query()->where('obra_id', $obra->id)->where('empleado_id', $empleadoId)->whereDate('checked_date', $fecha->toDateString())->whereNull('deleted_at')->exists())) {
+            throw ValidationException::withMessages(['comio' => 'Se necesita una asistencia registrada para actualizar la comida.']);
+        }
+        if ($soloComida && ($entradaHora || $salidaHora)) {
+            throw ValidationException::withMessages(['comio' => 'La corrección de comida no modifica los horarios.']);
+        }
+        if (! $soloComida && ! $entradaHora && ! $salidaHora) {
             throw ValidationException::withMessages([
                 'entrada_hora' => 'Debe registrar al menos una hora de entrada o salida.',
             ]);
@@ -2040,7 +2049,7 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
             'capturado_por_user_id' => $request->user()?->id,
         ];
 
-        DB::transaction(function () use ($obra, $empleadoId, $fecha, $entradaHora, $salidaHora, $meta, $request) {
+        DB::transaction(function () use ($obra, $empleadoId, $fecha, $entradaHora, $salidaHora, $meta, $request, $data) {
             $baseWhere = [
                 'obra_id' => $obra->id,
                 'empleado_id' => $empleadoId,
@@ -2075,6 +2084,17 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
                         'meta' => $meta,
                     ]
                 );
+            }
+            if (array_key_exists('comio', $data)) {
+                $registros = ObraAsistencia::query()->where($baseWhere)->whereNull('deleted_at')->get();
+                foreach ($registros as $registro) {
+                    $metadatos = $registro->meta ?? [];
+                    $metadatos['comio'] = (bool) $data['comio'];
+                    $metadatos['comida_actualizada_por_user_id'] = $request->user()?->id;
+                    $metadatos['comida_motivo'] = $data['motivo'];
+                    $registro->meta = $metadatos;
+                    $registro->save();
+                }
             }
         });
 
@@ -2118,8 +2138,30 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
         ->groupBy(fn ($r) => ($r->empleado_id) . '|' . Carbon::parse($r->checked_date)->toDateString());
 
     $accion = $data['accion'] ?? 'guardar';
+    $reporteExistente = ObraAsistenciaSemanalReporte::query()->with('detalles')
+        ->where('obra_id', $obra->id)->whereDate('semana_inicio', $start->toDateString())->first();
+    $detallesExistentes = $reporteExistente?->detalles?->keyBy(fn ($detalle) => $detalle->empleado_id.'|'.$detalle->fecha->toDateString()) ?? collect();
+    foreach (($data['asistencia'] ?? []) as $empleadoId => $dias) {
+        foreach ($dias as $fecha => $cellInput) {
+            $estado = $cellInput['estado_admin'] ?? 'planeado';
+            $detalle = $detallesExistentes->get($empleadoId.'|'.$fecha);
+            if (! in_array($estado, ['planeado', 'falta_reportada'], true) && $estado !== $detalle?->estado_admin) {
+                throw ValidationException::withMessages(['asistencia' => 'Estado de asistencia no válido.']);
+            }
+            if ($detalle?->ajuste_nomina_id && $estado !== $detalle->estado_admin) {
+                throw ValidationException::withMessages(['asistencia' => 'Una falta aplicada a nómina no puede modificarse desde la lista.']);
+            }
+            if ($estado === 'falta_reportada' && $estado !== $detalle?->estado_admin) {
+                $generado = $reporteExistente?->generado_at;
+                $hayEvidencia = $raw->get($empleadoId.'|'.$fecha, collect())->isNotEmpty();
+                if (! $detalle?->planeado_asistir || ! $generado || Carbon::parse($fecha)->startOfDay()->lte($generado->copy()->startOfDay()) || Carbon::parse($fecha)->startOfDay()->gte(Carbon::now('America/Mexico_City')->startOfDay()) || $hayEvidencia) {
+                    throw ValidationException::withMessages(['asistencia' => 'Solo se puede confirmar una falta pasada, pagada de buena fe y sin asistencia registrada.']);
+                }
+            }
+        }
+    }
 
-    $reporte = DB::transaction(function () use ($obra, $request, $data, $start, $end, $weekDays, $asignaciones, $raw, $accion) {
+    $reporte = DB::transaction(function () use ($obra, $request, $data, $start, $end, $weekDays, $asignaciones, $raw, $accion, $reporteExistente) {
         $reporte = ObraAsistenciaSemanalReporte::query()->updateOrCreate(
             [
                 'obra_id' => $obra->id,
@@ -2128,10 +2170,10 @@ public function guardarAsistenciaManual(Request $request, Obra $obra)
             [
                 'semana_fin' => $end->toDateString(),
                 'generado_por_user_id' => $request->user()?->id,
-                'estatus' => $accion === 'generar'
-                    ? ObraAsistenciaSemanalReporte::ESTATUS_GENERADO
-                    : ObraAsistenciaSemanalReporte::ESTATUS_BORRADOR,
-                'generado_at' => $accion === 'generar' ? now() : null,
+                'estatus' => $reporteExistente && $reporteExistente->estatus !== ObraAsistenciaSemanalReporte::ESTATUS_BORRADOR
+                    ? $reporteExistente->estatus
+                    : ($accion === 'generar' ? ObraAsistenciaSemanalReporte::ESTATUS_GENERADO : ObraAsistenciaSemanalReporte::ESTATUS_BORRADOR),
+                'generado_at' => $reporteExistente?->generado_at ?? ($accion === 'generar' ? now() : null),
             ]
         );
 
@@ -2253,7 +2295,7 @@ private function buildAsistenciaSemanalRows(Collection $asignaciones, Collection
         ->loadMissing(['empleado'])
         ->filter(fn (ObraEmpleado $asignacion) => $asignacion->empleado)
         ->sortBy(fn (ObraEmpleado $asignacion) => trim(($asignacion->empleado->Apellidos ?? '') . ' ' . ($asignacion->empleado->Nombre ?? '')))
-        ->map(function (ObraEmpleado $asignacion) use ($weekDays, $index, $detalles, $modoSemana, $hoy, $inicioSemana, $finSemana) {
+        ->map(function (ObraEmpleado $asignacion) use ($weekDays, $index, $detalles, $modoSemana, $hoy, $inicioSemana, $finSemana, $reporte) {
             $empleado = $asignacion->empleado;
             $dias = [];
             $totales = [
@@ -2312,6 +2354,8 @@ private function buildAsistenciaSemanalRows(Collection $asignaciones, Collection
                 $dias[$fecha] = [
                     'planeado' => $planeado,
                     'estado_admin' => $detalle?->estado_admin ?? 'planeado',
+                    'puede_confirmar_falta' => $detalle && $detalle->planeado_asistir && ! $detalle->ajuste_nomina_id && $reporte?->generado_at && $dia->gt($reporte->generado_at->copy()->startOfDay()) && $dia->lt($hoy) && ! $entrada && ! $salida,
+                    'falta_aplicada' => (bool) $detalle?->ajuste_nomina_id,
                     'estado_campo' => $estadoCampo,
                     'estado_visual' => $estadoVisual['estado_visual'],
                     'label_visual' => $estadoVisual['label_visual'],
@@ -2325,6 +2369,7 @@ private function buildAsistenciaSemanalRows(Collection $asignaciones, Collection
                     'es_pasado' => $estadoVisual['es_pasado'],
                     'entrada' => $entrada?->checked_at?->timezone('America/Mexico_City')->format('H:i'),
                     'salida' => $salida?->checked_at?->timezone('America/Mexico_City')->format('H:i'),
+                    'comio' => $entrada?->meta['comio'] ?? $salida?->meta['comio'] ?? true,
                     'entrada_foto' => $entrada?->photo_path,
                     'salida_foto' => $salida?->photo_path,
                     'excepcion_tipo' => $detalle?->excepcion_tipo,

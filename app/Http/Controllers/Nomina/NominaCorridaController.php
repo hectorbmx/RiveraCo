@@ -16,6 +16,8 @@ use App\Models\GiraldaHoraExtra;
 use Carbon\Carbon;
 use App\Services\Nomina\ListaRayaResolver;
 use App\Services\Nomina\CostoSueldoObraService;
+use App\Services\Nomina\LiquidacionSemanalObraService;
+use Carbon\CarbonImmutable;
 
 
 class NominaCorridaController extends Controller
@@ -266,6 +268,15 @@ class NominaCorridaController extends Controller
 
         $fechaInicio = Carbon::parse($corrida->fecha_inicio)->startOfDay();
         $fechaFin    = Carbon::parse($corrida->fecha_fin)->endOfDay();
+        $esSemanalObra = $corrida->tipo_pago === 'semanal' && config('nomina.liquidacion_semanal_obra', false);
+        $inicioVariable = CarbonImmutable::parse($corrida->fecha_inicio)->subWeek()->startOfDay();
+        $finVariable = $inicioVariable->addDays(6)->endOfDay();
+        if ($esSemanalObra && ($fechaInicio->dayOfWeekIso !== 1 || $fechaInicio->diffInDays($fechaFin->copy()->startOfDay()) !== 6)) {
+            throw ValidationException::withMessages(['nomina' => 'La nómina semanal de obra debe abarcar de lunes a domingo.']);
+        }
+        $liquidacionesObra = $esSemanalObra
+            ? app(LiquidacionSemanalObraService::class)->calcular($inicioVariable, $empleados->pluck('id_Empleado')->all())
+            : [];
         $comisionFechaCol = 'fecha';
 
         $comisionesDetalle = DB::table('comision_personal as cp')
@@ -340,7 +351,7 @@ class NominaCorridaController extends Controller
         $creados = 0;
         $actualizados = 0;
 
-        DB::transaction(function () use ($corrida, $empleados, $comisiones, $comisionesDetalle, $horasExtraGiralda, $listaRayaResolver, &$creados, &$actualizados) {
+        DB::transaction(function () use ($corrida, $empleados, $comisiones, $comisionesDetalle, $horasExtraGiralda, $listaRayaResolver, $esSemanalObra, $liquidacionesObra, $inicioVariable, $finVariable, &$creados, &$actualizados) {
             $corrida = $this->bloquearCorridaAbierta($corrida);
 
             foreach ($empleados as $emp) {
@@ -356,12 +367,13 @@ class NominaCorridaController extends Controller
                 $infonavitEmpleado = (float)($emp->Infonavit ?? $emp->infonavit ?? 0);
 
                 $cx = $comisiones->get($emp->id_Empleado);
+                $liquidacion = $liquidacionesObra[$emp->id_Empleado] ?? null;
                 $heGiralda = $horasExtraGiralda->get($emp->id_Empleado);
-                $comisionesMonto = (float)($cx->comisiones_monto ?? 0);
-                $horasExtraComisiones = (float)($cx->horas_extra ?? 0);
+                $comisionesMonto = $esSemanalObra ? (float) ($liquidacion['comisiones'] ?? 0) : (float)($cx->comisiones_monto ?? 0);
+                $horasExtraComisiones = $esSemanalObra ? (float) ($liquidacion['horas_extra'] ?? 0) : (float)($cx->horas_extra ?? 0);
                 $horasExtraGiraldaMonto = (float)($heGiralda->monto ?? 0);
                 $horasExtra = $horasExtraComisiones + $horasExtraGiraldaMonto;
-                $obraPorComision = $cx->obra_id ?? null;
+                $obraPorComision = $esSemanalObra ? ($liquidacion['detalle'][0]['obra_id'] ?? null) : ($cx->obra_id ?? null);
 
                 $obraActiva = null;
                 if ($emp->relationLoaded('obraActiva') && $emp->obraActiva && $emp->obraActiva->count() > 0) {
@@ -371,7 +383,31 @@ class NominaCorridaController extends Controller
                 $listaRaya = $this->resolveListaRayaParaRecibo($obraIdFinal, $emp, $listaRayaResolver);
 
                 $metrosLinMonto = 0;
-                $faltas     = 0;
+                $reciboExistente = NominaRecibo::query()->where('corrida_id', $corrida->id)->where('empleado_id', $emp->id_Empleado)->first();
+                if ($reciboExistente && $reciboExistente->status !== 'pendiente') {
+                    throw ValidationException::withMessages(['nomina' => 'No se puede regenerar un recibo que ya no está pendiente.']);
+                }
+                $faltasDetalle = collect();
+                if ($esSemanalObra) {
+                    if ($reciboExistente && ! $liquidacion && DB::table('nomina_liquidaciones_obra')->where('recibo_id', $reciboExistente->id)->exists()) {
+                        throw ValidationException::withMessages(['nomina' => 'Una liquidación previamente registrada dejó de tener movimientos; revisa el recibo antes de regenerar.']);
+                    }
+                    $faltasDetalle = DB::table('obra_asistencia_semanal_detalles as d')
+                        ->join('obra_asistencia_semanal_reportes as r', 'r.id', '=', 'd.reporte_id')
+                        ->where('d.empleado_id', $emp->id_Empleado)->where('d.estado_admin', 'falta_reportada')
+                        ->whereBetween('d.fecha', [$inicioVariable->toDateString(), $finVariable->toDateString()])
+                        ->where(function ($q) use ($reciboExistente) { $q->whereNull('d.ajuste_nomina_id'); if ($reciboExistente) $q->orWhere('d.ajuste_nomina_id', $reciboExistente->id); })
+                        ->select('d.id', 'd.fecha', 'r.obra_id')->lockForUpdate()->get();
+                    if ($faltasDetalle->groupBy('fecha')->contains(fn ($dias) => $dias->count() > 1)) {
+                        throw ValidationException::withMessages(['nomina' => 'Hay más de una falta para el mismo empleado y fecha; revísala antes de generar nómina.']);
+                    }
+                    foreach ($faltasDetalle as $falta) {
+                        if (DB::table('obras_asistencias')->where('obra_id', $falta->obra_id)->where('empleado_id', $emp->id_Empleado)->whereDate('checked_date', $falta->fecha)->whereNull('deleted_at')->exists()) {
+                            throw ValidationException::withMessages(['nomina' => 'Una falta confirmada tiene asistencia registrada; revísala antes de generar nómina.']);
+                        }
+                    }
+                }
+                $faltas = round($faltasDetalle->count() * $base / 7, 2);
                 $descuentos = 0;
 
                 $bruto = $base + $horasExtra + $metrosLinMonto + $comisionesMonto;
@@ -398,7 +434,7 @@ class NominaCorridaController extends Controller
                     'sueldo_imss_snapshot'  => $sueldoImss,
                     'complemento_snapshot'  => $complemento,
                     'infonavit_snapshot'    => $infonavitEmpleado,
-                    'faltas'               => 0,
+                    'faltas'               => $faltas,
                     'descuentos'           => 0,
                     'descuentos_legacy'    => 0,
                     'infonavit_legacy'     => $infonavitEmpleado,
@@ -420,7 +456,24 @@ class NominaCorridaController extends Controller
                 ];
 
                 $recibo = NominaRecibo::updateOrCreate($where, $payload);
-                $this->syncComisionesTrazadas($recibo, $comisionesDetalle->get($emp->id_Empleado, collect()));
+                if ($esSemanalObra) {
+                    if ($liquidacion) {
+                        $duplicada = DB::table('nomina_liquidaciones_obra')->where('empleado_id', $emp->id_Empleado)
+                            ->where('semana_inicio', $inicioVariable->toDateString())->where('semana_fin', $finVariable->toDateString())
+                            ->where('recibo_id', '!=', $recibo->id)->exists();
+                        if ($duplicada) throw ValidationException::withMessages(['nomina' => 'La liquidación de obra de un empleado ya pertenece a otra nómina.']);
+                        DB::table('nomina_liquidaciones_obra')->updateOrInsert(['recibo_id' => $recibo->id], [
+                            'corrida_id' => $corrida->id, 'empleado_id' => $emp->id_Empleado,
+                            'semana_inicio' => $inicioVariable->toDateString(), 'semana_fin' => $finVariable->toDateString(),
+                            'comisiones' => $comisionesMonto, 'horas_extra' => $horasExtraComisiones,
+                            'detalle' => json_encode($liquidacion['detalle'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                            'updated_at' => now(), 'created_at' => now(),
+                        ]);
+                    }
+                    if ($faltasDetalle->isNotEmpty()) DB::table('obra_asistencia_semanal_detalles')->whereIn('id', $faltasDetalle->pluck('id'))->update(['ajuste_nomina_id' => $recibo->id]);
+                } else {
+                    $this->syncComisionesTrazadas($recibo, $comisionesDetalle->get($emp->id_Empleado, collect()));
+                }
 
                 if ($recibo->wasRecentlyCreated) $creados++;
                 else $actualizados++;
@@ -462,7 +515,10 @@ class NominaCorridaController extends Controller
             foreach ($recibosLocked as $recibo) {
                 $heGiralda = $horasExtraGiralda->get((int) $recibo->empleado_id);
                 $montoGiralda = (float) ($heGiralda->monto ?? 0);
-                $montoComisiones = (float) $recibo->comisionesTrazadas->sum('horas_extra_monto');
+                $obraLiquidada = config('nomina.liquidacion_semanal_obra', false)
+                    ? DB::table('nomina_liquidaciones_obra')->where('recibo_id', $recibo->id)->first()
+                    : null;
+                $montoComisiones = $obraLiquidada ? (float) $obraLiquidada->horas_extra : (float) $recibo->comisionesTrazadas->sum('horas_extra_monto');
                 $recibo->horas_extra = $montoComisiones + $montoGiralda;
 
                 $extraMontoTotal = (float) $recibo->pagosExtra->sum('monto');

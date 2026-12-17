@@ -21,6 +21,22 @@
     ];
 @endphp
 
+<style>
+    html.dark #asistenciaSemanalForm .asistencia-celda { background-color: #1e293b !important; border-color: #334155 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-celda--capturable { background-color: #163a38 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-celda--bloqueada { background-color: #172337 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-celda :is(label, .asistencia-hora) { color: #e2e8f0 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-celda .asistencia-secundario { color: #cbd5e1 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-estado--pendiente_vencido,
+    html.dark #asistenciaSemanalForm .asistencia-estado--sin_evidencia { background-color: #713f12 !important; color: #fde68a !important; }
+    html.dark #asistenciaSemanalForm .asistencia-estado--hoy_capturable,
+    html.dark #asistenciaSemanalForm .asistencia-estado--confirmado { background-color: #064e3b !important; color: #a7f3d0 !important; }
+    html.dark #asistenciaSemanalForm .asistencia-estado--confirmado_parcial { background-color: #1e3a5f !important; color: #bfdbfe !important; }
+    html.dark #asistenciaSemanalForm .asistencia-estado--excepcion { background-color: #4c1d70 !important; color: #e9d5ff !important; }
+    html.dark #asistenciaSemanalForm .asistencia-estado--futuro,
+    html.dark #asistenciaSemanalForm .asistencia-estado--no_planeado { background-color: #334155 !important; color: #e2e8f0 !important; }
+</style>
+
 <form method="POST" action="{{ route('obras.asistencias.semanal.guardar', $obra) }}" class="mb-8" id="asistenciaSemanalForm">
     @csrf
     <input type="hidden" name="semana_inicio" value="{{ $asist_desde }}">
@@ -87,25 +103,28 @@
                                 $bloqueada = (bool) ($cell['bloqueada'] ?? false);
                                 $capturable = (bool) ($cell['capturable'] ?? false);
                             @endphp
-                            <td class="align-top px-3 py-3 border-l border-gray-200 {{ $bloqueada ? 'bg-slate-50' : ($capturable ? 'bg-emerald-50/60' : 'bg-white') }}">
+                            <td class="asistencia-celda {{ $bloqueada ? 'asistencia-celda--bloqueada' : ($capturable ? 'asistencia-celda--capturable' : '') }} align-top px-3 py-3 border-l border-gray-200 {{ $bloqueada ? 'bg-slate-50' : ($capturable ? 'bg-emerald-50/60' : 'bg-white') }}">
                                 <label class="inline-flex items-center gap-2 font-semibold text-slate-800 {{ $bloqueada ? 'opacity-60' : '' }}">
+                                    @if($bloqueada && $cell['planeado'])
+                                        <input type="hidden" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][planeado]" value="1">
+                                    @endif
                                     <input type="checkbox" class="asistencia-semanal-check rounded border-gray-300 text-blue-600 focus:ring-blue-500" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][planeado]" value="1" @checked($cell['planeado']) @disabled($bloqueada)>
                                     Asistencia
                                 </label>
 
                                 <div class="mt-2 flex items-center justify-center gap-1 text-[11px]">
-                                    <span class="rounded bg-slate-100 px-1.5 py-0.5">Ent {{ $cell['entrada'] ?? '--' }}</span>
-                                    <span class="rounded bg-slate-100 px-1.5 py-0.5">Sal {{ $cell['salida'] ?? '--' }}</span>
+                                    <span class="asistencia-hora rounded bg-slate-100 px-1.5 py-0.5">Ent {{ $cell['entrada'] ?? '--' }}</span>
+                                    <span class="asistencia-hora rounded bg-slate-100 px-1.5 py-0.5">Sal {{ $cell['salida'] ?? '--' }}</span>
                                 </div>
 
                                 <div class="mt-2">
-                                    <span class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $estadoClase }}">
+                                    <span class="asistencia-estado--{{ $estado }} inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $estadoClase }}">
                                         {{ $estadoLabel }}
                                     </span>
                                 </div>
 
                                 @if(!empty($cell['modo_celda']))
-                                    <div class="mt-2 text-[10px] text-slate-500">
+                                    <div class="asistencia-secundario mt-2 text-[10px] text-slate-500">
                                         {{ ucfirst($cell['modo_celda']) }}
                                     </div>
                                 @endif
@@ -115,12 +134,19 @@
                                             data-open-manual-modal
                                             data-empleado-id="{{ $row->empleado->id_Empleado }}"
                                             data-fecha="{{ $wd['date'] }}"
+                                            data-comio="{{ !empty($cell['comio']) ? '1' : '0' }}"
                                             data-empleado-label="{{ trim(($row->empleado->Nombre ?? '') . ' ' . ($row->empleado->Apellidos ?? '')) }}"
                                             class="mt-2 inline-flex w-full items-center justify-center rounded-md bg-emerald-600 px-2 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700">
                                         Capturar
                                     </button>
+                                @elseif(! $bloqueada && ($cell['entrada'] || $cell['salida']))
+                                    <button type="button" data-open-manual-modal data-solo-comida="1"
+                                            data-empleado-id="{{ $row->empleado->id_Empleado }}" data-fecha="{{ $wd['date'] }}"
+                                            data-comio="{{ !empty($cell['comio']) ? '1' : '0' }}"
+                                            data-empleado-label="{{ trim(($row->empleado->Nombre ?? '') . ' ' . ($row->empleado->Apellidos ?? '')) }}"
+                                            class="mt-2 inline-flex w-full items-center justify-center rounded-md bg-emerald-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700">Comida: {{ !empty($cell['comio']) ? 'Sí' : 'No' }}</button>
                                 @elseif($bloqueada)
-                                    <div class="mt-2 text-[10px] font-medium text-slate-500">
+                                    <div class="asistencia-secundario mt-2 text-[10px] font-medium text-slate-500">
                                         Bloqueado
                                     </div>
                                 @endif
@@ -129,7 +155,20 @@
                                     {{ $cell['origen_label'] ?? 'Sin evidencia' }}
                                 </div>
 
-                                <input type="hidden" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][estado_admin]" value="{{ $cell['estado_admin'] }}">
+                                @if(($cell['puede_confirmar_falta'] ?? false) || $cell['estado_admin'] === 'falta_reportada')
+                                    @if($cell['falta_aplicada'] ?? false)
+                                        <input type="hidden" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][estado_admin]" value="{{ $cell['estado_admin'] }}">
+                                        <div class="asistencia-secundario mt-2 text-[10px]">Falta aplicada a nómina</div>
+                                    @else
+                                        <label class="asistencia-secundario mt-2 block text-[10px]" for="estado-admin-{{ $row->empleado->id_Empleado }}-{{ $wd['date'] }}">Ajuste de asistencia</label>
+                                        <select id="estado-admin-{{ $row->empleado->id_Empleado }}-{{ $wd['date'] }}" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][estado_admin]" class="mt-1 w-full rounded-md border-gray-300 text-[11px]">
+                                            <option value="planeado" @selected($cell['estado_admin'] === 'planeado')>Sin falta confirmada</option>
+                                            <option value="falta_reportada" @selected($cell['estado_admin'] === 'falta_reportada')>Confirmar falta</option>
+                                        </select>
+                                    @endif
+                                @else
+                                    <input type="hidden" name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][estado_admin]" value="{{ $cell['estado_admin'] }}">
+                                @endif
                                 {{-- Estado administrativo para una etapa posterior.
                                 <select name="asistencia[{{ $row->empleado->id_Empleado }}][{{ $wd['date'] }}][estado_admin]" class="mt-2 w-full rounded-md border-gray-300 text-[11px]">
                                     <option value="planeado" @selected($cell['estado_admin'] === 'planeado')>Planeado</option>
@@ -295,6 +334,7 @@
             @csrf
             <input type="hidden" name="empleado_id" id="manualEmpleadoId">
             <input type="hidden" name="fecha" id="manualFecha">
+            <input type="hidden" name="solo_comida" id="manualSoloComida" value="0">
             <input type="hidden" name="semana_desde" id="manualSemanaDesde" value="{{ request('asist_desde') ?? now('America/Mexico_City')->startOfWeek(\Carbon\Carbon::MONDAY)->toDateString() }}">
             <input type="hidden" name="semana_hasta" id="manualSemanaHasta" value="{{ request('asist_hasta') ?? now('America/Mexico_City')->endOfWeek(\Carbon\Carbon::SUNDAY)->toDateString() }}">
 
@@ -303,7 +343,7 @@
                 <div id="manualFechaLabel" class="mt-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"></div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" id="manualHorarios">
                 <div>
                     <label for="manualEntradaHora" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Entrada</label>
                     <input id="manualEntradaHora" name="entrada_hora" type="time" class="mt-1 w-full rounded-md border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
@@ -312,6 +352,11 @@
                     <label for="manualSalidaHora" class="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">Salida</label>
                     <input id="manualSalidaHora" name="salida_hora" type="time" class="mt-1 w-full rounded-md border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
                 </div>
+                <label class="flex items-center gap-2 self-end py-2 text-sm font-semibold text-slate-700">
+                    <input type="hidden" name="comio" value="0">
+                    <input type="checkbox" id="manualComio" name="comio" value="1" checked class="rounded border-gray-300 text-blue-600">
+                    Comió
+                </label>
             </div>
 
             <div>
@@ -345,6 +390,8 @@
         const entradaInput = document.getElementById('manualEntradaHora');
         const salidaInput = document.getElementById('manualSalidaHora');
         const motivoInput = document.getElementById('manualMotivo');
+        const comioInput = document.getElementById('manualComio');
+        const soloComidaInput = document.getElementById('manualSoloComida');
 
         const url = new URL(window.location.href);
         if (semanaDesdeInput && !semanaDesdeInput.value) {
@@ -365,6 +412,10 @@
             entradaInput.value = '';
             salidaInput.value = '';
             motivoInput.value = '';
+            comioInput.checked = true;
+            soloComidaInput.value = '0';
+            entradaInput.disabled = false;
+            salidaInput.disabled = false;
         }
 
         document.querySelectorAll('[data-open-manual-modal]').forEach((button) => {
@@ -372,6 +423,11 @@
                 const empleadoId = this.dataset.empleadoId;
                 const fecha = this.dataset.fecha;
                 const empleado = this.dataset.empleadoLabel || 'Empleado';
+                const soloComida = this.dataset.soloComida === '1';
+                soloComidaInput.value = soloComida ? '1' : '0';
+                entradaInput.disabled = soloComida;
+                salidaInput.disabled = soloComida;
+                comioInput.checked = this.dataset.comio !== '0';
 
                 empleadoLabel.textContent = empleado;
                 empleadoIdInput.value = empleadoId;

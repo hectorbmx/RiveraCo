@@ -17,6 +17,7 @@
         .employee { width: 210px; }
         .checkmark { font-size: 18px; font-weight: 700; color: #111827; }
         .emptymark { color: #cbd5e1; }
+        .estado-dia { display: block; font-size: 9px; color: #475569; }
         .signatures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 36px; }
         .signature { border-top: 1px solid #111827; padding-top: 6px; text-align: center; }
         @media print {
@@ -86,6 +87,7 @@
                         <td class="center">
                             @if($cell['planeado'])
                                 <span class="checkmark">&#10003;</span>
+                                <span class="estado-dia">{{ $cell['estado_admin'] === 'falta_reportada' ? 'Falta confirmada' : (\Carbon\Carbon::parse($day['date'])->startOfDay()->gt(($reporte->generado_at ?? now())->copy()->startOfDay()) ? 'Buena fe' : (($cell['entrada'] && $cell['salida']) ? 'Confirmado' : 'Sin confirmar')) }}</span>
                             @else
                                 <span class="emptymark">-</span>
                             @endif

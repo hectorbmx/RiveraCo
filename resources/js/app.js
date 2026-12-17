@@ -213,7 +213,9 @@ document.addEventListener('submit', (event) => {
     if (!(form instanceof HTMLFormElement)) return;
     if (form.dataset.noLoading === 'true') return;
     if ((form.getAttribute('method') || 'GET').toUpperCase() === 'GET') return;
-    if (form.target && form.target !== '_self') return;
+    const submitter = event.submitter;
+    const target = submitter?.getAttribute('formtarget') ?? form.getAttribute('target');
+    if (target && target.toLowerCase() !== '_self') return;
 
     window.setTimeout(() => {
         if (event.defaultPrevented) return;

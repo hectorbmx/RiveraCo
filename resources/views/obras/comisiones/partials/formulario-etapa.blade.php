@@ -13,7 +13,15 @@
         : (! $esEdicion && $personalPrevio->isEmpty() ? $personalDisponibleEtapa->pluck('id') : $personalPrevio);
 @endphp
 
-<section id="registro-etapa" tabindex="-1" class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:p-5" aria-label="Registro de {{ $nombreEtapa }}">
+@once
+    <style>
+        #registro-etapa .comision-etapa-campos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+        @media (min-width: 640px) { #registro-etapa .comision-etapa-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (min-width: 900px) { #registro-etapa.comision-colado .comision-etapa-campos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @media (min-width: 1024px) { #registro-etapa .comision-etapa-campos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    </style>
+@endonce
+<section id="registro-etapa" tabindex="-1" class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 sm:p-5 {{ $esColado ? 'comision-colado' : '' }}" aria-label="Registro de {{ $nombreEtapa }}">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h4 class="text-base font-semibold text-[#0B265A]">
             {{ $esEdicion ? 'Editar' : ($etapaSeleccionada['accion'] === 'continuar' ? 'Continuar' : 'Registrar') }} {{ $nombreEtapa }}
@@ -36,7 +44,7 @@
                 <p class="mt-2">Si agregaste fotos nuevas, vuelve a seleccionarlas antes de guardar.</p>
             </div>
         @endif
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="comision-etapa-campos">
                 <div>
                     <label for="etapa-fecha-inicio" class="block text-sm font-medium text-slate-700 mb-1">Fecha de inicio @if($usaFechas)<span aria-hidden="true">*</span>@endif</label>
                     <input id="etapa-fecha-inicio" name="fecha_inicio" type="date" @required($usaFechas) value="{{ old('fecha_inicio', $etapaSeleccionada['fecha_inicio'] ?? ($esEdicion ? '' : $fechaSugerida)) }}" class="w-full rounded-xl border-slate-300">
@@ -57,8 +65,9 @@
                        value="{{ old('hora_fin', $etapaSeleccionada['hora_fin'] ?? '') }}"
                        class="w-full rounded-xl border-slate-300 focus:border-indigo-500 focus:ring-indigo-500">
             </div>
+        @if($esColado)</div>@endif
             @if($produccion)
-                <div>
+                <div @if($esColado) class="mt-4" style="max-width: 24rem;" @endif>
                     <label for="etapa-produccion" class="block text-sm font-medium text-slate-700 mb-1">
                         {{ $produccion['label'] }} ({{ $produccion['unidad'] }}) <span aria-hidden="true">*</span>
                     </label>
@@ -73,7 +82,7 @@
                     </p>
                 </div>
             @endif
-        </div>
+        @if(! $esColado)</div>@endif
 
         @if($esEdicion && $etapa->etapa === 'perforacion')
             @php $detalleEdicion = $comision->detalles->first(); @endphp
