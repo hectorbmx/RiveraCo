@@ -62,6 +62,8 @@ class CompraRecepcionDirectaController extends Controller
         return view('compras.recepciones-directas.create', [
             'ordenCompra' => $ordenCompra,
             'partidas' => app(\App\Services\Compras\CompraRecepcionDirectaPartidasService::class)->pendientes($ordenCompra),
+            'avisoPendiente' => \Illuminate\Support\Facades\Schema::hasTable('obra_recepcion_avisos')
+                ? \App\Models\ObraRecepcionAviso::with('registradoPor')->where('orden_compra_id', $ordenCompra->id)->where('estado', 'pendiente')->first() : null,
             'confirmacionHabilitada' => true,
             'accionConfirmar' => route('ordenes_compra.recepciones_directas.store', $ordenCompra),
         ]);

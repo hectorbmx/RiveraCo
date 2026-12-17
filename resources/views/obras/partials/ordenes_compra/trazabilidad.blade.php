@@ -5,6 +5,16 @@
     $salidasHuentitan = ($salidasHuentitanPorOrden ?? collect())->get($ordenTrazada->id, collect());
 @endphp
 <div class="space-y-4 text-sm">
+    @foreach(($avisosRecepcionObra ?? collect())->get($ordenTrazada->id, collect()) as $avisoObra)
+        <div class="rounded-lg border border-slate-200 p-3">
+            <div class="font-semibold">Entrega de obra · {{ match ($avisoObra->estado) { 'pendiente' => 'En revisión', 'devuelto' => 'Devuelta para corrección', 'aplicado' => 'Confirmada', default => $avisoObra->estado } }}</div>
+            <div>{{ $avisoObra->fecha_recepcion->format('d/m/Y') }} · Recibió {{ $avisoObra->receptor_nombre }} · Registró {{ $avisoObra->registradoPor?->name }}</div>
+            @if($avisoObra->motivo_devolucion)<div>Motivo: {{ $avisoObra->motivo_devolucion }}</div>@endif
+            @foreach($avisoObra->archivos as $archivo)
+                <a class="mr-3 text-blue-700 underline" href="{{ route('ordenes_compra.avisos.evidencia', [$ordenTrazada, $avisoObra, $loop->index]) }}">{{ $archivo['nombre'] }}</a>
+            @endforeach
+        </div>
+    @endforeach
     @if(auth()->user()?->can(\App\Models\CompraRecepcionDirecta::PERMISO_VER))
         @if($ordenTrazada->modalidad_entrega === 'obra_directa')
             @php($netoOrden = ($materialDirectoObra['partidas'] ?? collect())->where('orden_compra_id', $ordenTrazada->id)->sum('importe_neto'))

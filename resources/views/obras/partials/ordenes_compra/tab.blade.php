@@ -80,6 +80,7 @@
                             <th class="px-4 py-3 font-semibold">Área</th>
                             <th class="px-4 py-3 font-semibold">Fecha</th>
                             <th class="px-4 py-3 font-semibold">Estado</th>
+                            <th class="px-4 py-3 font-semibold">Recepción</th>
                             <th class="px-4 py-3 font-semibold">Pago</th>
                             <th class="px-4 py-3 text-right font-semibold">Total</th>
                             <th class="px-4 py-3 text-right font-semibold">Acciones</th>
@@ -87,6 +88,7 @@
                     </thead>
                     <tbody>
                         @foreach($ordenes as $orden)
+                            @php($avisoRecepcion = ($avisosRecepcionObra ?? collect())->get($orden->id, collect())->first())
                             <tr class="border-t border-slate-200 hover:bg-slate-50">
                                 <td class="px-4 py-3 align-top">
                                     <div class="font-semibold text-[#0B265A]">{{ $orden->folio }}</div>
@@ -122,6 +124,18 @@
                                         {{ ucfirst((string) ($orden->estado ?? 'borrador')) }}
                                     </span>
                                 </td>
+                                <td class="px-4 py-3 align-top text-sm">
+                                    @if($orden->modalidad_entrega === 'obra_directa')
+                                        @if($avisoRecepcion?->estado === 'pendiente')
+                                            <span class="font-semibold text-amber-700">En revisión</span>
+                                        @elseif($avisoRecepcion?->estado === 'devuelto')
+                                            <span class="font-semibold text-red-700">Corregir entrega</span>
+                                            <div class="mt-1 text-xs">{{ $avisoRecepcion->motivo_devolucion }}</div>
+                                        @else
+                                            <span>{{ match ($orden->estado_recepcion) { 'recibida' => 'Recibido', 'parcial' => 'Parcial', default => 'Por recibir' } }}</span>
+                                        @endif
+                                    @else — @endif
+                                </td>
                                 <td class="px-4 py-3 align-top text-slate-600">
                                     {{ $formaPagoLabel($orden->forma_pago) }}
                                 </td>
@@ -133,6 +147,9 @@
                                         <a href="{{ route('ordenes_compra.edit', $orden->id) }}" class="text-sm font-medium text-blue-600 hover:text-blue-800">
                                             Editar
                                         </a>
+                                        @if(auth()->user()?->can('obras.edit') && \Illuminate\Support\Facades\Schema::hasTable('obra_recepcion_avisos') && $orden->modalidad_entrega === 'obra_directa' && strtoupper((string) $orden->estado) === 'AUTORIZADA' && $orden->estado_recepcion !== 'recibida' && $avisoRecepcion?->estado !== 'pendiente')
+                                            <a href="{{ route('obras.recepcion-avisos.create', [$obra, $orden]) }}" class="text-sm font-semibold text-emerald-700">Registrar entrega</a>
+                                        @endif
                                         <a href="{{ route('ordenes_compra.print', $orden->id) }}" target="_blank" class="text-sm font-medium text-slate-600 hover:text-slate-800">
                                             PDF
                                         </a>
@@ -140,7 +157,7 @@
                                 </td>
                             </tr>
                             <tr id="oc-trazabilidad-{{ $orden->id }}" hidden class="bg-slate-50">
-                                <td colspan="8" class="px-4 py-4">
+                                <td colspan="9" class="px-4 py-4">
                                     @include('obras.partials.ordenes_compra.trazabilidad', ['ordenTrazada' => $orden])
                                 </td>
                             </tr>

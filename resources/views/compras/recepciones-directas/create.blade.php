@@ -14,7 +14,7 @@
             <h1 class="text-2xl font-bold text-[#0B265A]">Recepción directa en {{ $destino }}</h1>
             <p class="text-sm text-slate-500">Orden {{ $ordenCompra->folio }} · {{ $ordenCompra->proveedor?->nombre ?? 'Sin proveedor' }}</p>
         </div>
-        <a href="{{ route('ordenes_compra.edit', $ordenCompra) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Volver a la orden</a>
+        <a href="{{ !empty($esAvisoObra) ? route('obras.edit', ['obra' => $ordenCompra->obra_id, 'tab' => 'ordenes-compra']) : route('ordenes_compra.edit', $ordenCompra) }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold">Volver a la orden</a>
     </div>
 
     @if($errors->any())
@@ -31,9 +31,30 @@
         <div><div class="text-xs font-semibold uppercase text-slate-500">Almacén responsable</div><div class="font-semibold">{{ $ordenCompra->almacenDestino?->nombre ?? '-' }}</div></div>
         @endif
         <div><div class="text-xs font-semibold uppercase text-slate-500">Moneda de compra</div><div class="font-semibold">{{ $ordenCompra->moneda }}</div></div>
-        <p class="text-sm text-slate-600 md:col-span-3">El destino está fijado en la orden. Compras confirma la entrega después de verificarla con el receptor en {{ $destino }}.</p>
+        <p class="text-sm text-slate-600 md:col-span-3">{{ !empty($esAvisoObra) ? 'Envía lo recibido a Compras para su revisión. No se aplicarán movimientos todavía.' : 'El destino está fijado en la orden. Compras confirma la entrega después de verificarla con el receptor en '.$destino.'.' }}</p>
     </div>
 
+    @if(!empty($avisoPendiente))
+        <section class="space-y-4 rounded-xl border border-amber-300 bg-white p-5 shadow-sm">
+            <h2 class="font-semibold">Entrega reportada por obra · Pendiente de revisión</h2>
+            <p class="text-sm">Fecha: {{ $avisoPendiente->fecha_recepcion->format('d/m/Y') }} · Recibió: {{ $avisoPendiente->receptor_nombre }} · Registró: {{ $avisoPendiente->registradoPor?->name }}</p>
+            <p class="text-sm">Remisión: {{ $avisoPendiente->remision ?: 'Sin número' }} · Observaciones: {{ $avisoPendiente->observaciones ?: 'Sin observaciones' }}</p>
+            <ul class="list-inside list-disc text-sm">
+                @foreach($avisoPendiente->partidas as $linea)
+                    @php
+                        $detalleAviso = $ordenCompra->detalles->firstWhere('id', $linea['orden_compra_detalle_id']);
+                    @endphp
+                    <li>{{ $detalleAviso?->descripcion ?? 'Partida #'.$linea['orden_compra_detalle_id'] }}: {{ $linea['cantidad_recibida'] }} {{ $detalleAviso?->unidad }}</li>
+                @endforeach
+            </ul>
+            <div class="text-sm font-semibold">Evidencias</div>
+            @foreach($avisoPendiente->archivos as $archivo)
+                <a class="block text-sm text-blue-700 underline" href="{{ route('ordenes_compra.avisos.evidencia', [$ordenCompra, $avisoPendiente, $loop->index]) }}">{{ $archivo['nombre'] }}</a>
+            @endforeach
+            <form method="POST" action="{{ route('ordenes_compra.avisos.confirmar', [$ordenCompra, $avisoPendiente]) }}">@csrf<button class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white">Confirmar y aplicar recepción</button></form>
+            <form method="POST" action="{{ route('ordenes_compra.avisos.devolver', [$ordenCompra, $avisoPendiente]) }}" class="space-y-2">@csrf<label for="motivo_devolucion" class="block text-sm font-semibold">Motivo para devolver a obra</label><textarea id="motivo_devolucion" name="motivo" maxlength="2000" required class="w-full rounded-lg border-slate-300"></textarea><button class="rounded-lg border px-4 py-2 font-semibold">Devolver para corrección</button></form>
+        </section>
+    @else
     <form method="POST" enctype="multipart/form-data" action="{{ $accionConfirmar ?? '#' }}"
           data-recepcion-directa data-confirmacion-habilitada="{{ $confirmacionHabilitada ? '1' : '0' }}"
           @unless($confirmacionHabilitada) onsubmit="return false" @endunless
@@ -103,9 +124,10 @@
             <textarea id="observaciones" name="observaciones" maxlength="2000" rows="3" class="w-full rounded-lg border-slate-300">{{ old('observaciones') }}</textarea>
         </div>
         <div class="flex justify-end">
-            <button type="submit" data-confirmar-recepcion @disabled(! $confirmacionHabilitada) class="rounded-lg bg-[#0B265A] px-5 py-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Confirmar recepción en {{ $destino }}</button>
+            <button type="submit" data-confirmar-recepcion @disabled(! $confirmacionHabilitada) class="rounded-lg bg-[#0B265A] px-5 py-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{{ !empty($esAvisoObra) ? 'Enviar a Compras' : 'Confirmar recepción en '.$destino }}</button>
         </div>
     </form>
+    @endif
 </div>
 @endsection
 

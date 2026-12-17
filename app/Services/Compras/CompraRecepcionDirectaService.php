@@ -22,7 +22,7 @@ class CompraRecepcionDirectaService
         private CompraRecepcionDirectaCostoService $costos,
     ) {}
 
-    public function confirmar(OrdenCompra $orden, array $datos, User $compras): CompraRecepcionDirecta
+    public function confirmar(OrdenCompra $orden, array $datos, User $compras, ?int $avisoId = null): CompraRecepcionDirecta
     {
         if (! $compras->can(CompraRecepcionDirecta::PERMISO_CONFIRMAR)) {
             throw new AuthorizationException('No tienes permiso para confirmar recepciones directas.');
@@ -32,8 +32,17 @@ class CompraRecepcionDirectaService
         $archivosCreados = [];
 
         try {
-            return DB::transaction(function () use ($orden, $datos, $compras, $solicitudHash, &$archivosCreados) {
+            return DB::transaction(function () use ($orden, $datos, $compras, $solicitudHash, $avisoId, &$archivosCreados) {
                 $orden = OrdenCompra::query()->whereKey($orden->id)->lockForUpdate()->firstOrFail();
+                if (\Illuminate\Support\Facades\Schema::hasTable('obra_recepcion_avisos')) {
+                    $pendiente = \App\Models\ObraRecepcionAviso::where('orden_compra_id', $orden->id)->where('estado', 'pendiente')->lockForUpdate()->first();
+                    if ($pendiente && (int) $pendiente->id !== $avisoId) {
+                        throw ValidationException::withMessages(['recepcion' => 'Hay una entrega reportada por obra pendiente de revisión.']);
+                    }
+                    if ($avisoId && (! $pendiente || (int) $pendiente->id !== $avisoId)) {
+                        throw ValidationException::withMessages(['recepcion' => 'El aviso ya fue revisado o dejó de estar disponible.']);
+                    }
+                }
                 $existente = CompraRecepcionDirecta::where('operacion_uuid', $datos['operacion_uuid'])->lockForUpdate()->first();
                 if ($existente) {
                     return $this->recuperarOperacion($existente, $orden, $solicitudHash);

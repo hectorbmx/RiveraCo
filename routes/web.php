@@ -968,6 +968,11 @@ Route::middleware('auth','verified')->group(function () {
         Route::get('/horas-extras/{horaExtra}', [GiraldaController::class, 'redirectHoraExtra'])->name('horas-extras.redirect');
     });
     Route::resource('ordenes_compra', OrdenCompraController::class)->except(['show']);
+    Route::get('obras/{obra}/ordenes/{orden}/entrega', [\App\Http\Controllers\ObraRecepcionAvisoController::class, 'create'])->middleware('auth')->name('obras.recepcion-avisos.create');
+    Route::post('obras/{obra}/ordenes/{orden}/entrega', [\App\Http\Controllers\ObraRecepcionAvisoController::class, 'store'])->middleware('auth')->name('obras.recepcion-avisos.store');
+    Route::get('ordenes_compra/{orden}/avisos/{aviso}/evidencia/{indice}', [\App\Http\Controllers\ObraRecepcionAvisoController::class, 'evidencia'])->middleware('auth')->whereNumber('indice')->name('ordenes_compra.avisos.evidencia');
+    Route::post('ordenes_compra/{orden}/avisos/{aviso}/confirmar', [\App\Http\Controllers\ObraRecepcionAvisoController::class, 'confirmar'])->middleware('auth')->name('ordenes_compra.avisos.confirmar');
+    Route::post('ordenes_compra/{orden}/avisos/{aviso}/devolver', [\App\Http\Controllers\ObraRecepcionAvisoController::class, 'devolver'])->middleware('auth')->name('ordenes_compra.avisos.devolver');
     Route::get('ordenes_compra/{ordenCompra}/facturas', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'index'])->name('ordenes_compra.facturas.index');
     Route::post('ordenes_compra/{ordenCompra}/facturas', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'store'])->name('ordenes_compra.facturas.store');
     Route::get('ordenes_compra/{ordenCompra}/facturas/{factura}/xml', [\App\Http\Controllers\OrdenCompraFacturaController::class, 'xml'])->name('ordenes_compra.facturas.xml');

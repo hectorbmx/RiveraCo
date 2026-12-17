@@ -1660,6 +1660,9 @@ if ($tab === 'vehiculos') {
                 ->orderByDesc('id')
                 ->get()
             : collect();
+        $avisosRecepcionObra = $tab === 'ordenes-compra' && Schema::hasTable('obra_recepcion_avisos')
+            ? \App\Models\ObraRecepcionAviso::with('registradoPor')->whereIn('orden_compra_id', $ordenesCompraObra->modelKeys())->orderByDesc('id')->get()->groupBy('orden_compra_id')
+            : collect();
 
         $materialDirectoObra = $tab === 'ordenes-compra' && auth()->user()?->can(\App\Models\CompraRecepcionDirecta::PERMISO_VER)
             ? app(\App\Services\Compras\CompraRecepcionDirectaObraService::class)->resumen((int) $obra->id)
@@ -1793,6 +1796,7 @@ return view('obras.edit', [
     'facturaBorradores'           => $facturaBorradores,
     'facturaBorradoresHistoricos' => $facturaBorradoresHistoricos,
     'ordenesCompraObra'           => $ordenesCompraObra,
+    'avisosRecepcionObra'         => $avisosRecepcionObra,
     'materialDirectoObra'         => $materialDirectoObra,
     'materialesObra'              => $materialesObra,
     'herramientasObra'           => $herramientasObra,
