@@ -3866,7 +3866,7 @@ public function exportarListaPagos(
         $finSemana = $fechaSemana->copy()->endOfWeek(Carbon::SUNDAY)->endOfDay();
 
         $ordenes = OrdenCompra::query()
-            ->with(['proveedor', 'detalles'])
+            ->with(['proveedor', 'obra', 'almacenDestino', 'mantenimientoAbastecimiento.mantenimiento.maquina', 'mantenimientoAbastecimiento.mantenimiento.vehiculo', 'detalles.requisicionDetalle.maquina', 'detalles.requisicionDetalle.vehiculo', 'detalles.mantenimientoAbastecimientoDetalle.abastecimiento.mantenimiento.maquina', 'detalles.mantenimientoAbastecimientoDetalle.abastecimiento.mantenimiento.vehiculo'])
             ->where('area_id', $areaCatalogo->id)
             ->where('folio', 'like', 'OC-GL%')
             ->whereBetween('fecha', [
@@ -3896,147 +3896,93 @@ public function exportarListaPagos(
             $oc->total = $subtotal + $iva + $otros - $retenciones;
         }
 
-        $pdf = new \FPDF('L', 'mm', 'Letter');
-        $pdf->SetMargins(10, 10, 10);
-        $pdf->SetAutoPageBreak(true, 12);
-        $pdf->AddPage();
-
-        $utf8 = fn ($texto) => utf8_decode((string) $texto);
-        $money = fn ($cantidad) => '$' . number_format((float) $cantidad, 2);
-        $formaPagoTexto = function ($formaPago) {
-            return match ((string) $formaPago) {
-                '01' => 'Efectivo',
-                '02' => 'Cheque nominativo',
-                '03' => 'Transferencia electronica',
-                '04' => 'Tarjeta de credito',
-                '28' => 'Tarjeta de debito',
-                '99' => 'Por definir',
-                default => 'Sin definir',
-            };
-        };
-        $tipoOcTexto = function ($oc) {
-            if ($oc->es_caja_chica) {
-                return 'Caja chica';
-            }
-
-            if ($oc->gastos_sin_factura) {
-                return 'Sin factura';
-            }
-
-            return 'Proveedor';
-        };
-        $estadoAutorizacionTexto = function ($oc) {
-            return in_array($oc->estado_normalizado, ['autorizada', 'verificada'], true)
-                ? 'Autorizada'
-                : 'No autorizada';
-        };
-        $BLUE = [0, 74, 173];
-        $GRAY = [248, 250, 252];
-
-        $resumenTipos = [
-            'Caja chica' => ['ordenes' => 0, 'total' => 0.0],
-            'Sin factura' => ['ordenes' => 0, 'total' => 0.0],
-            'Proveedores' => ['ordenes' => 0, 'total' => 0.0],
-        ];
-
-        foreach ($ordenes as $oc) {
-            if ($oc->es_caja_chica) {
-                $resumenKey = 'Caja chica';
-            } elseif ($oc->gastos_sin_factura) {
-                $resumenKey = 'Sin factura';
-            } else {
-                $resumenKey = 'Proveedores';
-            }
-
-            $resumenTipos[$resumenKey]['ordenes']++;
-            $resumenTipos[$resumenKey]['total'] += (float) $oc->total;
+        $clasificador = app(\App\Services\Compras\CaratulaDestinoService::class);
+        $grupos = collect();
+        foreach ($ordenes as $orden) {
+            $destino = $clasificador->destino($orden);
+            $orden->setAttribute('caratula_destino', $destino['nombre']);
+            $grupos->put($destino['grupo'], $grupos->get($destino['grupo'], collect())->push($orden));
         }
 
-        $pdf->SetTextColor($BLUE[0], $BLUE[1], $BLUE[2]);
-        $pdf->SetFont('Arial', 'B', 18);
-        $pdf->Cell(0, 9, $utf8('CARATULA DE ORDENES DE COMPRA'), 0, 1, 'C');
-
-        $pdf->SetFont('Arial', '', 10);
-        $pdf->SetTextColor(70, 70, 70);
-        $pdf->Cell(0, 6, $utf8('Area: ' . $areaCatalogo->nombre . ' | Periodo: ' . $inicioSemana->format('d/m/Y') . ' al ' . $finSemana->format('d/m/Y')), 0, 1, 'C');
-        $pdf->Cell(0, 6, $utf8('Generado: ' . now()->format('d/m/Y H:i')), 0, 1, 'C');
-        $pdf->Ln(5);
-
-        $imprimirEncabezadoTabla = function () use ($pdf, $utf8, $BLUE) {
-            $pdf->SetFillColor($BLUE[0], $BLUE[1], $BLUE[2]);
-            $pdf->SetTextColor(255, 255, 255);
-            $pdf->SetFont('Arial', 'B', 9);
-            $pdf->Cell(22, 8, $utf8('FECHA'), 1, 0, 'C', true);
-            $pdf->Cell(32, 8, $utf8('FOLIO'), 1, 0, 'C', true);
-            $pdf->Cell(72, 8, $utf8('PROVEEDOR'), 1, 0, 'C', true);
-            $pdf->Cell(30, 8, $utf8('TIPO OC'), 1, 0, 'C', true);
-            $pdf->Cell(30, 8, $utf8('ESTADO'), 1, 0, 'C', true);
-            $pdf->Cell(43, 8, $utf8('F.PAGO'), 1, 0, 'C', true);
-            $pdf->Cell(30, 8, $utf8('TOTAL'), 1, 1, 'C', true);
+        $pdf = new \FPDF('L', 'mm', 'Letter');
+        $pdf->SetMargins(10, 9, 10);
+        $pdf->SetAutoPageBreak(false);
+        $utf8 = fn ($texto) => utf8_decode((string) $texto);
+        $money = fn ($cantidad) => '$'.number_format((float) $cantidad, 2);
+        $ancho = [19, 29, 45, 54, 22, 29, 31, 30];
+        $encabezado = function () use ($pdf, $utf8, $ancho, $areaCatalogo, $inicioSemana, $finSemana) {
+            $pdf->AddPage();
+            $logo = public_path('images/logoAzul.png');
+            if (is_file($logo)) $pdf->Image($logo, 10, 9, 23);
+            $pdf->SetTextColor(11, 38, 90);
+            $pdf->SetFont('Arial', 'B', 18);
+            $pdf->SetXY(34, 11);
+            $pdf->Cell(60, 7, 'RIVERA', 0, 2);
+            $pdf->SetFont('Arial', 'B', 8);
+            $pdf->Cell(60, 5, 'CONSTRUCCIONES', 0, 0);
+            $pdf->SetXY(80, 13);
+            $pdf->SetFont('Arial', 'B', 15);
+            $pdf->Cell(140, 8, $utf8('CARÁTULA DE ÓRDENES DE COMPRA'), 0, 1, 'C');
+            $pdf->SetDrawColor(11, 38, 90);
+            $pdf->SetLineWidth(1);
+            $pdf->Line(10, 32, 269, 32);
+            $pdf->SetLineWidth(.2);
+            $pdf->SetXY(10, 35);
+            $pdf->SetFont('Arial', '', 9);
+            $pdf->SetTextColor(20, 20, 20);
+            $pdf->Cell(115, 8, $utf8('ÁREA: '.$areaCatalogo->nombre), 1, 0);
+            $pdf->Cell(144, 8, $utf8('PERIODO: '.$inicioSemana->format('d/m/Y').' al '.$finSemana->format('d/m/Y')), 1, 1);
+            $pdf->SetFillColor(200, 216, 242);
+            $pdf->SetFont('Arial', 'B', 7);
+            foreach (['FECHA', 'FOLIO', 'PROVEEDOR', 'DESTINO', 'TIPO', 'ESTADO', 'F. PAGO', 'TOTAL'] as $i => $titulo) {
+                $pdf->Cell($ancho[$i], 8, $utf8($titulo), 1, $i === 7 ? 1 : 0, 'C', true);
+            }
         };
-
-        $imprimirEncabezadoTabla();
-
+        $nuevaPaginaSiHaceFalta = function (float $alto) use ($pdf, $encabezado) {
+            if ($pdf->GetY() + $alto > 203) $encabezado();
+        };
+        $formaPagoTexto = fn ($formaPago) => match ((string) $formaPago) {
+            '01' => 'Efectivo', '02' => 'Cheque', '03' => 'Transferencia', '04' => 'Tarjeta crédito',
+            '28' => 'Tarjeta débito', '99' => 'Por definir', default => 'Sin definir',
+        };
+        $encabezado();
         $totalGeneral = 0.0;
-
         if ($ordenes->isEmpty()) {
             $pdf->SetFont('Arial', '', 8);
-            $pdf->SetTextColor(90, 90, 90);
-            $pdf->Cell(259, 8, $utf8('Sin ordenes registradas en esta semana.'), 1, 1, 'C');
+            $pdf->Cell(259, 8, $utf8('Sin órdenes registradas en esta semana.'), 1, 1, 'C');
         }
-
-        foreach ($ordenes as $oc) {
-            if ($pdf->GetY() > 177) {
-                $pdf->AddPage();
-                $imprimirEncabezadoTabla();
-            }
-
-            $proveedorNombre = $oc->proveedor?->nombre ?: $oc->proveedor?->razon_social ?: 'Sin proveedor';
-            $totalGeneral += (float) $oc->total;
-
-            $pdf->SetFillColor($GRAY[0], $GRAY[1], $GRAY[2]);
-            $pdf->SetFont('Arial', '', 7);
-            $pdf->SetTextColor(20, 20, 20);
-            $pdf->Cell(22, 7, $utf8($oc->fecha ? $oc->fecha->format('d/m/Y') : '-'), 1, 0, 'C');
-            $pdf->Cell(32, 7, $utf8($oc->folio), 1, 0, 'L');
-            $pdf->Cell(72, 7, $utf8(mb_strimwidth($proveedorNombre, 0, 46, '...')), 1, 0, 'L');
-            $pdf->Cell(30, 7, $utf8($tipoOcTexto($oc)), 1, 0, 'L');
-            $pdf->Cell(30, 7, $utf8($estadoAutorizacionTexto($oc)), 1, 0, 'L');
-            $pdf->Cell(43, 7, $utf8(mb_strimwidth($formaPagoTexto($oc->forma_pago), 0, 27, '...')), 1, 0, 'L');
-            $pdf->SetFont('Arial', 'B', 7);
-            $pdf->Cell(30, 7, $money($oc->total), 1, 1, 'R');
-        }
-
-        if ($pdf->GetY() > 166) {
-            $pdf->AddPage();
-        }
-
-        $pdf->SetFont('Arial', 'B', 9);
-        $pdf->SetTextColor(0, 0, 0);
-        $pdf->Cell(229, 8, $utf8('TOTAL GENERAL (' . $ordenes->count() . ' OC)'), 1, 0, 'R');
-        $pdf->Cell(30, 8, $money($totalGeneral), 1, 1, 'R');
-        $pdf->Ln(5);
-
-        $pdf->SetFillColor($BLUE[0], $BLUE[1], $BLUE[2]);
-        $pdf->SetTextColor(255, 255, 255);
-        $pdf->SetFont('Arial', 'B', 9);
-        $pdf->Cell(0, 8, $utf8('RESUMEN POR TIPO DE OC'), 1, 1, 'C', true);
-
-        $pdf->SetFillColor($GRAY[0], $GRAY[1], $GRAY[2]);
-        $pdf->SetTextColor(70, 70, 70);
-        $pdf->SetFont('Arial', 'B', 8);
-        $pdf->Cell(139, 8, $utf8('TIPO'), 1, 0, 'C', true);
-        $pdf->Cell(40, 8, $utf8('ORDENES'), 1, 0, 'C', true);
-        $pdf->Cell(80, 8, $utf8('TOTAL'), 1, 1, 'C', true);
-
-        foreach ($resumenTipos as $tipo => $resumen) {
-            $pdf->SetFont('Arial', '', 8);
-            $pdf->SetTextColor(20, 20, 20);
-            $pdf->Cell(139, 8, $utf8($tipo), 1, 0, 'L');
-            $pdf->Cell(40, 8, (string) $resumen['ordenes'], 1, 0, 'C');
+        foreach (['Almacén', 'Entrega directa a obra', 'Máquinas', 'Vehículos y otros', 'Oficina', 'Mixtos / revisar', 'Sin identificar'] as $nombreGrupo) {
+            $filas = $grupos->get($nombreGrupo, collect());
+            if ($filas->isEmpty()) continue;
+            $nuevaPaginaSiHaceFalta(15);
+            $pdf->SetFillColor(229, 231, 235);
+            $pdf->SetTextColor(17, 24, 39);
             $pdf->SetFont('Arial', 'B', 8);
-            $pdf->Cell(80, 8, $money($resumen['total']), 1, 1, 'R');
+            $pdf->Cell(259, 7, $utf8(mb_strtoupper($nombreGrupo)), 1, 1, 'L', true);
+            $subtotalGrupo = 0.0;
+            foreach ($filas as $oc) {
+                $nuevaPaginaSiHaceFalta(7);
+                $proveedorNombre = $oc->proveedor?->nombre ?: $oc->proveedor?->razon_social ?: 'Sin proveedor';
+                $tipo = $oc->es_caja_chica ? 'Caja chica' : ($oc->gastos_sin_factura ? 'Sin factura' : 'Proveedor');
+                $estado = in_array($oc->estado_normalizado, ['autorizada', 'verificada'], true) ? 'Autorizada' : 'No autorizada';
+                $subtotalGrupo += (float) $oc->total;
+                $totalGeneral += (float) $oc->total;
+                $valores = [$oc->fecha?->format('d/m/Y') ?: '-', $oc->folio,
+                    mb_strimwidth($proveedorNombre, 0, 30, '...'), mb_strimwidth($oc->caratula_destino, 0, 36, '...'),
+                    $tipo, $estado, $formaPagoTexto($oc->forma_pago), $money($oc->total)];
+                $pdf->SetFont('Arial', '', 7);
+                foreach ($valores as $i => $valor) $pdf->Cell($ancho[$i], 7, $utf8($valor), 1, $i === 7 ? 1 : 0, $i === 7 ? 'R' : ($i === 0 ? 'C' : 'L'));
+            }
+            $nuevaPaginaSiHaceFalta(7);
+            $pdf->SetFont('Arial', 'B', 8);
+            $pdf->Cell(229, 7, $utf8('SUBTOTAL '.$nombreGrupo.' ('.$filas->count().' OC)'), 1, 0, 'R');
+            $pdf->Cell(30, 7, $money($subtotalGrupo), 1, 1, 'R');
         }
+        $nuevaPaginaSiHaceFalta(8);
+        $pdf->SetFillColor(229, 231, 235);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(229, 8, $utf8('TOTAL GENERAL ('.$ordenes->count().' OC)'), 1, 0, 'R', true);
+        $pdf->Cell(30, 8, $money($totalGeneral), 1, 1, 'R', true);
 
         $nombreArchivo = 'OC_Giralda_caratula_'
             . $inicioSemana->format('Y-m-d')
