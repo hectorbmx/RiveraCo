@@ -10,10 +10,9 @@
       <p class="text-sm text-slate-500">Carga y consulta el expediente legal/fiscal del cliente.</p>
     </div>
 
-    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-      <span class="font-semibold text-slate-800">Tipos disponibles:</span>
-      {{ ($documentosTipos ?? collect())->count() }}
-    </div>
+    @if($canUploadClienteDocumentos && ($documentosTipos ?? collect())->count())
+      <button type="button" id="clienteDocumentoAbrir" class="rounded-lg bg-[#0B265A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#091f47]">+ Nuevo documento</button>
+    @endif
   </div>
 
   @if(!$canUploadClienteDocumentos)
@@ -21,10 +20,12 @@
       Puedes consultar el expediente, pero no tienes permiso para cargar nuevos documentos.
     </div>
   @elseif(($documentosTipos ?? collect())->count())
-    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-      <h3 class="mb-4 text-sm font-semibold text-slate-700">Subir nuevo documento</h3>
-
-      <div id="clienteDocumentoLoadingOverlay" class="hidden fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-900/60 px-4 backdrop-blur-sm">
+    <dialog id="clienteDocumentoModal" aria-labelledby="clienteDocumentoTitulo" class="w-[calc(100%-2rem)] max-w-3xl max-h-[90vh] rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/60">
+      <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-6 py-4">
+        <h3 id="clienteDocumentoTitulo" class="text-lg font-semibold text-slate-800">Subir nuevo documento</h3>
+        <button type="button" id="clienteDocumentoCerrar" class="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100" aria-label="Cerrar">&times;</button>
+      </div>
+      <div id="clienteDocumentoLoadingOverlay" class="hidden absolute inset-0 z-[100] flex flex-col items-center justify-center bg-slate-900/60 px-4 backdrop-blur-sm">
         <div class="w-full max-w-sm rounded-xl bg-white p-6 text-center shadow-2xl">
           <div class="mx-auto mb-4 h-14 w-14 animate-spin rounded-full border-4 border-slate-200 border-t-[#0B265A]"></div>
           <h3 class="text-base font-semibold text-slate-900">Subiendo documento</h3>
@@ -32,8 +33,12 @@
         </div>
       </div>
 
-      <form method="POST" action="{{ route('clientes.documentos.store', $cliente) }}" enctype="multipart/form-data" class="space-y-4" onsubmit="const overlay = document.getElementById('clienteDocumentoLoadingOverlay'); const button = this.querySelector('button[type=submit]'); if (overlay) overlay.classList.remove('hidden'); if (button) { button.disabled = true; button.textContent = 'Subiendo...'; }">
+      <form method="POST" action="{{ route('clientes.documentos.store', $cliente) }}" enctype="multipart/form-data" class="space-y-4 p-6" onsubmit="const overlay = document.getElementById('clienteDocumentoLoadingOverlay'); const button = this.querySelector('button[type=submit]'); if (overlay) overlay.classList.remove('hidden'); if (button) { button.disabled = true; button.textContent = 'Subiendo...'; }">
         @csrf
+        <input type="hidden" name="_formulario" value="cliente_documento">
+        @if($errors->any() && old('_formulario') === 'cliente_documento')
+          <div role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">Revisa los datos indicados y vuelve a seleccionar el archivo.</div>
+        @endif
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
@@ -93,13 +98,14 @@
           </div>
         </div>
 
-        <div class="pt-2">
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" id="clienteDocumentoCancelar" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</button>
           <button type="submit" class="inline-flex items-center rounded-lg bg-[#0B265A] px-4 py-2 text-sm font-medium text-white hover:bg-[#091f47] disabled:cursor-not-allowed disabled:opacity-60">
             Guardar documento
           </button>
         </div>
       </form>
-    </div>
+    </dialog>
   @else
     <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
       No hay tipos de documentos configurados para clientes. Agregalos en Configuracion empresa, tab Documentos.
@@ -114,7 +120,7 @@
     @if(($documentos ?? collect())->count())
       <div class="overflow-x-auto">
         <table class="min-w-full text-sm">
-          <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <thead class="bg-[#0B265A] text-xs font-semibold uppercase tracking-wide text-white">
             <tr>
               <th class="px-4 py-3 text-left">Tipo</th>
               <th class="px-4 py-3 text-left">Nombre</th>
@@ -203,3 +209,14 @@
     @endif
   </div>
 </div>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('clienteDocumentoModal');
+    if (!modal) return;
+    document.getElementById('clienteDocumentoAbrir')?.addEventListener('click', () => modal.showModal());
+    document.getElementById('clienteDocumentoCerrar')?.addEventListener('click', () => modal.close());
+    document.getElementById('clienteDocumentoCancelar')?.addEventListener('click', () => modal.close());
+    modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
+    if (@json($errors->any() && old('_formulario') === 'cliente_documento')) modal.showModal();
+  });
+</script>

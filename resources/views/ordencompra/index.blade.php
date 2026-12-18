@@ -222,6 +222,7 @@
             @endif
 
             {{-- Exportar efectivo --}}
+            {{--
             <a
                 href="{{ route('ordenes_compra.exportar_pagos', [
                     'formaPago' => '01',
@@ -247,8 +248,10 @@
 
                 Exportar efectivo
             </a>
+            --}}
 
             {{-- Exportar tarjeta --}}
+            {{--
             <a
                 href="{{ route('ordenes_compra.exportar_pagos', [
                     'formaPago' => '04',
@@ -274,8 +277,10 @@
 
                 Exportar TC
             </a>
+            --}}
 
             {{-- Exportar gastos sin factura --}}
+            {{--
             <a
                 href="{{ route('ordenes_compra.exportar_gastos_sin_factura', [
                     'area_codigo' => request('area_codigo'),
@@ -300,6 +305,7 @@
 
                 Exportar sin factura
             </a>
+            --}}
 
             {{-- Imprimir caratula --}}
             <a
